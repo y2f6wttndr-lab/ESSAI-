@@ -113,7 +113,13 @@ const FREDONNE = (() => {
 
   // ---------- micro : entrée choisie (le micro externe d'abord), gain, vumètre ----------
   const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, testNatif: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0, preparation: false, natif: null };
-  function session(rec) { try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ } }
+  function session(rec) {
+    // [BLUETOOTH] avec le module natif, c'est lui qui pose la catégorie « playAndRecord » AVEC les options
+    // Bluetooth (A2DP + HFP). La laisser poser par WebKit (sans ces options) coupait le micro et la sortie
+    // Bluetooth pendant la prise ; on ne repasse en « playback » qu'à la fermeture du micro.
+    if (rec && natifRec()) return;
+    try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ }
+  }
   async function entrees() {
     try { const L = await navigator.mediaDevices.enumerateDevices(); M.entrees = L.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'ENTRÉE AUDIO' })); }
     catch (e) { M.entrees = []; }
@@ -739,6 +745,7 @@ const FREDONNE = (() => {
     R.msg = 'IMPORTÉ · ' + R.notes.length + ' NOTES · ' + NOMS()[R.key] + ' ' + (GAMMES.find((g) => g[0] === R.scale) || ['', R.scale])[1];
   }
   // ---------- commandes CTRL « fre:… » ----------
+  let sortir = null;   // sortie du mode FREDONNE (croix) : fournie par l'écran hôte (SAMPLER ou 4 PISTES)
   CTRL.ext('fre', {
     fire(r, on) {
       if (on === false) return;
@@ -770,10 +777,11 @@ const FREDONNE = (() => {
       else if (n === 'boucle') { b.boucle = b.boucle ? 0 : 1; if (R.ecoute) R.ecoute.loop = !!b.boucle; UI.toast('BOUCLE ' + (b.boucle ? 'OUI' : 'NON')); }
       else if (n === 'jeu') jeu(a);
       else if (n === 'json') { if (a === 'open') { if (FJ.input) FJ.input.click(); else UI.toast('IMPORT IMPOSSIBLE ICI'); } else exporterJson(); }
+      else if (n === 'quitter' && typeof sortir === 'function') sortir();
     },
     label(r) {
       const n = r.arg, a = r.arg2;
-      const L = { rec: 'ENREGISTRER / ARRÊTER', ecoute: 'ÉCOUTER', annuler: 'ANNULER', retablir: 'RÉTABLIR', motif: 'VERS LE MOTIF', mid: 'FICHIER .MID', son: 'SON SUIVANT DE LA PISTE', entree: 'ENTRÉE SUIVANTE', tester: 'TESTER LE MICRO', calibrer: 'CALIBRER LES SONS (BD, SN, HH)' };
+      const L = { rec: 'ENREGISTRER / ARRÊTER', ecoute: 'ÉCOUTER', annuler: 'ANNULER', retablir: 'RÉTABLIR', motif: 'VERS LE MOTIF', mid: 'FICHIER .MID', son: 'SON SUIVANT DE LA PISTE', entree: 'ENTRÉE SUIVANTE', tester: 'TESTER LE MICRO', calibrer: 'CALIBRER LES SONS (BD, SN, HH)', quitter: 'SORTIR DE FREDONNE' };
       if (L[n]) return 'FREDONNE · ' + L[n];
       if (n === 'onglet') return 'FREDONNE · ' + ((ONGLETS.find((x) => x[0] === a) || [0, a])[1]);
       if (n === 'role') return 'FREDONNE · RÔLE ' + ((ROLES.find((x) => x[0] === a) || [0, a])[1]);
@@ -847,7 +855,8 @@ const FREDONNE = (() => {
   }
 
   // ---------- la vue ----------
-  function vue() {
+  function vue(o) {
+    sortir = o && typeof o.quitter === 'function' ? o.quitter : null;
     const { h } = UI;
     const lab = (t) => h('span', { class: 'fre-lab' }, t);
     const ligne = (...k) => h('div', { class: 'fre-l' }, ...k);
@@ -862,6 +871,9 @@ const FREDONNE = (() => {
       { n: 'EXPORTER .JSON', aria: 'ENREGISTRER EN .JSON', id: 'fre:json:save', tap: () => CTRL.fire('fre:json:save') },
       { n: 'OUVRIR .JSON', aria: 'OUVRIR UN FICHIER .JSON', id: 'fre:json:open', tap: () => CTRL.fire('fre:json:open') }], { cls: 'fre-actions' });
     const etat = h('div', { class: 'fre-etat' }), alerte = h('div', { class: 'fre-alerte' });
+    // croix de sortie du mode FREDONNE : referme la vue et rend la main à l'écran qui l'a ouverte
+    const quitterB = h('button', { class: 'fre-x', type: 'button', 'aria-label': 'SORTIR DE FREDONNE', title: 'SORTIR DE FREDONNE' }, '✕');
+    UI.press(quitterB, { tap: () => CTRL.fire('fre:quitter'), id: 'fre:quitter' });
     const vuIn = h('div', { class: 'fre-vu-in' }), vu = h('div', { class: 'fre-vu' }, vuIn);
     const onglets = KIT.puces(ONGLETS.map(([v, n]) => ({ n, v, id: 'fre:onglet:' + v })), () => B().onglet, (v) => CTRL.fire('fre:onglet:' + v), { cls: 'fre-onglets' });
     // BRIEF
@@ -935,7 +947,7 @@ const FREDONNE = (() => {
       h('div', { class: 'fre-aide' }, 'AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN, SINON LE MICRO DE L’IPAD. SI LE LAVALIER EST DÉBRANCHÉ, LE MICRO DE L’IPAD PREND LE RELAIS (LE CHOIX REVIENT À AUTO) ; REBRANCHÉ, IL REPREND À LA PRISE SUIVANTE. PENDANT LA PRISE AU MICRO EXTERNE, IOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.'),
       ...lEtal);
     const panneaux = { brief: pBrief, notes: pNotes, micro: pMicro };
-    const el = h('div', { class: 'ech-v ech-v7 fre' }, actions.el, h('div', { class: 'fre-l fre-haut' }, etat, vu), alerte, onglets.el, pBrief, pNotes, pMicro);
+    const el = h('div', { class: 'ech-v ech-v7 fre' }, actions.el, h('div', { class: 'fre-l fre-haut' }, etat, vu, quitterB), alerte, onglets.el, pBrief, pNotes, pMicro);
     // toucher la toile : choisir la note la plus proche
     UI.press(cv, { tap: (e) => {
       if (!R.notes.length || !e) return; const rc = cv.getBoundingClientRect(), t = (e.clientX - rc.left) / rc.width * duree();

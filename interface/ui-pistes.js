@@ -355,7 +355,7 @@ const PISTES = (() => {
         const inp = p4tts.el.querySelector('input.par-txt');
         if (inp) { inp.blur(); setTimeout(() => { if (document.activeElement === inp) inp.blur(); }, 300); }
       }
-      if (v === 'fred' && !p4fred && typeof FREDONNE !== 'undefined') { p4fred = FREDONNE.vue(); p4fred.el.classList.add('on'); p4panels.append(p4fred.el); }
+      if (v === 'fred' && !p4fred && typeof FREDONNE !== 'undefined') { p4fred = FREDONNE.vue({ quitter: () => { if (p4fred && p4fred.exit) p4fred.exit(); setClavView('accord'); } }); p4fred.el.classList.add('on'); p4panels.append(p4fred.el); }
       if (p4ton) p4ton.classList.toggle('off', v !== 'accord');
       if (p4arp) p4arp.el.classList.toggle('off', v !== 'arp');
       if (p4tts) p4tts.el.classList.toggle('off', v !== 'tts');

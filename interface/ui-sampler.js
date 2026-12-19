@@ -543,7 +543,7 @@ const SAMPLER = (() => {
     const potsEl = KIT.dalle('ech-pots', ...pots.map((x) => x.el));
 
     // ---------- modules à part, accueillis ici : FREDONNE → MIDI (vue 7) et TEXTE-PAROLE (vue 8) ----------
-    const m7 = typeof FREDONNE !== 'undefined' ? FREDONNE.vue() : null;
+    const m7 = typeof FREDONNE !== 'undefined' ? FREDONNE.vue({ quitter: () => CTRL.fire('ech:vue:1') }) : null;
     const m8 = typeof PAROLE !== 'undefined' ? PAROLE.vue({ pad: () => ({ B: Bsel(), k: sel(), nom: nomPad() }), apres: () => { o1.redraw(); o3.redraw(); } }) : null;
     const v7 = m7 ? m7.el : h('div', { class: 'ech-v ech-v7' }, h('div', { class: 'kit-t' }, 'FREDONNE ABSENT')), v8 = m8 ? m8.el : h('div', { class: 'ech-v ech-v8' }, h('div', { class: 'kit-t' }, 'TEXTE-PAROLE ABSENT'));
 

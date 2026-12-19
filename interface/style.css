@@ -1348,6 +1348,8 @@ html.p4.tele .p4-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }  
 .fre-corr .kit-btn { padding: 6px 8px; }
 .fre-l { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .fre-haut { flex-wrap: nowrap; }
+.fre-x { flex: none; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(242, 194, 122, .55); border-radius: 6px; background: rgba(0, 0, 0, .28); color: #F2C27A; font: 800 18px var(--lbl); line-height: 1; cursor: pointer; touch-action: none; }
+.fre-x:active { background: #F2C27A; color: #170F06; }
 .fre-etat { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--tb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fre-alerte { flex: none; font-size: 15px; font-weight: 900; color: var(--tb-orange); }
 .fre-alerte:empty { display: none; }
@@ -1778,6 +1780,25 @@ html:not(.p4) .scr.pistes.pg-clav > .bottom { flex: 0 0 300px; height: 300px; }
 .pop.tts-pop .pop-body { display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px 16px; }
 .pop.tts-pop .tts-titre { flex: none; margin: 0 56px 6px 0; font-size: 15px; }
 .pop.tts-pop .par { flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: transparent; overflow-y: auto; }
+
+/* choix du pad pour ENREGISTRER SUR LE PAD du TTS : SUR QUEL PAD ? (banques A à D, 16 pads) */
+.pop.padpick-pop .pop-body { display: block; overflow-y: auto; padding: 56px 20px 24px; }
+.pop.padpick-pop .pop-t { padding-right: 56px; }
+.pop.padpick-pop .pop-v { color: #FFE7BE; font: 600 13.5px var(--lbl); }
+.pop.padpick-pop .seg .sbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font: 700 12.5px var(--lbl); letter-spacing: .04em; min-height: 36px; padding: 4px 12px;
+}
+.pop.padpick-pop .seg .sbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.padpick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.padpick-grid .pbtn {
+  min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font: 800 17px var(--lbl); letter-spacing: .04em;
+}
+.padpick-grid .pbtn small { font: 600 11px var(--lbl); letter-spacing: .02em; opacity: .78; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.padpick-grid .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.padpick-grid .pbtn.on small { opacity: .7; }
 
 /* voix : liste sombre, même bouton que les autres menus */
 .pop.voix-pop .pop-body { padding: 16px 18px 16px; }

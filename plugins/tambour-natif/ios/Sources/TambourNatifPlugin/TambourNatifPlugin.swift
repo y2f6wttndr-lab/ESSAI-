@@ -70,6 +70,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var micNom: String?
     private var micType: String?
     private var micTimer: DispatchSourceTimer?
+    // [BLUETOOTH] nombre de passages du minuteur depuis l'armement : WebKit peut reposer sa propre catégorie
+    // juste après nous, on réaffirme donc la nôtre (avec A2DP + HFP) pendant les premiers passages.
+    private var micVerifs = 0
     // [FREDONNE] repli : l'entrée choisie a disparu (lavalier débranché) → on enregistre avec le micro de l'iPad.
     // « fige » : pendant une prise, on ne change plus d'entrée tout seul (un dongle rebranché attend la prise suivante).
     private var micRepli = false
@@ -234,25 +237,32 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // iOS ne sait pas garder « entrée externe + haut-parleur » : dès que la sortie est le haut-parleur, l'entrée
     // repasse au micro interne. On ne force donc JAMAIS le haut-parleur pendant une prise ; on laisse la sortie
     // suivre l'entrée (un dongle Lightning/Bluetooth a sa propre sortie, comme le fait Voice Memos).
+    // [BLUETOOTH] pose la catégorie playAndRecord AVEC les options Bluetooth (HFP + A2DP) et l'active.
+    // WebKit (ou la page via navigator.audioSession) a pu laisser la session en playAndRecord SANS
+    // allowBluetoothA2DP : on la repose toujours, sinon la sortie Bluetooth est coupée, ou l'entrée
+    // introuvable, pendant la prise.
+    private func poserCategorieMicro(_ av: AVAudioSession) {
+        try? av.setCategory(.playAndRecord, mode: .default,
+                            options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+        try? av.setActive(true)
+    }
     private func armerMicro() {
         let av = AVAudioSession.sharedInstance()
-        if av.category != .playAndRecord {
-            try? av.setCategory(.playAndRecord, mode: .default,
-                                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
-        }
-        try? av.setActive(true)
+        poserCategorieMicro(av)
         _ = appliquerMicro()
+        micVerifs = 0
         micTimer?.cancel()
         let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
         t.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(400))
         t.setEventHandler { [weak self] in
             guard let self = self, self.micActif else { return }
             let session = AVAudioSession.sharedInstance()
-            if session.category != .playAndRecord {   // WebKit n'a pas (encore) posé la catégorie : on la pose
-                try? session.setCategory(.playAndRecord, mode: .default,
-                                         options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
-                try? session.setActive(true)
+            // WebKit a pu reposer playAndRecord sans les options Bluetooth, ou repasser en playback :
+            // on réaffirme notre catégorie (sans toucher à l'entrée pendant une prise en cours).
+            if session.category != .playAndRecord || (!self.micFige && self.micVerifs < 4) {
+                self.poserCategorieMicro(session)
             }
+            self.micVerifs += 1
             guard session.category == .playAndRecord else { return }
             if !self.micRouteOk() {
                 // [REPLI] le dongle a disparu : on lâche le verrou et on laisse le micro de l'iPad prendre la main.
@@ -285,7 +295,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             return av.currentRoute.inputs.contains { $0.uid == port.uid }
         }
         // AUTO sans appareil externe : le micro de l'iPad est la bonne entrée. On relâche un ancien verrou
-        // (sinon iOS garde une préférence morte après le débranchement du lavalier).
+        // (sinon iOS garde une préférence morte après le débranchement du lavalier), et on le désigne
+        // explicitement pour qu'une sortie Bluetooth A2DP garde bien une entrée (le micro de l'iPad).
+        if let p = av.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            if av.preferredInput?.uid != p.uid { try? av.setPreferredInput(p) }
+            return av.currentRoute.inputs.contains { $0.uid == p.uid }
+        }
         if av.preferredInput != nil { try? av.setPreferredInput(nil) }
         return !av.currentRoute.inputs.isEmpty
     }
@@ -313,9 +328,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             if externes.count == 1 { return externes[0] }
             return nil   // choix précis : ne pas prendre un autre appareil à sa place
         }
-        // AUTO : le dongle Lightning/Bluetooth (souvent USB, casque ou HFP) plutôt que le micro interne.
-        return dispo.first(where: { $0.portType == .usbAudio })
-            ?? dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn })
+        // AUTO : le dongle USB d'abord (lavalier, carte son), sinon un micro externe classique.
+        if let p = dispo.first(where: { $0.portType == .usbAudio }) { return p }
+        // [BLUETOOTH] quand la sortie est déjà un casque/enceinte Bluetooth A2DP, prendre un micro Bluetooth HFP
+        // ferait basculer toute la sortie en HFP (voix téléphonique), et sur certains appareils il n'y a plus
+        // d'entrée du tout : on garde le micro de l'iPad pour que le son reste en Bluetooth et que le micro marche.
+        // Un micro Bluetooth choisi à la main dans ENTRÉE reste prioritaire (branche micNom ci-dessus).
+        let sortieBT = av.currentRoute.outputs.contains { $0.portType == .bluetoothA2DP || $0.portType == .bluetoothLE }
+        if sortieBT, let p = dispo.first(where: { $0.portType == .builtInMic }) { return p }
+        return dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn })
     }
 
     private func micRouteOk() -> Bool {

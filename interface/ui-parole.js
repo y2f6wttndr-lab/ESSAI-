@@ -4,7 +4,8 @@
  * (toutes celles du moteur TTS, groupées FRANÇAIS / EN US / ESPAGNOL / JAPONAIS, ou une voix à soi),
  * une langue FR, EN US, ES ou JA, puis :
  *   ▶ ÉCOUTER        la piste dit la phrase (voix du moteur, réglable, jouable et enregistrable)
- *   ● ENREGISTRER SUR LE PAD   la phrase rendue devient l'échantillon du pad choisi du sampler (jouée ensuite au clavier ou aux pads)
+ *   ● ENREGISTRER SUR LE PAD   la phrase rendue devient l'échantillon du sampler : le pad qui la reçoit est DEMANDÉ à chaque
+ *                                enregistrement (banque A à D, 16 pads), puis elle se joue au clavier ou aux pads
  *   ▶ NATURELLE      la phrase est dite par une voix du SYSTÈME (la même famille que la voix de la page d'accueil) : c'est une
  *                    écoute confortable, hors piste — elle ne se joue pas au séquenceur et ne s'enregistre pas sur un pad.
  *   GARDER LA VOIX   réglages (dont la langue) et texte deviennent une voix à soi, rappelée par son nom (gardée dans le navigateur)
@@ -58,10 +59,25 @@ const PAROLE = (() => {
   function garderVoix(o) { return STORE.ecrireJson(KEY, o); }
 
   // ---------- la piste ----------
+  // applique une voix (preset du moteur ou voix à soi), sans changer de piste : la voix sélectionnée est celle qui parle
+  function appliquerVoix(nom) {
+    const i = B().piste, t = texte();
+    if (presets().includes(nom)) TB.preset.module(i, nom);
+    else {
+      const v = mesVoix()[nom]; if (!v) return false;
+      for (const k of CLES) if (v[k] != null) TB.setParam(i, k, v[k]);
+      if (v.text != null) TB.setParam(i, 'text', v.text);
+    }
+    const t2 = texte() || t; if (t2) { TB.setParam(i, 'text', t2); TB.setParam(i, 'phrase', 0); }
+    return true;
+  }
   function assurer() {
     const i = B().piste; if (estTts()) return true;
     if (!TB.types(i).some((t) => t.id === 'tts')) { UI.toast('T' + (i + 1) + ' NE SAIT PAS PARLER'); return false; }
-    TB.setType(i, 'tts'); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit'); UI.toast('T' + (i + 1) + ' ← TEXT TO SPEECH · ↶ POUR ANNULER'); return true;
+    TB.setType(i, 'tts');
+    // la piste qui passe en TTS reprend la voix sélectionnée dans l'écran TTS (sinon, la voix par défaut)
+    if (B().voix) appliquerVoix(B().voix);
+    TB.save(); UI.kitRev++; CTRL.emit('state', 'kit'); UI.toast('T' + (i + 1) + ' ← TEXT TO SPEECH · ↶ POUR ANNULER'); return true;
   }
   function ecrire(t) {
     if (!assurer()) return; const i = B().piste;
@@ -70,14 +86,8 @@ const PAROLE = (() => {
     CTRL.commitSoon();
   }
   function voix(nom) {
-    if (!assurer()) return; const i = B().piste, t = texte();
-    if (presets().includes(nom)) TB.preset.module(i, nom);
-    else {
-      const v = mesVoix()[nom]; if (!v) return;
-      for (const k of CLES) if (v[k] != null) TB.setParam(i, k, v[k]);
-      if (v.text != null) TB.setParam(i, 'text', v.text);
-    }
-    const t2 = texte() || t; if (t2) { TB.setParam(i, 'text', t2); TB.setParam(i, 'phrase', 0); }
+    if (!assurer()) return;
+    if (!appliquerVoix(nom)) return;
     B().voix = nom; TB.commit(); TB.save();
   }
   // FR / EN US / ES / JA : la même phrase, et si la voix a un jumeau dans l'autre langue, on garde le personnage
@@ -209,15 +219,72 @@ const PAROLE = (() => {
     const d = r.ch[0], n = d.length, th = 0.004; let a = 0, b = n - 1; while (a < n && Math.abs(d[a]) < th) a++; while (b > a && Math.abs(d[b]) < th) b--;
     a = Math.max(0, a - 64); b = Math.min(n, b + 256); if (b - a < 64) return r; return { ch: r.ch.map((x) => x.slice(a, b)), sr: r.sr };
   }
-  async function surPad(host) {
-    if (!assurer()) return; const p = host && host.pad && host.pad(); if (!p || !p.B) { UI.toast('AUCUN PAD CHOISI'); return; }
+  // pad proposé par la vue ou dernier pad choisi pour le TTS (affichage seulement : l'enregistrement demande toujours le pad)
+  function padCourant(hote) {
+    const hp = hote && hote.pad && hote.pad();
+    if (hp && hp.B && typeof hp.B === 'object' && hp.nom) return { nom: hp.nom };
+    const b = B();
+    if (b.padBanque != null && typeof PADS !== 'undefined' && PADS.banks && PADS.banks[b.padBanque]) {
+      const k = Math.max(0, Math.min(15, b.padK | 0));
+      return { nom: 'ABCD'[b.padBanque] + (k + 1) };
+    }
+    return null;
+  }
+  // SUR QUEL PAD ? : demande le pad à chaque enregistrement (4 banques × 16 pads, banque A à D)
+  async function choisirPad() {
+    if (typeof PADS === 'undefined' || !PADS || !PADS.ensure) return null;
+    try { await PADS.ensure(); } catch (e) { return null; }
+    const banks = (PADS.banks || []).slice(0, 4);
+    if (!banks.some((x) => x)) return null;
+    const hote = host, b = B(), hp = hote && hote.pad && hote.pad();
+    let curB = -1, curK = 0;
+    if (hp && hp.B && typeof hp.B === 'object') { const bi = banks.indexOf(hp.B); if (bi >= 0) { curB = bi; curK = hp.k | 0; } }
+    if (curB < 0 && b.padBanque != null && banks[b.padBanque]) { curB = b.padBanque | 0; curK = b.padK | 0; }
+    let bankSel = curB >= 0 ? curB : Math.max(0, banks.findIndex((x) => x));
+    return new Promise((resolve) => {
+      const { h } = UI;
+      let done = false;
+      const fermer = (val) => {
+        if (done) return; done = true;
+        UI.closePop();
+        if (hote && hote.reouvrir) hote.reouvrir();
+        resolve(val);
+      };
+      UI.pop(null, (p) => {
+        const grid = h('div', { class: 'padpick-grid' }), bankRow = h('div', { class: 'pop-row' });
+        const draw = () => {
+          bankRow.textContent = '';
+          bankRow.append(h('span', { class: 'pop-s' }, 'BANQUE'),
+            UI.seg('ABCD'.split('').map((n, v) => ({ n: 'BANQUE ' + n, v })), bankSel, (v) => { bankSel = v; draw(); }));
+          grid.textContent = '';
+          const bk = banks[bankSel]; if (!bk) return;
+          for (let k = 0; k < 16; k++) {
+            const z = bk.zones && bk.zones[k], nom = 'ABCD'[bankSel] + (k + 1);
+            const bt = UI.pbtn(nom, () => fermer({ B: bk, k, banque: bankSel, nom }), bankSel === curB && k === curK ? 'on' : '');
+            bt.append(h('small', {}, z && z.smp >= 0 ? String(z.n || 'SON').slice(0, 16) : 'VIDE'));
+            grid.append(bt);
+          }
+        };
+        p.append(h('div', { class: 'pop-t' }, 'SUR QUEL PAD ?'),
+          h('div', { class: 'pop-v' }, 'LA PHRASE DEVIENDRA L’ÉCHANTILLON DU PAD CHOISI.'), bankRow, grid);
+        draw();
+      }, { cls: 'tts-pop padpick-pop', onClose: () => { if (!done) { done = true; if (hote && hote.reouvrir) hote.reouvrir(); resolve(null); } } });
+    });
+  }
+  async function surPad() {
+    if (!assurer()) return;
+    const hote = host;
+    const p = await choisirPad(); if (!p) return;
+    const b = B(); b.padBanque = p.banque; b.padK = p.k;   // dernier pad choisi : proposé à la prochaine demande
     try {
+      // le pad reçoit la voix SÉLECTIONNÉE : si la piste ne porte pas le preset choisi, on le réapplique avant le rendu
+      if (b.voix && presets().includes(b.voix) && kv().preset !== b.voix) appliquerVoix(b.voix);
       await TB.init(); const i = B().piste, sr = Math.max(22050, TB.ctx.sampleRate);
       const o = await TB.preview(i, { sec: Math.min(14, dureePhrase() / 0.62 + 0.3), sr });   // la note du rendu tient 62 % de la durée
       const d = o && (o.d || o.data || o); if (!d || !d.length) throw new Error('rendu vide');
       const nom = (texte().trim().toUpperCase().slice(0, 20) || 'PHRASE T' + (i + 1));
       await SMP.padSet(p.B, p.k, trim({ ch: [Float32Array.from(d)], sr: o.sr || sr }), nom);
-      if (host.apres) host.apres();
+      if (hote && hote.apres) hote.apres();
       UI.toast('PAD ' + p.nom + ' ← « ' + nom + ' » · JOUEZ-LE AUX PADS OU AU CLAVIER');
     } catch (e) { UI.toast('PHRASE IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
   }
@@ -239,7 +306,7 @@ const PAROLE = (() => {
       else if (n === 'langue') langue(+a | 0);
       else if (n === 'naturelle') direNaturelle();
       else if (n === 'ecoute') ecouter();
-      else if (n === 'pad') surPad(host);
+      else if (n === 'pad') surPad();
       else if (n === 'garder') garder();
       else if (n === 'oublier') oublier();
     },
@@ -304,9 +371,10 @@ const PAROLE = (() => {
     return {
       el,
       sync() {
-        const i = B().piste, p = host && host.pad && host.pad(), regl = B().onglet === 'regl';
+        const i = B().piste, p = padCourant(host), regl = B().onglet === 'regl';
         if (sig !== String(regl)) { sig = String(regl); KIT.cls(pTexte, 'cache', regl); KIT.cls(pRegl, 'cache', !regl); }
-        KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)') + (p ? ' · LA PHRASE IRA SUR LE PAD ' + p.nom + (host && host.fixe ? '' : ' (CHOISI À DROITE OU EN BANQUE)') : ''));
+        KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)')
+          + (p ? ' · PAD DEMANDÉ À L’ENREGISTREMENT (' + p.nom + ' PAR DÉFAUT)' : ' · PAD DEMANDÉ À L’ENREGISTREMENT'));
         KIT.txt(voixNom, nomVoix());
         KIT.txt(aideTxt, (o && o.az ? 'CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI' : 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER')
           + (lang() === 3 ? ' · JAPONAIS : RŌMAJI (KANJI/KANA → VOIX NATURELLE)' : lang() === 2 ? ' · ESPAGNOL : Á É Í Ó Ú Ñ' : ''));

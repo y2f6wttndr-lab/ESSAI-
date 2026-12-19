@@ -113,7 +113,13 @@ const FREDONNE = (() => {
 
   // ---------- micro : entrée choisie (le micro externe d'abord), gain, vumètre ----------
   const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, testNatif: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0, preparation: false, natif: null };
-  function session(rec) { try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ } }
+  function session(rec) {
+    // [BLUETOOTH] avec le module natif, c'est lui qui pose la catégorie « playAndRecord » AVEC les options
+    // Bluetooth (A2DP + HFP). La laisser poser par WebKit (sans ces options) coupait le micro et la sortie
+    // Bluetooth pendant la prise ; on ne repasse en « playback » qu'à la fermeture du micro.
+    if (rec && natifRec()) return;
+    try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ }
+  }
   async function entrees() {
     try { const L = await navigator.mediaDevices.enumerateDevices(); M.entrees = L.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'ENTRÉE AUDIO' })); }
     catch (e) { M.entrees = []; }
