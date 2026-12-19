@@ -27,6 +27,13 @@
       }
       return true;
     };
+    // [MATRICE SAMPLE] carré 8 × 8 dessiné à plat (même géométrie que drawFlatSliceMatrix / flatSliceCellAt) :
+    // sert à réserver le double-tap de retour au cube 3D à la marge autour de la matrice (zone rouge).
+    const inFlatMatrix = (x, y, W, H) => {
+      const side = Math.max(80, Math.min(W, H));
+      const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
+      return x >= x0 && x <= x0 + side && y >= y0 && y <= y0 + side;
+    };
     cube.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
@@ -36,6 +43,8 @@
       {
         const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
         const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
+        // un appui dans la matrice annule un début de double-tap : le retour au cube 3D ne part que de la marge
+        if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) cubeTap = null;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
           const i = ST.sel, nt = flatPadState() ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
@@ -89,6 +98,8 @@
       const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
       const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
       if (!cubeInQuad(lx, ly, CUBE.q)) return;   // le double-tap ne compte que sur le graph
+      // [MATRICE SAMPLE] à plat, le retour au cube 3D se fait dans la marge (zone rouge), jamais sur la matrice
+      if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) { cubeTap = null; return; }
       const now = performance.now();
       if (cubeTap && now - cubeTap.t < 450 && Math.hypot(lx - cubeTap.x, ly - cubeTap.y) < 48) {
         cubeTap = null; CUBE.flat = CUBE.flat ? 0 : 1; CUBE.kickT = 0;   // sortie / retour du cube + rebond

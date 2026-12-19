@@ -54,17 +54,19 @@ const KEYS = (() => {
     if (KB.base[i] != null) return KB.base[i];
     return kv.type === 'drum' ? 48 : 12 * Math.floor((kv.root - 6) / 12);
   };
-  // [PAGES DE PADS] quand le clavier joue des tranches (TRANCHES ou loop à une zone), la page de la
-  // matrice décale le clavier : DO2 (note 36) joue la première case (tranche) de la page affichée.
+  // [PAGES DE PADS] la page de la matrice décale le clavier : quand il joue des tranches (TRANCHES ou
+  // loop à une zone), DO2 (note 36) joue la première case (tranche) de la page ; sur une banque de
+  // pads, une page de 8 décale dans la banque (A1–A8, A9–A16…).
   const pageTranches = (kv) => {
     if (!kv || kv.type !== 'sample') return 0;
     const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
     const tranches = (p.tranches | 0) === 1 || ((p.map | 0) === 1 && B && B.zones && B.zones.length === 1 && !B.pads);
-    if (!tranches) return 0;
+    const pads = !tranches && (p.map | 0) === 1 && B && B.pads;
+    if (!tranches && !pads) return 0;
     const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
-    const np = [16, 32, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
+    const np = [8, 16, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
     const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
-    return pg * np;
+    return tranches ? pg * np : (pg * np) % 16;
   };
   const tonOn = () => !!TB.tonal.get().on;
   const played = (n, i = ST.sel) => (tonOn() && KB.snap && !TB.tonal.fixe(i) ? TB.tonal.snap(n, ETAT.kit.v[i].mr) : n);
@@ -691,7 +693,7 @@ const KEYS = (() => {
       },
       frame() {
         fit();
-        const i = ST.sel, kv = ETAT.kit.v[i], base = baseOf(i), T = TB.S.pat.t[i], L = Math.max(1, T.len);
+        const i = ST.sel, kv = ETAT.kit.v[i], baseRaw = baseOf(i), base = baseRaw + pageTranches(kv), T = TB.S.pat.t[i], L = Math.max(1, T.len);
         tk.forEach((b, n) => b.setOn(n === i));
         tkMod.forEach((m, n) => { const t = TB.NAMES[n]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit
         recK.setOn(!!ST.arm[i]); snapK.setOn(!!KB.snap && tonOn()); zoneK.setOn(!!ST.kbZone); pinK.setOn(!!ST.kbPin);
@@ -707,14 +709,14 @@ const KEYS = (() => {
         if (KB.step >= L) KB.step = 0;
         curV.textContent = 'PAS ' + (KB.step + 1) + ' / ' + L;
         // touches : gamme, racine, enfoncées
-        const pressed = new Set(); for (const a of KB.act.values()) if (a.i === i) pressed.add(a.note);
+        const pressed = new Set(); for (const a of KB.act.values()) if (a.i === i) pressed.add(a.note - baseRaw);
         const t0 = TB.tonal.get(), sig = [i, base, t0.on, t0.root, t0.sc, KB.snap, ETAT.kit.v[i].mr, [...pressed].join(',')].join('|');
         if (sig !== lastSig) {
           lastSig = sig;
           for (const k of keys) {
             if (k.seq != null) continue;
             const n = base + k.off, pc = ((n % 12) + 12) % 12, inn = TB.tonal.inKey(n);
-            k.e.classList.toggle('on', pressed.has(n));
+            k.e.classList.toggle('on', pressed.has(k.off));
             k.e.classList.toggle('in', !!t0.on && inn); k.e.classList.toggle('root', !!t0.on && pc === t0.root);
             k.e.classList.toggle('out', !!t0.on && !!KB.snap && !inn);
             if (!k.black) k.e.lastChild.textContent = pc === 0 ? noteName(n) : N()[pc];

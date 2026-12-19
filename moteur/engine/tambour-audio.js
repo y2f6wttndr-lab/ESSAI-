@@ -759,14 +759,33 @@
     return c;
   }
 
-  // courbe de fader : 0 = DOUCE (puissance constante), 1 = SCRATCH (coupure franche aux extrémités).
-  // Même loi que le crossfader du mode DJ : sin(x·π/2) d'un côté, rampe bornée par la largeur de coupure de l'autre.
+  // [COURBE DOUCE] points de passage demandés (course du fader → gain, en %) :
+  //   0 → 0 · 10 → 5 · 25 → 15 · 50 → 25 · 75 → 50 · 100 → 100.
+  // Interpolation d'Hermite monotone (PCHIP) : la courbe passe exactement par ces points, sans dépassement.
+  const DOUCE_X = [0, 0.10, 0.25, 0.50, 0.75, 1.00];
+  const DOUCE_Y = [0, 0.05, 0.15, 0.25, 0.50, 1.00];
+  const DOUCE_M = [0.4333333333, 0.5660377358, 0.5106382979, 0.5714285714, 1.3333333333, 2.5];
+  function courbeDouce(x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let k = 0;
+    while (k < DOUCE_X.length - 2 && x > DOUCE_X[k + 1]) k++;
+    const h = DOUCE_X[k + 1] - DOUCE_X[k], t = (x - DOUCE_X[k]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * DOUCE_Y[k] + (t3 - 2 * t2 + t) * DOUCE_M[k] * h
+      + (-2 * t3 + 3 * t2) * DOUCE_Y[k + 1] + (t3 - t2) * DOUCE_M[k + 1] * h;
+  }
+
+  // courbe de fader : 0 = DOUCE (courbe progressive définie ci-dessus, f(0) = 0, f(1) = 1),
+  // 1 = SCRATCH (coupure franche aux extrémités : rampe bornée par la largeur de coupure).
+  // Le réglage intermédiaire fond les deux lois ; dans tous les cas f(0) = 0 et f(1) = 1.
   function courbeFader(x, c) {
     x = clamp(x == null ? 0 : x, 0, 1);
     c = clamp(c == null ? 0 : c, 0, 1);
-    if (!c) return Math.sin(x * Math.PI / 2);
+    const douce = courbeDouce(x);
+    if (c <= 0) return douce;
     const largeur = 0.03 + 0.97 * (1 - c) * (1 - c);
-    return clamp(x / largeur, 0, 1);
+    const scratch = clamp(x / largeur, 0, 1);
+    return douce + (scratch - douce) * c;
   }
 
   // bornes d'un paramètre décrit dans une brique
@@ -1870,8 +1889,9 @@
         if (flt) lisser(flt.frequency, Math.min(p.cutoff, ctx.sampleRate * 0.45), 0.012, t);
         lisser(send.gain, p.send * p.send, 0.012, t);
         // [COURBE FADER] le niveau est la position du fader ; la courbe choisie dans RÉGLAGES › DÉVELOPPEUR
-        // transforme cette position en gain (DOUCE par défaut, SCRATCH aux extrémités).
-        lisser(lvl.gain, courbeFader(p.level, p.fcurve) * 1.2, 0.012, t);
+        // transforme cette position en gain (DOUCE par défaut, SCRATCH aux extrémités). Le gain vaut exactement
+        // le pourcentage de la courbe : 10 % → 0,05 · 25 % → 0,15 · 50 % → 0,25 · 75 % → 0,50 · 100 % → 1.
+        lisser(lvl.gain, courbeFader(p.level, p.fcurve), 0.012, t);
         lisser(pan.pan, p.pan, 0.012, t);
         lisser(dry.gain, 1 - p.pfx, 0.012, t);
         lisser(wet.gain, p.pfx, 0.012, t);

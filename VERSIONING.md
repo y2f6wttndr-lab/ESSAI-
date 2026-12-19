@@ -2044,6 +2044,227 @@ assombries. Sans tranches, le cadre montre le sample entier.
 | `node outils/tester.js` | 10 suites de tests réussies |
 | Rendu navigateur | non vérifié ici (Chrome headless bloqué par le bac à sable de la session) |
 
+## 51. CHAQUE TRANCHE A SES PROPRES PARAMÈTRES · LECTURE TENU · FILTRE À LA PLACE DU MODE DÉCOUPE (2026-12-20)
+
+En **MODE DÉCOUPE = TRANCHES**, la page **ÉCHANTILLON** règle désormais la tranche choisie (`p.slice`) et
+non plus les réglages globaux de la piste. Chacune des 64 tranches a ses propres valeurs, stockées dans
+`p.sliceParams` (tableau clairsemé, une entrée par tranche touchée) :
+
+- **ÉCHANTILLON**, **JEU**, **FILTRE**, **LECTURE**, **DÉBUT**, **FIN**, **À L’ENVERS**, **ACCORD**.
+- Le **MODE DÉCOUPE** cède sa place au **FILTRE** sur la page ÉCHANTILLON ; il reste réglable dans la page
+  **DÉCOUPE** pour passer de PADS à TRANCHES.
+- La **LECTURE** par défaut de chaque tranche est **TENU** ; les autres réglages héritent de ceux de la piste
+  à la première modification, puis deviennent indépendants.
+- La lecture applique les réglages de la tranche : échantillon, filtre, début / fin, envers, accord et
+  LECTURE (ONE-SHOT, TENU ou BOUCLE). Les tranches TENU et BOUCLE suivent le relâchement de la touche.
+
+### 51.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | `sliceParam`, `setSliceParam`, `sliceDefaults` ; `playSlice()` lit les réglages de la tranche ; page ÉCHANTILLON : `cut` remplace `tranches` |
+| `interface/params.js` | page dynamique `ÉCHANTILLON · TRANCHE #n` en mode TRANCHES ; cibles `slice:…` |
+| `interface/ui-sampler.js` | cibles `slice:…` (métadonnées, lecture, écriture) pour les huit molettes |
+| `moteur/schema-params.js` | `sliceParams` déclaré dans le schéma SAMPLE |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 51.2 Vérification faite ici (Windows, 2026-12-20)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node --check moteur/modules/module-echantillons.js interface/params.js interface/ui-sampler.js` | OK |
+| Test ciblé des réglages par tranche | OK : LECTURE = TENU par défaut, indépendance des tranches, filtre, page dynamique |
+| `node outils/verifier.js` | ✓ app complète |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit |
+| Rendu navigateur | non vérifié ici (Chrome headless bloqué par le bac à sable de la session) |
+
+## 52. MATRICE SAMPLE · 64 SLICES EN PAGES DE 8 OU 16 PADS CARRÉS (2026-12-20)
+
+La barre **PADS** au-dessus de la matrice sample à plat propose désormais deux modes, **8** et **16**
+(au lieu de 16, 32 et 64) :
+
+- **Mode 8** : 8 pads carrés (blocs de 2 × 2 cases) sur **8 pages** ; la page 1 montre les slices 1–8,
+  la page 2 les slices 9–16, … la page 8 les slices 57–64.
+- **Mode 16** : 16 pads carrés sur **4 pages** ; la page 1 montre les slices 1–16, la page 2 les
+  slices 17–32, la page 3 les slices 33–48, la page 4 les slices 49–64.
+- Les pads restent lus **dans l'ordre** (gauche → droite, puis rangée suivante) et chaque pad garde
+  un carré de 2 × 2 cases dans les deux modes ; en mode 8, le bas de la grille reste vide.
+- Le **clavier** (clavier du kit, clavier plein écran, clavier d'ordinateur) suit la page affichée :
+  sur des tranches, `DO2` joue la première slice de la page ; sur une banque de pads, une page de 8
+  décale dans la banque (A1–A8, A9–A16, B1–B8…). Les repères de notes du clavier suivent la page.
+
+### 52.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01b-cube-morph.js`, `interface/ui-pistes.js` | `MATPADS = [8, 16]` ; pad toujours carré 2 × 2, 4 pads par rangée, garde `g < np` sur le bas de la grille ; boutons et commentaires |
+| `interface/composants/clavier.js`, `interface/ui-clavier.js` | décalage de page pour les tranches **et** les banques de pads ; plage de notes affichée par le clavier du kit et le clavier plein écran |
+| `interface/controle.js` | état par défaut `matPads: 16` |
+| `interface/style.css` | commentaire du sélecteur (8/16) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 52.2 Vérification faite ici (Windows, 2026-12-20)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node --check` sur `ui-pistes.js`, `ui-clavier.js`, `composants/clavier.js`, `controle.js` | OK |
+| `node outils/verifier.js` | ✓ app complète |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Chrome headless : barre PADS | boutons **8** et **16** ; mode 8 = pages `1/8` à `8/8`, mode 16 = `1/4` à `4/4` |
+| Chrome headless : ordre des pads | mode 8 page 2 pad 1 → slice 9 (`sel 8`) ; page 3 pad 1 → slice 17, banque B ; mode 16 page 1 pad 16 → slice 16 |
+| Chrome headless : bas de grille en mode 8 | un pad sous les 8 premiers ne change pas la sélection |
+| Chrome headless : clavier du kit | mode 8 page 2 → plage `LA♭2–LA♭4` (note 36 + 8) ; page 3 → `DO2–DO4` (banque B) ; mode 16 page 2 → `DO2–DO4` (décalage nul dans la banque) |
+
+## 53. PARAMÈTRES SAMPLE · ATTAQUE / RELÂCHE PAR TRANCHE ET FILTRE BYPASS (2026-12-20)
+
+La page **ÉCHANTILLON** de la piste ÉCHANTILLONS (mode TRANCHES comme mode normal) ne montre plus
+**ÉCHANTILLON** ni **JEU** dans les huit réglages. Elle affiche désormais, dans l'ordre :
+**ATTAQUE, RELÂCHE, FILTRE, LECTURE, DÉBUT, FIN, À L'ENVERS, ACCORD**.
+
+- **ATTAQUE** et **RELÂCHE** sont réglables **par tranche** en mode TRANCHES (`p.sliceParams` :
+  clés `atk` et `rel`) ; une tranche neuve hérite des valeurs de la piste. La lecture de la tranche
+  applique son attaque sur la montée du gain et sa relâche au relâchement de la touche (TENU / BOUCLE).
+- **FILTRE** affiche **BYPASS** à partir de 19 kHz : le filtre est alors contourné (même seuil que le
+  moteur, `cut >= 19 kHz`) ; en dessous, la fréquence de coupure est affichée (Hz / kHz). Le réglage
+  reste `cut`, sans changer les projets existants.
+- Le choix de l'échantillon et le choix **JEU** restent disponibles dans les réglages de la piste,
+  le panneau SONS et les écrans du sampler ; ils ne prennent plus de place sur cette page.
+- La page **ÉCHANTILLON** du module (hors TRANCHES, hors page TRANCHE de pad) suit le même ordre :
+  `atk, rel, cut, mode, start, end, rev, tune` (VÉLOCITÉ reste en neuvième position, hors des huit molettes).
+
+### 53.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/params.js` | page `ÉCHANTILLON · TRANCHE #n` : `slice:atk`, `slice:rel` remplacent `slice:smp`, `slice:map` |
+| `interface/ui-sampler.js` | cibles `slice:atk` / `slice:rel`, formateur de durée, `BYPASS` sur `slice:cut` ; métadonnées `smp` / `map` retirées de la page tranche |
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | `atk` / `rel` dans `SLICE_R`, `sliceDefaults` et `playSlice()` ; page ÉCHANTILLON du module réordonnée ; `cut` affiche `BYPASS` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 53.2 Vérification faite ici (Windows, 2026-12-20)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node --check` sur le module, `ui-sampler.js`, `params.js` | OK |
+| Chrome headless : page TRANCHES | clés `slice:atk`, `slice:rel`, `slice:cut`, `slice:mode`, `slice:start`, `slice:end`, `slice:rev`, `slice:tune` ; libellés ATTAQUE, RELÂCHE, FILTRE, LECTURE, DÉBUT, FIN, À L'ENVERS, ACCORD |
+| Chrome headless : réglages par tranche | défauts `atk 0,001 s` / `rel 0,08 s` ; `atk` / `rel` modifiés sur une tranche sans changer la piste ni les autres tranches |
+| Chrome headless : BYPASS | `cut` à 20 000 Hz → `BYPASS` ; à 500 Hz → `500 Hz` (page tranche et page ÉCHANTILLON normale) |
+| `node outils/verifier.js`, `node outils/tester.js` | ✓ app complète ; 10 suites de tests réussies |
+
+## 54. RETOUR AU CUBE 3D · DOUBLE-TAP DANS LA MARGE, PAS SUR LA MATRICE SAMPLE (2026-12-20)
+
+Quand la matrice sample est affichée à plat, le double-tap qui ramène au cube 3D ne se déclenche plus
+sur la matrice :
+
+- **Dans la marge autour du carré 8 × 8** (la zone rouge sur le schéma, à gauche ou en haut/bas selon
+  le format) : le double-tap ramène au cube 3D, comme avant.
+- **Sur la matrice** — pads pleins comme cases vides, y compris le bas vide du mode 8 — : aucun retour
+  au cube. Les pads restent joués/sélectionnés par un appui simple ou glissé.
+- Un appui dans la matrice annule aussi un début de double-tap en cours, pour qu'un tap sur un pad
+  suivi d'un tap dans la marge ne soit pas interprété comme un double-tap de retour.
+- L'entrée dans la matrice à plat depuis le cube 3D garde son geste : double-tap sur la face du cube.
+
+### 54.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js`, `interface/ui-pistes.js` | `inFlatMatrix()` (même géométrie carrée que `drawFlatSliceMatrix` / `flatSliceCellAt`) ; en mode à plat, le double-tap de retour est refusé dans ce carré et accepté dans la marge ; un appui dans la matrice remet `cubeTap` à zéro |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 54.2 Vérification faite ici (Windows, 2026-12-20, Chrome headless)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js`, `node outils/tester.js` | ✓ app complète ; 10 suites de tests réussies |
+| Entrée à plat par double-tap sur le cube | la barre **PADS** apparaît (matrice à plat active) |
+| Double-tap sur un pad de la matrice | reste à plat ; le pad est sélectionné |
+| Double-tap sur une case vide (mode 8, bas de grille) | reste à plat ; la sélection ne change pas |
+| Double-tap dans la marge (x = 14 / 420, panneau 420 × 364) | retour au cube 3D ; la barre PADS disparaît |
+
+## 55. PAGE TRANCHE · PAD : ATTAQUE / RELÂCHE ADSR ET FILTRE BYPASS · RETOUR DU MODE 64 PADS (2026-12-20)
+
+La page **TRANCHE · <pad>** (piste ÉCHANTILLONS en JEU CLAVIER + MODE PADS) ne montre plus **GAIN** ni
+**RACINE** ; ses huit réglages sont désormais :
+**LECTURE, DÉBUT, FIN, À L'ENVERS, ACCORD, ATTAQUE, RELÂCHE, FILTRE**.
+
+- **ATTAQUE** et **RELÂCHE** reprennent les plages de l'enveloppe ADSR des pistes : 0,001 s à 4 s pour
+  l'attaque, 0,01 s à 6 s pour la relâche, avec le même affichage ms / s. La lecture des pads les
+  applique déjà (montée du gain à l'attaque, relâchement à la note off) ; elles sont maintenant
+  réglables depuis la page TRANCHE et depuis les cibles `pad:atk` / `pad:rel`.
+- **FILTRE** affiche **BYPASS** à pleine ouverture (valeur normalisée ≥ 0,99, seuil déjà utilisé par le
+  moteur pour contourner le filtre du pad) ; en dessous, la fréquence est affichée en Hz.
+
+La barre **PADS** de la matrice sample propose de nouveau les trois modes **8 / 16 / 64** :
+
+- **8** : 8 pads carrés 2 × 2 sur 8 pages (inchangé) ;
+- **16** : 16 pads carrés 2 × 2 sur 4 pages (inchangé) ;
+- **64** : 64 pads carrés d'une case sur **1 page** (grille 8 × 8 complète, 8 pads par rangée).
+  Le mode 64 est de nouveau le mode par défaut ; le sélecteur de pages disparaît puisqu'il n'y a
+  qu'une page. Le clavier accepte aussi le mode 64 pour le calcul de l'offset de page.
+
+### 55.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/params.js` | page `TRANCHE · <pad>` : `pad:atk`, `pad:rel` remplacent `pad:gain`, `pad:root` ; `pad:cut` reste en 8e position |
+| `interface/ui-sampler.js` | `P.atk` / `P.rel` aux plages ADSR et au format ms / s ; `P.cut` affiche `BYPASS` à 100 % |
+| `sources/ui/ui-pistes/01b-cube-morph.js`, `interface/ui-pistes.js` | `MATPADS = [8, 16, 64]`, défaut 64 ; `matTiling(n)` carré 1 × 1 en mode 64, 2 × 2 en modes 8/16 |
+| `interface/composants/clavier.js`, `interface/ui-clavier.js` | mode 64 accepté dans la liste des pads par page |
+| `interface/controle.js`, `interface/style.css` | défaut `matPads: 64` ; commentaires du sélecteur |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 55.2 Vérification faite ici (Windows, 2026-12-20, Chrome headless)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js`, `node outils/tester.js` | ✓ app complète ; 10 suites de tests réussies |
+| Page TRANCHE · pad | clés `pad:md`, `pad:a`, `pad:b`, `pad:rev`, `pad:tune`, `pad:atk`, `pad:rel`, `pad:cut` ; libellés LECTURE, DÉBUT, FIN, À L'ENVERS, ACCORD, ATTAQUE, RELÂCHE, FILTRE (plus de GAIN ni de RACINE) |
+| Filtre de la page TRANCHE | valeur 100 % → `BYPASS` ; valeur 50 % → `894 Hz` |
+| Plages ATTAQUE / RELÂCHE | `0,001–4 s` et `0,01–6 s` ; affichage `4,00 s` / `6,00 s` |
+| Boutons PADS | **8**, **16**, **64** |
+| Mode 64 | page `1/1`, sélecteur de pages masqué, pad 64 touché → `sel 63`, banque D |
+| Retour au mode 8 | page `8/8` pour le pad 64 courant |
+
+## 56. SLICE JOUÉ AU CLAVIER · SURBRILLANCE DANS LA MATRICE, PARAMÈTRES ET GRAPH (2026-12-20)
+
+Quand un slice/pad est joué au clavier (clavier du kit, clavier plein écran, clavier d'ordinateur, MIDI
+ou séquenceur), le slice qui sonne devient le slice choisi de l'interface :
+
+- **Banque de pads** (slices chargées sur les pads) : le moteur prévient l'interface via `SMP.padVue`
+  (piste, banque, n° de pad) ; `ui-sampler.js` met à jour `ST.ech.bank` / `ST.ech.sel`. La matrice
+  sample met alors le pad en **surbrillance blanche**, la page **TRANCHE · <pad>** affiche les
+  paramètres du pad joué et le **graph** du cube montre la zone du pad. Seule la piste affichée ou la
+  piste du sampler déplace la sélection.
+- **Mode TRANCHES** : `playSlice()` met déjà `p.slice` à jour ; la signature de `relabel()` inclut
+  désormais `p.slice`, `ST.ech.bank` et `ST.ech.sel`, donc le titre de page (`ÉCHANTILLON · TRANCHE #n`),
+  les petits écrans, les paramètres et le graph suivent immédiatement la tranche jouée.
+- Le rendu hors ligne (export WAV) n'appelle pas `padVue` : aucune sélection d'interface n'est modifiée.
+
+### 56.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | dans `play()`, appel `SMP.padVue(i, B, k)` pour un pad de banque joué en JEU = CLAVIER (hors rendu hors ligne) |
+| `interface/ui-sampler.js` | `SMP.padVue` : sélection du pad déclenché dans `ST.ech` (banque + n°), limite à la piste affichée / piste sampler |
+| `sources/ui/ui-pistes/02-matrice.js`, `interface/ui-pistes.js` | signature de `relabel()` : ajout de `p.slice`, `ST.ech.bank`, `ST.ech.sel` pour rafraîchir le titre et les libellés |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 56.2 Vérification faite ici (Windows, 2026-12-20, Chrome headless, audio actif)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js`, `node outils/tester.js` | ✓ app complète ; 10 suites de tests réussies |
+| Pad 5 joué au clavier (note 40) | `ST.ech.sel` 0 → 4 ; titre `TRANCHE · S1` → `TRANCHE · S5` ; ATTAQUE affichée `750 ms` |
+| Matrice à plat, pad 4 joué (note 39, mode 16) | titre `TRANCHE · S4` ; pixel central du pad 4 : `[255, 255, 255, 255]` (surbrillance blanche) |
+| Tranche 3 jouée (note 38, mode TRANCHES) | `p.slice` 0 → 2 ; titre `ÉCHANTILLON · TRANCHE #1` → `ÉCHANTILLON · TRANCHE #3` ; ATTAQUE de la tranche `500 ms` |
+
 ## 46. TROIS COULEURS RÉGLABLES POUR LES 8 PETITS ÉCRANS, LE GRAND ÉCRAN ET LE CUBE (2026-12-19)
 
 Le panneau **ÉCRAN 3D · COULEURS** est ajouté dans **RÉGLAGES › APPARENCE**, juste après **FOND DES ÉCRANS**.

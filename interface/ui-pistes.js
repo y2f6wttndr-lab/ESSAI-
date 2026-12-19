@@ -898,6 +898,13 @@ const PISTES = (() => {
       }
       return true;
     };
+    // [MATRICE SAMPLE] carré 8 × 8 dessiné à plat (même géométrie que drawFlatSliceMatrix / flatSliceCellAt) :
+    // sert à réserver le double-tap de retour au cube 3D à la marge autour de la matrice (zone rouge).
+    const inFlatMatrix = (x, y, W, H) => {
+      const side = Math.max(80, Math.min(W, H));
+      const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
+      return x >= x0 && x <= x0 + side && y >= y0 && y <= y0 + side;
+    };
     cube.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
@@ -907,6 +914,8 @@ const PISTES = (() => {
       {
         const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
         const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
+        // un appui dans la matrice annule un début de double-tap : le retour au cube 3D ne part que de la marge
+        if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) cubeTap = null;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
           const i = ST.sel, nt = flatPadState() ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
@@ -960,6 +969,8 @@ const PISTES = (() => {
       const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
       const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
       if (!cubeInQuad(lx, ly, CUBE.q)) return;   // le double-tap ne compte que sur le graph
+      // [MATRICE SAMPLE] à plat, le retour au cube 3D se fait dans la marge (zone rouge), jamais sur la matrice
+      if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) { cubeTap = null; return; }
       const now = performance.now();
       if (cubeTap && now - cubeTap.t < 450 && Math.hypot(lx - cubeTap.x, ly - cubeTap.y) < 48) {
         cubeTap = null; CUBE.flat = CUBE.flat ? 0 : 1; CUBE.kickT = 0;   // sortie / retour du cube + rebond
@@ -1424,29 +1435,19 @@ const PISTES = (() => {
       return (typeof SMP !== 'undefined' && SMP.sliceBounds) ? SMP.sliceBounds(buf, p).length
         : Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
     }
-    // [PADS PAR PAGE] la matrice sample 8 × 8 montre N pads/tranches par page (16, 32 ou 64) :
-    // une case = un pad/slice, dans l'ordre (case 1 = pad/slice 1 de la page) ; la page choisit le
-    // groupe de N (en mode 16 : page 1/4 = 16 premiers, 2/4 = suivant 16, 3/4, 4/4).
-    const MATPADS = [16, 32, 64];
+    // [PADS PAR PAGE] la matrice sample 8 × 8 montre 8, 16 ou 64 pads/tranches par page :
+    // mode 8 = 8 pages (slices 1–8, 9–16, … 57–64), pads 2 × 2 (4 × 2) ; mode 16 = 4 pages
+    // (slices 1–16, 17–32, 33–48, 49–64), pads 2 × 2 (4 × 4) ; mode 64 = 1 page, 64 pads d'une case (8 × 8).
+    // Les pads se lisent dans l'ordre (gauche → droite, puis rangée suivante) : une case = un pad/slice.
+    const MATPADS = [8, 16, 64];
     const matPadsCount = () => { const v = ST.matPads | 0; return MATPADS.indexOf(v) >= 0 ? v : 64; };
     const matPadPages = (n) => 64 / n;
     const matPadPage = (n) => { const pages = 64 / n; return Math.max(0, Math.min(pages - 1, ST.matPage | 0)); };
-    // [GRILLE DES PADS] chaque pad de la page est un bloc de cases (4 cases = carré 2 × 2 en mode 16,
-    // 2 cases en mode 32, 1 case en mode 64) ; les blocs se lisent dans l'ordre (pad 1 en haut à gauche,
-    // puis à droite, puis rangée suivante), donc les slices/pads gardent leur ordre.
-    function matTiling(n) {
-      const area = 64 / n;
-      let best = { bc: area, br: 1, d: 99 };
-      for (let bc = 1; bc <= 8; bc++) if (8 % bc === 0) {
-        for (let br = 1; br <= 8; br++) if (8 % br === 0 && bc * br === area) {
-          const d = Math.abs(bc - br);
-          if (d < best.d) best = { bc, br, d };
-        }
-      }
-      return best;
-    }
+    // [GRILLE DES PADS] pads carrés : 2 × 2 cases en mode 8/16 (4 pads par rangée ; en mode 8 seules les
+    // deux premières rangées sont utilisées, le bas reste vide), 1 case en mode 64 (8 pads par rangée).
+    function matTiling(n) { return n >= 64 ? { bc: 1, br: 1 } : { bc: 2, br: 2 }; }
     // [CARRÉS COLORÉS] une teinte distincte par pad/bloc de la page, dans l'ordre :
-    // chaque page déploie tout le cercle des teintes (16, 32 ou 64 couleurs).
+    // chaque page déploie tout le cercle des teintes (8, 16 ou 64 couleurs).
     function matPadColor(g, n) {
       return 'hsl(' + Math.round((g | 0) * 360 / n) + ', 88%, 58%)';
     }
@@ -1461,15 +1462,15 @@ const PISTES = (() => {
       if (ST.ech && typeof ST.ech === 'object') ST.ech.bank = bi;
       if (kv.p.bank !== B.id) { TB.setParam(i, 'bank', B.id); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit'); }
     }
-    // [PADS PAR PAGE] barre de sélection au-dessus de la matrice sample : 16, 32 ou 64 pads par page,
-    // et sélecteur de pages (16 pads = 4 pages, 32 pads = 2 pages, 64 pads = 1 page).
+    // [PADS PAR PAGE] barre de sélection au-dessus de la matrice sample : 8, 16 ou 64 pads par page,
+    // et sélecteur de pages (8 pads = 8 pages, 16 pads = 4 pages, 64 pads = 1 page).
     function matCtlBuild() {
       const el = h('div', { class: 'mat-ctl', 'aria-label': 'Pads par page de la matrice sample' });
       const seg = h('div', { class: 'mat-seg' });
-      const btns = [16, 32, 64].map((v) => {
+      const btns = MATPADS.map((v) => {
         const b = h('button', { class: 'mat-b', 'aria-label': v + ' pads par page' }, String(v));
         press(b, { tap: () => {
-          // la page affichée suit le pad choisi : passer de 64 à 16 pads garde le pad courant visible
+          // la page affichée suit le pad choisi : changer de mode garde le pad courant visible
           const st = flatPadState() || flatSliceState();
           ST.matPads = v;
           ST.matPage = st ? Math.max(0, Math.min(matPadPages(v) - 1, Math.floor((st.sel | 0) / v))) : 0;
@@ -1568,8 +1569,9 @@ const PISTES = (() => {
       // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes.
       // [CARRÉS COLORÉS] chaque pad/slice disponible est un bloc de cases de sa propre couleur, dans l'ordre ;
       // le pad courant est plein en blanc (comme la tête de lecture), les pads vides restent éteints.
-      // [PADS PAR PAGE] en mode 16 (ou 32) la page affiche 16 (ou 32) pads, chacun sur 4 (ou 2) cases :
-      // 16 pads = 4 pages de carrés 2 × 2 ; la page choisit le groupe de 16 pads.
+      // [PADS PAR PAGE] en mode 8 la page affiche 8 pads (4 × 2) sur les deux premières rangées, en
+      // mode 16 elle affiche 16 pads (4 × 4) qui remplissent la grille, en mode 64 les 64 pads (8 × 8)
+      // d'une case chacun ; chaque pad reste carré.
       // La grille carrée prend toute la hauteur disponible de la colonne (même taille que la matrice de droite).
       const A = a == null ? 1 : a, n = 8;
       const np = matPadsCount(), page = matPadPage(np);
@@ -1584,7 +1586,7 @@ const PISTES = (() => {
       for (let k = 0; k < 64; k++) {
         const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
         const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
-        const inL = s.full ? !!s.full[idx] : idx < s.count, here = inL && idx === s.sel;
+        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel;
         const col = matPadColor(g, np);
         if (inL) {
           // case du pad disponible : couleur de son pad ; pad courant : blanc avec halo
@@ -1610,9 +1612,11 @@ const PISTES = (() => {
       if (q < 0 || r < 0 || q >= n || r >= n) return -1;
       // le jeu entre les cases ne déclenche rien (même règle que les cellules de la matrice des pas)
       if (lx - x0 - q * (cell + gap) > cell || ly - y0 - r * (cell + gap) > cell) return -1;
-      // [PADS PAR PAGE] la case appartient au bloc (pad) de la page : 4 cases = 1 pad en mode 16
+      // [PADS PAR PAGE] la case appartient au pad de la page (carré 2 × 2 en mode 8/16, case unique en
+      // mode 64) ; en mode 8, les rangées du bas (au-delà des 8 pads) ne déclenchent rien.
       const np = matPadsCount(), page = matPadPage(np), tl = matTiling(np), pcols = 8 / tl.bc;
       const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
+      if (g >= np) return -1;
       return full ? (full[idx] ? idx : -1) : idx < count ? idx : -1;
     }
     // Même chose pour la matrice du grand graphe (dessinée par drawSliceMatrix dans le repère du canevas scope).
@@ -2184,7 +2188,9 @@ const PISTES = (() => {
       reglagesSon,
       frame() {
         const kv = ETAT.kit.v[ST.sel];
-        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');
+        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang,
+          kv.p && kv.p.slice, ST.ech && ST.ech.bank, ST.ech && ST.ech.sel,
+          UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');
         fx.classList.toggle('solid', GLOB()); tfx.classList.toggle('solid', ST.fxMode === 2);
         if (s !== sig) { sig = s; relabel(); }
         // en MODE 4 PISTES, molettes et pad XY sont tous deux à l'écran

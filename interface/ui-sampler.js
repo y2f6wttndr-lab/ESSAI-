@@ -42,6 +42,23 @@ const SAMPLER = (() => {
     toast('PAD ' + BK[b] + (k + 1) + ' VIDÉ');
   };
   const kvT = () => ETAT.kit.v[E().track];
+  // [PAD JOUÉ] clavier / MIDI / séquenceur d'une banque de pads : le pad déclenché devient le pad choisi
+  // (ST.ech), pour que la matrice le mette en surbrillance et que la page TRANCHE + le graph l'affichent.
+  // Seule la piste affichée (ou la piste du sampler) déplace la sélection.
+  SMP.padVue = (i, B, k) => {
+    try {
+      const es = ST.ech && typeof ST.ech === 'object' ? ST.ech : null;
+      if (i !== ST.sel && !(es && (es.track | 0) === i)) return;
+      if (!B || !(k >= 0) || typeof PADS === 'undefined' || !PADS.banks) return;
+      const bi = PADS.banks.findIndex((x) => x && x.id === B.id);
+      if (bi < 0) return;
+      const e = E(), g = bi * 16 + k;
+      if (e.bank !== bi || e.sel !== g) {
+        e.bank = bi; e.sel = g; if (i >= 4) e.track = i;
+        CTRL.saveSoon();
+      }
+    } catch (e) { /* rien */ }
+  };
   // [SAMPLER SLICE] mode d'affichage propre au module SLICE : matrice des tranches (10 ms pour l'ancien module) à la
   // place de la forme d'onde, et dossier de samples (banques et sons) entre les deux matrices.
   // [TRANCHES] ÉCHANTILLONS et SAMPLER SLICE regroupés : le mode de découpe de la piste ÉCHANTILLONS
@@ -129,10 +146,10 @@ const SAMPLER = (() => {
     rev: { lbl: 'À L’ENVERS', type: 'int', min: 0, max: 1, def: 0, get: (z) => (z.rev ? 1 : 0), set: (z, v) => { z.rev = v ? 1 : 0; }, fmt: (v) => (v ? 'OUI' : 'NON') },
     gain: { lbl: 'GAIN', type: 'lin', min: 0, max: 4, def: 1, fmt: (v) => Math.round(v * 100) + ' %' },
     pan: { lbl: 'PANO', type: 'lin', min: -1, max: 1, def: 0, fmt: (v) => (Math.abs(v) < 0.01 ? 'C' : (v < 0 ? 'G ' : 'D ') + Math.round(Math.abs(v) * 100)) },
-    atk: { lbl: 'ATTAQUE', type: 'log', min: 0.001, max: 1, def: 0.001, fmt: (v) => Math.round(v * 1000) + ' ms' },
-    rel: { lbl: 'RELÂCHE', type: 'log', min: 0.005, max: 3, def: 0.05, fmt: (v) => (v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2).replace('.', ',') + ' s') },
+    atk: { lbl: 'ATTAQUE', type: 'log', min: 0.001, max: 4, def: 0.001, fmt: (v) => (v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2).replace('.', ',') + ' s') },
+    rel: { lbl: 'RELÂCHE', type: 'log', min: 0.01, max: 6, def: 0.05, fmt: (v) => (v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2).replace('.', ',') + ' s') },
     root: { lbl: 'RACINE', type: 'int', min: 0, max: 127, fmt: (v) => nomN(v) },
-    cut: { lbl: 'FILTRE', type: 'lin', min: 0, max: 1, def: 1, fmt: (v) => (v >= 0.99 ? 'OUVERT' : Math.round(40 * Math.pow(500, v)) + ' Hz') },
+    cut: { lbl: 'FILTRE', type: 'lin', min: 0, max: 1, def: 1, fmt: (v) => (v >= 0.99 ? 'BYPASS' : Math.round(40 * Math.pow(500, v)) + ' Hz') },
     grp: { lbl: 'GROUPE', type: 'int', min: 0, max: 6, def: 0, fmt: (v) => (v ? 'G' + v : 'AUCUN') },
     // boucle (LECTURE BOUCLE) : fondu de la fin dans le début ; DECAY : le son s'éteint tout seul (0 = jamais)
     xf: { lbl: 'FONDU BOUCLE', type: 'lin', min: 0, max: 0.5, def: 0, fmt: (v) => (v < 0.005 ? 'AUCUN' : Math.round(v * 100) + ' %') },
@@ -152,6 +169,37 @@ const SAMPLER = (() => {
     meta: (a) => { const d = P[a[1]]; if (!d) return null; return { type: d.type, min: d.min, max: d.max, def: d.def, lbl: d.lbl, fmt: d.fmt }; },
     get: (a) => pval(a[1]),
     set: (a, v) => { const z = Zsel(), d = P[a[1]]; if (!z || !d) return; if (d.set) d.set(z, v); else z[a[1]] = v; save(); }
+  });
+  // [TRANCHE] réglages propres à chacune des 64 tranches (module ÉCHANTILLONS, MODE DÉCOUPE = TRANCHES).
+  // La page ÉCHANTILLON de la piste lit et écrit la tranche choisie (p.slice) : attaque, relâche, filtre
+  // (pleinement ouvert = BYPASS), lecture, début, fin, envers et accord.
+  const SPCT = (x) => Math.round(clamp(x, 0, 1) * 100) + ' %';
+  const SPHZ = (x) => (x < 1000 ? Math.round(x) + ' Hz' : (x / 1000).toFixed(1) + ' kHz');
+  const SPST = (x) => (x > 0 ? '+' : '') + (Math.round(x * 10) / 10) + ' dt';
+  const SPT = (x) => (x < 1 ? Math.round(x * 1000) + ' ms' : x.toFixed(2).replace('.', ',') + ' s');
+  const SL = {
+    atk: { lbl: 'ATTAQUE', type: 'log', min: 0.001, max: 4, def: 0.001, fmt: SPT },
+    rel: { lbl: 'RELÂCHE', type: 'log', min: 0.01, max: 6, def: 0.08, fmt: SPT },
+    cut: { lbl: 'FILTRE', type: 'log', min: 20, max: 20000, def: 20000, fmt: (x) => (x >= 19000 ? 'BYPASS' : SPHZ(x)) },
+    mode: { lbl: 'LECTURE', type: 'enum', opts: LECT, def: 1 },
+    start: { lbl: 'DÉBUT', type: 'lin', min: 0, max: 1, def: 0, fmt: SPCT },
+    end: { lbl: 'FIN', type: 'lin', min: 0, max: 1, def: 1, fmt: SPCT },
+    rev: { lbl: 'À L’ENVERS', type: 'enum', opts: ['NON', 'OUI'], def: 0 },
+    tune: { lbl: 'ACCORD', type: 'lin', min: -24, max: 24, def: 0, fmt: SPST }
+  };
+  const kvSl = () => { const kv = ETAT.kit.v[ST.sel]; return kv && kv.type === 'sample' && (kv.p.tranches | 0) === 1 ? kv : null; };
+  const slIdx = (kv) => Math.max(0, Math.min(63, kv.p.slice | 0));
+  CTRL.ext('slice', {
+    meta: (a) => {
+      const kv = kvSl(), d = SL[a[1]]; if (!kv || !d) return null;
+      const m = Object.assign({}, d);
+      if (a[1] === 'tune') m.def = +kv.p.tune || 0;
+      else if (a[1] === 'atk') m.def = kv.p.atk != null ? +kv.p.atk : 0.001;
+      else if (a[1] === 'rel') m.def = kv.p.rel != null ? +kv.p.rel : 0.08;
+      return m;
+    },
+    get: (a) => { const kv = kvSl(); return kv && SL[a[1]] ? SMP.sliceParam(kv.p, slIdx(kv), a[1]) : 0; },
+    set: (a, v) => { const kv = kvSl(); if (!kv || !SL[a[1]]) return; SMP.setSliceParam(kv.p, slIdx(kv), a[1], v); CTRL.commitSoon(); }
   });
 
   // ---- actions : ech:<nom>:<arg> ----

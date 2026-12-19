@@ -455,7 +455,9 @@
       reglagesSon,
       frame() {
         const kv = ETAT.kit.v[ST.sel];
-        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');
+        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang,
+          kv.p && kv.p.slice, ST.ech && ST.ech.bank, ST.ech && ST.ech.sel,
+          UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');
         fx.classList.toggle('solid', GLOB()); tfx.classList.toggle('solid', ST.fxMode === 2);
         if (s !== sig) { sig = s; relabel(); }
         // en MODE 4 PISTES, molettes et pad XY sont tous deux à l'écran

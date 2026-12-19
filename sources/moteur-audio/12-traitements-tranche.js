@@ -85,8 +85,9 @@
         if (flt) lisser(flt.frequency, Math.min(p.cutoff, ctx.sampleRate * 0.45), 0.012, t);
         lisser(send.gain, p.send * p.send, 0.012, t);
         // [COURBE FADER] le niveau est la position du fader ; la courbe choisie dans RÉGLAGES › DÉVELOPPEUR
-        // transforme cette position en gain (DOUCE par défaut, SCRATCH aux extrémités).
-        lisser(lvl.gain, courbeFader(p.level, p.fcurve) * 1.2, 0.012, t);
+        // transforme cette position en gain (DOUCE par défaut, SCRATCH aux extrémités). Le gain vaut exactement
+        // le pourcentage de la courbe : 10 % → 0,05 · 25 % → 0,15 · 50 % → 0,25 · 75 % → 0,50 · 100 % → 1.
+        lisser(lvl.gain, courbeFader(p.level, p.fcurve), 0.012, t);
         lisser(pan.pan, p.pan, 0.012, t);
         lisser(dry.gain, 1 - p.pfx, 0.012, t);
         lisser(wet.gain, p.pfx, 0.012, t);

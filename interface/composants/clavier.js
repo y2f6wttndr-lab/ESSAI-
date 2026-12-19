@@ -28,16 +28,18 @@ KIT.clavier = (o) => {
     }
     return 48 + 12 * (ST.kbOct | 0);
   };
-  // [PAGES DE PADS] en tranches, la page de la matrice décale le clavier : DO2 joue la première case de la page.
+  // [PAGES DE PADS] la page de la matrice décale le clavier : en tranches, DO2 joue la première case
+  // (tranche) de la page ; sur une banque de pads, une page de 8 décale dans la banque (A1–A8, A9–A16…).
   const pageTranches = (kv) => {
     if (!kv || kv.type !== 'sample') return 0;
     const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
     const tranches = (p.tranches | 0) === 1 || ((p.map | 0) === 1 && B && B.zones && B.zones.length === 1 && !B.pads);
-    if (!tranches) return 0;
+    const pads = !tranches && (p.map | 0) === 1 && B && B.pads;
+    if (!tranches && !pads) return 0;
     const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
-    const np = [16, 32, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
+    const np = [8, 16, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
     const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
-    return pg * np;
+    return tranches ? pg * np : (pg * np) % 16;
   };
   // couleurs du clavier : NOTE = une couleur fixe par demi-ton ; ACCORD = la couleur de l'accord tenu
   const COUL = ['note', 'accord', 'classique'];
@@ -127,7 +129,7 @@ KIT.clavier = (o) => {
 
   let sig = '';
   function sync() {
-    const i = o.piste(), b = base(), T = TB.tonal.get(), kv = ETAT.kit.v[i];
+    const i = o.piste(), kv = ETAT.kit.v[i], b = base() + pageTranches(kv), T = TB.tonal.get();
     KIT.txt(tl, o.titre ? o.titre() : 'CLAVIER · T' + (i + 1) + ' ' + TB.NAMES[i]); KIT.txt(oct, nom(b) + '–' + nom(b + 24));
     const pr = new Set(); for (const a of act.values()) pr.add(a.off);
     const mode = modeCouleur();

@@ -106,19 +106,55 @@
     cache.set(key, bounds);
     return bounds;
   }
-  function sliceInfo(kv, p) {
+  // [TRANCHE] chacune des 64 tranches a ses propres réglages, stockés à part de ceux de la piste dans
+  // p.sliceParams (tableau clairsemé : une tranche jamais touchée garde les valeurs par défaut).
+  // La lecture (mode TENU par défaut), l'attaque / la relâche, le début / la fin, l'envers, l'accord,
+  // le filtre et l'échantillon sont donc indépendants d'une tranche à l'autre ; les réglages globaux
+  // de la piste restent le repli. cut >= 19 kHz laisse le filtre contourné (BYPASS).
+  const SLICE_R = { smp: [0, 9999], map: [0, 1], cut: [20, 20000], mode: [0, 2], start: [0, 1], end: [0, 1], rev: [0, 1], tune: [-24, 24], atk: [0.001, 4], rel: [0.01, 6] };
+  function sliceDefaults(p) {
+    // héritage des réglages de la piste, sauf la lecture qui part en TENU pour chaque tranche
+    return { smp: p && p.smp | 0, map: p && p.map | 0, cut: (p && p.cut) || 20000, mode: 1,
+      start: (p && p.start) || 0, end: p && p.end != null ? p.end : 1, rev: p && p.rev ? 1 : 0, tune: (p && p.tune) || 0,
+      atk: p && p.atk != null ? p.atk : 0.001, rel: p && p.rel != null ? p.rel : 0.08 };
+  }
+  function sliceAt(p, k) {
+    k = Math.max(0, Math.min(63, k | 0));
+    const arr = p && Array.isArray(p.sliceParams) ? p.sliceParams : null;
+    const o = arr && arr[k] && typeof arr[k] === 'object' ? arr[k] : null;
+    return o ? Object.assign(sliceDefaults(p), o) : sliceDefaults(p);
+  }
+  function sliceParam(p, k, key) { return sliceAt(p, k)[key]; }
+  function setSliceParam(p, k, key, v) {
+    if (!p || !SLICE_R[key]) return;
+    if (!Array.isArray(p.sliceParams)) p.sliceParams = [];
+    k = Math.max(0, Math.min(63, k | 0));
+    const o = p.sliceParams[k] && typeof p.sliceParams[k] === 'object' ? p.sliceParams[k] : (p.sliceParams[k] = sliceDefaults(p));
+    const d = sliceDefaults(p);
+    for (const k2 in d) if (o[k2] == null) o[k2] = d[k2];
+    o[key] = clamp(+v || 0, SLICE_R[key][0], SLICE_R[key][1]);
+    return o[key];
+  }
+  function sliceInfo(kv, p, idx) {
     const B = BANKS.get(p.bank); if (!B || !B.zones.length) return null;
-    const n = B.zones.length, bi = (((p.smp | 0) % n) + n) % n, z = B.zones[bi];
+    const n = B.zones.length, bi = (((p.smp | 0) % n) + n) % n, bz = B.zones[bi];
+    if (!bz || !(bz.smp >= 0) || !B.samples[bz.smp] || !B.samples[bz.smp].buf) return null;
+    // nombre de touches utiles : celui de l'échantillon de la piste (la matrice et le clavier s'y accordent)
+    const bS = B.samples[bz.smp], bbuf = p.rev ? revBuf(bS) : bS.buf;
+    const count = sliceBounds(bbuf, p).length;
+    // échantillon propre à CETTE tranche, puis ses propres bornes (même découpe que la piste)
+    const sp = sliceAt(p, idx), zi = ((((sp.smp | 0) % n) + n) % n), z = B.zones[zi];
     if (!z || !(z.smp >= 0) || !B.samples[z.smp] || !B.samples[z.smp].buf) return null;
-    const S = B.samples[z.smp], buf = p.rev ? revBuf(S) : S.buf;
-    const bounds = sliceBounds(buf, p);
-    return { buf, sr: buf.sampleRate, bounds, count: bounds.length };
+    const S = B.samples[z.smp], q = Object.assign({}, p, sp), buf = q.rev ? revBuf(S) : S.buf;
+    const bounds = sliceBounds(buf, q);
+    if (!bounds.length) return null;
+    return { buf, sr: buf.sampleRate, bounds, count, at: ((idx % bounds.length) + bounds.length) % bounds.length };
   }
   function playSlice(i, note, vel, t, A) {
     const c = A.ctx, G = A.G; if (!c || !G) return null;
-    const kv = A.S.kit.v[i], p = kv.p, si = sliceInfo(kv, p); if (!si) return null;
+    const kv = A.S.kit.v[i], p = kv.p;
     const idx = (note | 0) - PADN;
-    if (idx < 0 || idx >= si.count) return null;
+    const si = sliceInfo(kv, p, idx); if (!si || idx < 0 || idx >= si.count) return null;
     // [TRANCHE JOUÉE] en jeu réel, la tranche déclenchée devient la tranche choisie de la piste :
     // le graphe des tranches et son cadre la mettent ainsi en évidence pendant qu'elle sonne.
     if (!(typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext)) p.slice = idx;
@@ -129,20 +165,36 @@
       while (tot >= cap) { let oi = -1, ot = Infinity; all.forEach((x, k) => { if (x.length && x[0].t < ot) { ot = x[0].t; oi = k; } }); if (oi < 0) break; release(all[oi].shift(), t, 0.006); AUDIT.volees++; tot--; }
       AUDIT.voix = tot + 1; if (AUDIT.voix > AUDIT.pic) AUDIT.pic = AUDIT.voix;
     }
-    const peak = (1 - p.vel + p.vel * clamp(vel, 0, 1.5)) * (p.gain == null ? 1 : p.gain);
-    const sb = si.bounds[idx], a = Math.max(0, Math.round(sb.a * si.sr)), b = Math.min(si.buf.length, Math.round(sb.b * si.sr));
+    const sp = sliceAt(p, idx), peak = (1 - p.vel + p.vel * clamp(vel, 0, 1.5)) * (p.gain == null ? 1 : p.gain);
+    const sb = si.bounds[si.at];
+    let a = sb.a * si.sr, b = sb.b * si.sr;
+    const span = b - a;
+    a += span * clamp(sp.start || 0, 0, 1);
+    b = sb.a * si.sr + span * clamp(sp.end == null ? 1 : sp.end, 0, 1);
+    a = Math.max(0, Math.round(a)); b = Math.min(si.buf.length, Math.round(b));
+    if (b - a < 16) b = Math.min(si.buf.length, a + 16);
     if (b <= a) return null;
     const dur = (b - a) / si.sr;
-    const V = { note, t, src: [], nodes: [], rel: 0, rl: false, grp: 0, lp: 0, relT: null, e: { peak, atk: 0.001, sus: 1, dk: 1 } };
+    // LECTURE : 0 ONE-SHOT, 1 TENU (valeur par défaut des tranches), 2 BOUCLE. TENU et BOUCLE suivent
+    // le relâchement de la touche ; ONE-SHOT joue la tranche jusqu'au bout.
+    const EM = clamp(sp.mode | 0, 0, 2), boucle = EM === 2;
+    const atk = Math.max(0.001, sp.atk == null ? 0.001 : +sp.atk || 0.001);
+    const atkR = boucle ? atk : Math.min(atk, Math.max(0.001, dur * 0.5));
+    const V = { note, t, src: [], nodes: [], rel: 0, rl: EM !== 0, grp: 0, lp: 0, relT: sp.rel != null ? sp.rel : p.rel, e: { peak, atk, sus: 1, dk: 1 } };
     const g = c.createGain(); V.g = g; let out = g;
-    if ((p.ftype | 0) > 0 || (p.cut || 20000) < 19000) { const f = c.createBiquadFilter(); f.type = ['lowpass', 'highpass', 'bandpass'][p.ftype | 0] || 'lowpass'; f.frequency.value = clamp(p.cut || 20000, 20, c.sampleRate * 0.45); f.Q.value = 0.7 + (p.res || 0) * 18; g.connect(f); out = f; V.nodes.push(f); }
+    const cut = clamp(sp.cut == null ? 20000 : sp.cut, 20, c.sampleRate * 0.45);
+    if ((p.ftype | 0) > 0 || cut < 19000) { const f = c.createBiquadFilter(); f.type = ['lowpass', 'highpass', 'bandpass'][p.ftype | 0] || 'lowpass'; f.frequency.value = cut; f.Q.value = 0.7 + (p.res || 0) * 18; g.connect(f); out = f; V.nodes.push(f); }
     out.connect(G.V[i].inp);
-    // fondu de 1 ms à l'attaque et de 2 ms à la fin : la tranche ne claque pas
+    // attaque propre à la tranche (1 ms au minimum) et fondu de 2 ms à la fin : la tranche ne claque pas
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(peak, t + Math.min(0.001, dur * 0.5));
-    if (dur > 0.004) { g.gain.setValueAtTime(peak, t + dur - 0.002); g.gain.linearRampToValueAtTime(0, t + dur); }
+    g.gain.linearRampToValueAtTime(peak, t + atkR);
+    if (!boucle && dur > 0.004) { g.gain.setValueAtTime(peak, t + dur - 0.002); g.gain.linearRampToValueAtTime(0, t + dur); }
     const src = c.createBufferSource(); src.buffer = si.buf; src.connect(g);
-    try { src.start(t, a / si.sr, dur); } catch (e) { try { g.disconnect(); } catch (x) { /* rien */ } return null; }
+    src._r = Math.pow(2, (sp.tune || 0) / 12); src.playbackRate.value = src._r;
+    try {
+      if (boucle) { src.loop = true; src.loopStart = a / si.sr; src.loopEnd = b / si.sr; src.start(t, a / si.sr); }
+      else src.start(t, a / si.sr, dur);
+    } catch (e) { try { g.disconnect(); } catch (x) { /* rien */ } return null; }
     src.onended = () => { const k = L.indexOf(V); if (k >= 0) L.splice(k, 1); for (const n of [g, ...V.nodes, ...V.src]) { try { n.disconnect(); } catch (e) { /* rien */ } } };
     V.src.push(src); L.push(V); return V;
   }
@@ -158,6 +210,13 @@
     if (!zs.length) return null;
     // [PADS] banque de pads : chaque pad a ses réglages (début / fin, à l'envers, boucle, attaque, release, filtre, groupe de coupure)
     const Z = B.pads ? zs[0] : null;
+    // [PAD JOUÉ] prévient l'interface du pad déclenché (clavier, MIDI, séquenceur…) pour que la matrice,
+    // la page TRANCHE, les paramètres et le graph suivent le slice qui sonne ; rien pendant un rendu hors ligne.
+    if (Z && B.pads && (p.map | 0) === 1 && !drum && typeof SMP.padVue === 'function'
+      && !(typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext)) {
+      const kz = B.zones.indexOf(Z);
+      if (kz >= 0) { try { SMP.padVue(i, B, kz); } catch (e) { /* rien */ } }
+    }
     if (Z && Z.mo) return midiPad(i, Z, note, vel, t, A, Z.md != null ? Z.md | 0 : (Z.lp ? 2 : 1));
     if (Z && !(Z.smp >= 0)) return null;
     const L = vl(c, i), poly = B.pads && B.mono ? 1 : Math.max(1, p.poly | 0);   // MONO de la banque : une voix à la fois
@@ -414,7 +473,7 @@
   // [LOOP → PADS] découpe le sample d'une banque (src) et écrit les tranches dans une autre banque de pads (dst)
   async function padSliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll) { return sliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll); }
   return {
-    player, boucle, TRIG, sliceBounds, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padSliceTo, padNormalize, padDetectRoot, detectRoot, padCrop, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
+    player, boucle, TRIG, sliceBounds, sliceParam, setSliceParam, sliceDefaults, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padSliceTo, padNormalize, padDetectRoot, detectRoot, padCrop, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
     get rev() { return rev; }, on: (f) => subs.push(f),
     list: () => [...BANKS.values()].sort((a, b) => (b.date || 0) - (a.date || 0)), get: (id) => BANKS.get(id) || null,
     names: (id) => { const B = BANKS.get(id); return B ? B.zones.map((z) => z.n) : []; }
@@ -425,17 +484,18 @@ if (typeof self !== 'undefined') self.SMP = SMP;
 TB_MODULE({
   id: 'sample', n: 'ÉCHANTILLONS', court: 'SAMPLES', pistes: 'toutes', root: 60,
   mix: { drive: 0, send: 0.05, level: 0.75 },
-  defaults: () => ({ bank: '', smp: 0, map: 0, tranches: 0, smode: 0, slices: 16, slice: 0, mode: 0, start: 0, end: 1, rev: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 }),
+  defaults: () => ({ bank: '', smp: 0, map: 0, tranches: 0, smode: 0, slices: 16, slice: 0, mode: 0, start: 0, end: 1, rev: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8, sliceParams: [] }),
   labels: [['smp', 'start', 'end', 'tune'], ['atk', 'rel', 'cut', 'res']],
   ui: (H) => ({
     smp: Object.assign(H.en(['—'], 'ÉCHANTILLON'), { dynf: (kv) => { const n = SMP.names(kv.p.bank); return n.length ? n.map((x) => x.toUpperCase().slice(0, 18)) : ['—']; } }),
     map: H.en(['1 SON', 'CLAVIER'], 'JEU'), tranches: H.en(['PADS', 'TRANCHES'], 'MODE DÉCOUPE'),
+    cut: H.log(20, 20000, 'FILTRE', (x) => (x >= 19000 ? 'BYPASS' : H.hz(x))),
     smode: H.en(['TRANSITOIRES', 'GRILLE'], 'DÉCOUPE'), slices: H.int(2, 64, 'TRANCHES', (x) => x), mode: H.en(['ONE-SHOT', 'TENU', 'BOUCLE'], 'LECTURE'),
     start: H.lin(0, 1, 'DÉBUT', H.pct), end: Object.assign(H.lin(0, 1, 'FIN', H.pct), { def: 1 }), rev: H.en(['NON', 'OUI'], 'À L’ENVERS'),
     ftype: H.en(['PASSE-BAS', 'PASSE-HAUT', 'PASSE-BANDE'], 'TYPE FILTRE'), poly: H.int(1, 16, 'POLYPHONIE', (x) => x),
     dec: H.log(0.01, 10, 'DECAY', H.sec), sus: Object.assign(H.lin(0, 1, 'SUSTAIN', H.pct), { def: 1 })
   }),
-  pages: (P) => [{ n: 'ÉCHANTILLON', k: ['smp', 'map', 'tranches', 'mode', 'start', 'end', 'rev', 'tune', 'vel'] }, { n: 'ENVELOPPE · FILTRE', k: ['atk', 'dec', 'sus', 'rel', 'cut', 'res', 'ftype', 'poly'] }, { n: 'MIX', k: P.MIX }, { n: 'DÉCOUPE', k: ['tranches', 'smode', 'slices'] }],
+  pages: (P) => [{ n: 'ÉCHANTILLON', k: ['atk', 'rel', 'cut', 'mode', 'start', 'end', 'rev', 'tune', 'vel'] }, { n: 'ENVELOPPE · FILTRE', k: ['atk', 'dec', 'sus', 'rel', 'cut', 'res', 'ftype', 'poly'] }, { n: 'MIX', k: P.MIX }, { n: 'DÉCOUPE', k: ['tranches', 'smode', 'slices'] }],
   macros: [{ n: 'FILTRE', d: [['cut', 0.3, 1]] }, { n: 'ACCORD', d: [['tune', 0.35, 0.65]] }, { n: 'LONGUEUR', d: [['end', 0.08, 1]] }, { n: 'ESPACE', d: [['mix.send', 0, 0.8]] }],
   // familles de lecture : mêmes idées que les presets, pour « SON DANS LE STYLE »
   styles: { droit: { n: 'Droit' }, coupe: { n: 'Coupé' }, nappe: { n: 'Nappe' }, boucle: { n: 'Boucle' }, lofi: { n: 'Lo-fi' }, etire: { n: 'Étiré' } },

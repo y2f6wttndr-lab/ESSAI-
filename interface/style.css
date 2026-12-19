@@ -781,7 +781,7 @@ canvas.pat { display: block; width: 216px; height: 216px; }
 .ed-info { position: absolute; left: 10px; top: 8px; right: 104px; font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.6); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; }
 .ed-gh button { cursor: pointer; touch-action: none; }
 .ed-gh button.lcdt { background: transparent; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 2px; padding: 1px 6px; }   /* « 16 PAS » : plus de fond gris de bouton */
-/* [PADS PAR PAGE] sélecteur de pads au-dessus de la matrice sample (16/32/64 + pages 1/4, 1/2) */
+/* [PADS PAR PAGE] sélecteur de pads au-dessus de la matrice sample (8/16/64 + pages 1/8, 1/4, 1/1) */
 .mat-ctl { display: none; align-items: center; gap: 5px; flex: none; min-width: 0; }
 .mat-ctl.on { display: flex; }
 .mat-k { font: 700 9px var(--lbl, monospace); letter-spacing: .05em; color: var(--amb); opacity: .75; }

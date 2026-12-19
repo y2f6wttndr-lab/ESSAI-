@@ -370,7 +370,7 @@ const DEV = (() => {
     return [
       ...(typeof LEARNLOCK !== 'undefined' ? LEARNLOCK.panel(K) : []),
       ...(typeof FXDEV !== 'undefined' ? FXDEV.panel(K) : []),
-      K.line('COURBE FADERS', fc, h('span', { class: 'rnote' }, 'COMME LE CROSSFADER DU MODE DJ : DOUCE (PUISSANCE CONSTANTE, PAR DÉFAUT) → SCRATCH (COUPURE FRANCHE). S’APPLIQUE AUX HUIT FADERS DE NIVEAU DES PISTES.')),
+      K.line('COURBE FADERS', fc, h('span', { class: 'rnote' }, 'DOUCE (PROGRESSIVE : 0 % → 0 · 10 % → 5 · 25 % → 15 · 50 % → 25 · 75 % → 50 · 100 % → 100, PAR DÉFAUT) → SCRATCH (COUPURE FRANCHE). S’APPLIQUE AUX HUIT FADERS DE NIVEAU DES PISTES.')),
       K.line('ÉCRAN', K.btn('PLEIN ÉCRAN', () => { if (typeof FULL !== 'undefined') FULL.toggle(); else toast('PLEIN ÉCRAN INDISPONIBLE'); }), h('span', { class: 'rnote' }, 'Bascule l’interface en plein écran ; recalcul automatique de l’échelle.')),
       K.line('SON SIGNATURE', seg(['OUI','NON'], ETAT.kit.sig && ETAT.kit.sig.on === 0 ? 1 : 0, (x) => { ETAT.kit.sig = Object.assign({ on: 1, vol: .6, voix: 1, note: 0 }, ETAT.kit.sig || {}); ETAT.kit.sig.on = x ? 0 : 1; try { STORE.retirer('tambour5.signature'); } catch (e) { /* rien */ } TB.commit(); TB.save(); toast(x ? 'SON SIGNATURE COUPÉ' : 'SON SIGNATURE ACTIVÉ'); })),
       ...(typeof FONTS !== 'undefined' ? FONTS.panel(K) : []),

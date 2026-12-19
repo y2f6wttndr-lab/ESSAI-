@@ -83,7 +83,8 @@ const PARAM_SCHEMA = (() => {
     inst: I(0, 10, 0), bright: N(.5), weight: N(.5), noise: N(.4), artic: N(.5), det: N(.35), dyn: N(.5)
   });
   const SAMPLE = Object.assign({}, COMMUN, {
-    bank: T(), smp: I(0, 1000000, 0), map: I(0, 1000000, 0), tranches: I(0, 1, 0), smode: I(0, 1, 0), slices: I(2, 64, 16), slice: I(0, 63, 0), mode: I(0, 3, 0), start: N(0), end: N(1), rev: I(0, 1, 0)
+    bank: T(), smp: I(0, 1000000, 0), map: I(0, 1000000, 0), tranches: I(0, 1, 0), smode: I(0, 1, 0), slices: I(2, 64, 16), slice: I(0, 63, 0), mode: I(0, 3, 0), start: N(0), end: N(1), rev: I(0, 1, 0),
+    sliceParams: L()   // [TRANCHE] réglages propres à chaque tranche (tableau clairsemé, voir module-echantillons.js)
   });
   const TTS = Object.assign({}, COMMUN, {
     phrase: I(0, 100, 1), text: T(), lang: I(0, 3, 0), buzz: N(.8), breath: N(.15), formant_q: N(.6), decay: N(.4),
