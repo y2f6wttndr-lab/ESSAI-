@@ -1,0 +1,124 @@
+class TBDeck extends AudioWorkletProcessor{
+ constructor(){super();this.L=null;this.R=null;this.n=0;this.sr=SR;this.pos=0;this.mot=0;this.rate=1;this.play=0;this.src=0;this.corr=1;this.lp=null;this.vol=1;
+  this.f0=1000;this.dir=1;this.k=0;this.end=0;this.ist=1;this.istp=1;this.lr=1;this.tcReset();
+  // [SYNC] grille du morceau (bpm, temps du premier temps de la grille en secondes du morceau, interprétation demi/double temps) et
+  // horloge du transport TAMBOUR : temps de grille = (currentTime − refT0) × refBpm/60. phC : correction de phase courante (fraction de
+  // vitesse). tcs : vitesse vinyle lissée (test de stabilité, une main sur le disque ne doit pas être combattue).
+  this.bpm=0;this.b0=0;this.mult=1;this.syncOn=0;this.refBpm=0;this.refT0=0;this.refRun=0;this.phC=0;this.tcs=0;this.dq=0;
+  this.stretch=0;this.gN=1024;this.g0={c:0,r:0};this.g1={c:0,r:0};
+  this.port.onmessage=(e)=>{const m=e.data;
+   if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);}
+   else if(m.y==='set'){const st=this.stretch;Object.assign(this,m.o);if(st!==this.stretch)this.gReset(this.pos);}
+   // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
+   else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
+   else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
+   else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
+   else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;this.gReset(this.pos);}
+   else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
+   else if(m.y==='loop'){this.lp=m.a==null?null:{a:m.a,b:m.b};this.gReset(this.pos);}
+   else if(m.y==='tcreset'){this.tcReset();this.phC=0;}                        // tête de lecture réinitialisée : la PLL repart de zéro
+   // timecode lu ailleurs (module natif de l'iPad) : la vitesse arrive toute faite, ~100 fois par seconde
+   else if(m.y==='ext'){this.ext=m.on?1:0;if(m.on){this.xv=+m.v||0;this.xhz=+m.hz||0;this.xlev=+m.lev||0;this.xq=m.q|0;this.xt=currentTime;}else this.tc=0;}};}
+ // décodeur remis à zéro (entrée branchée, débranchée ou changée) ; ~40 ms sans décoder, le temps que le signal se pose
+ tcReset(){this.ph=0;this.tc=0;this.hz=0;this.hl=0;this.hr=0;this.el=1e-6;this.er=1e-6;this.xc=0;this.qs=.5;this.ref=1e-6;this.lev=0;this.q=0;
+  this.ix=0;this.zs=0;this.zt=0;this.zp=0;this.arm=0;this.mv=0;this.hold=Math.round(SR*.04);this.ext=0;this.xv=0;this.xt=0;
+  this.bo=0;this.obs=0;this.bm=0;this.bc=0;this.still=SR;this.sbo=0;this.sf=0;this.sf0=1;this.pm=0;}
+  gReset(p){const G=this.gN;this.g0.c=0;this.g0.r=p||0;this.g1.c=G>>1;this.g1.r=p||0;}
+  gRead(X,q,lp,n){if(lp){const lb=Math.min(lp.b,n-2),len=lb-lp.a;if(len>2){if(q>=lb)q-=len*Math.ceil((q-lb+1e-9)/len);else if(q<lp.a)q+=len*Math.ceil((lp.a-q)/len);}}
+   if(q<0||q>n-2)return 0;const i0=q|0,f=q-i0;return X[i0]+(X[i0+1<n?i0+1:i0]-X[i0])*f;}
+  // aligne le départ d'un grain sur la phase du grain sortant (WSOLA simplifié, ±128 échantillons)
+  gAlign(X,q,ref,lp,n){let best=q,bv=-1e30;for(let d=-128;d<=128;d++){const c=q+d;let s=0;for(let k=0;k<64;k++)s+=this.gRead(X,c+k,lp,n)*this.gRead(X,ref+k,lp,n);if(s>bv){bv=s;best=c;}}return best;}
+ // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
+ // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
+ // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
+ // recule ou relâche : elle garde le disque, le scratch n'est pas touché.
+ // [VINYLE] arrêt instantané (istp) : quand le moteur est coupé, un plateau à courroie met une seconde à s'arrêter et le morceau
+ // ralentirait avec lui. Dès que la vitesse retombe sous 82 % de la vitesse de jeu (lr) — au-delà d'un réglage de pitch ±16 % —
+ // c'est un arrêt : le son se coupe en 4 ms (fondu, aucun clic) et reste muet jusqu'à l'arrêt complet du plateau. Une main qui
+ // reprend le disque (marche arrière) ou le remet à sa vitesse relâche l'arrêt tout de suite.
+ istep(m){
+  if(this.sbo){// arrêt tenu : muet jusqu'à l'arrêt complet du plateau (ou une main qui le reprend)
+   if(Math.abs(m)<1e-4||m<0||m>.82*this.lr)this.sbo=0;
+   else{this.still=0;this.pm=m;if(this.sf>0){this.sf--;return m*(this.sf/this.sf0);}return 0;}}
+  const r=this.istep0(m);
+  // vitesse tombée sous 82 % de la vitesse de jeu : arrêt du moteur (pas un pitch), fondu de 4 ms puis silence
+  if(this.istp&&m>0&&r>0&&this.pm>=.82*this.lr&&m<.82*this.lr){this.sbo=1;this.sf0=this.sf=Math.max(1,Math.round(SR*.004));this.still=0;this.pm=m;return m*(this.sf--/this.sf0);}
+  this.pm=m;return r;}
+ istep0(m){
+  if(this.bo){this.bc++;if(m<.02||m>=.97*this.lr||m>1.12*this.lr||m<this.bm-.04||m>.15+6*this.lr*this.bc/SR||this.bc>SR*2)this.bo=0;else{if(m>this.bm)this.bm=m;return this.lr;}}
+  if(this.obs){if(m<=0){this.obs=0;return m;}if(--this.obs===0&&m>.02&&m<.15*this.lr){this.bo=1;this.bm=m;this.bc=Math.round(SR*.015);return this.lr;}return m;}
+  const a=Math.abs(m);if(a<.03){this.still++;return m;}
+  if(this.ist&&this.still>SR*.15&&m>0)this.obs=Math.round(SR*.015);
+  this.still=0;if(a>.85&&a<1.2)this.lr+=2e-5*(a-this.lr);return m;}
+ process(ins,outs){const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
+  const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL,kx=1-Math.exp(-1/(SR*.012)),xg=currentTime-this.xt<.2?this.xv:0;
+  const ka=1-Math.exp(-1/(SR*(this.play?.12:.22))),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),rs=this.sr/SR,w=2*Math.PI*this.f0/SR;
+  // [PLL] recalage de phase sans sauter la position : la vitesse est assouplie (±8 %). Tout est calculé UNE fois par bloc (aucun exp
+  // par échantillon) ; this.phC > 0 accélère, < 0 ralentit. dq = écart de phase du bloc (en temps), 0 quand la correction est gelée.
+  const dtb=N/SR,kp=1-Math.exp(-dtb/.08);let gel=1;                                  // lissage 80 ms de la correction
+  if(!(this.phC>=-.1&&this.phC<=.1))this.phC=this.phC===this.phC?clamp(this.phC,-.1,.1):0;   // garde-fou : |phC| ≤ 10 %, NaN → 0
+  if(this.syncOn&&this.bpm>0&&this.refBpm>0&&this.refRun&&this.n>0){
+   const beat=60/this.bpm;gel=0;                                                    // durée d'un temps de la grille, en secondes du morceau
+   if(this.src===1){// vinyle : corriger seulement une vitesse stable (une main sur le disque, un freinage, une aiguille levée : gel)
+    this.tcs+=(this.tc-this.tcs)*(1-Math.exp(-dtb/.25));                            // vitesse vinyle lissée sur ~250 ms
+    if(!(Math.abs(this.tc-this.tcs)<.03+.02*Math.abs(this.tc)&&Math.abs(this.tc)>.4))gel=1;}
+   else if(!this.play)gel=1;                                                        // source interne : seulement quand la platine tourne
+   const lp=this.lp;
+   // boucle : sa longueur doit être un nombre entier de temps, sinon la phase saute à chaque tour (boucles courtes : gel)
+   if(!gel&&lp){const lb=lp.b>lp.a?(lp.b-lp.a)/(this.sr*beat):0;if(Math.abs(lb-Math.round(lb))>.01*Math.max(1,lb))gel=1;}
+   if(gel)this.phC-=this.phC*kp;
+   else{const phT=(currentTime-this.refT0)*(this.refBpm/60)/this.mult;let err=(this.pos/this.sr-this.b0)/beat-phT;err-=Math.round(err);
+    this.phC+=(clamp(-err*1.2,-.08,.08)-this.phC)*kp;this.dq=err;}                  // écart ramené dans [−½, +½ temps], cible ±8 %
+  }
+  else this.phC-=this.phC*kp;                                                       // arrêt, SYNC coupé, grille inconnue : retombée douce
+  if(gel)this.dq=0;
+  const pMul=1+this.phC;
+  for(let j=0;j<N;j++){let sp;
+   // vitesse externe lissée sur ~12 ms (les valeurs arrivent toutes les 10 ms) ; plus rien depuis 200 ms : arrêt
+   // (le fil principal peut être occupé 80-150 ms par une analyse de morceau : on ne coupe plus le disque pour autant)
+   if(vext){this.tc+=kx*(xg-this.tc);this.hz=this.xhz;this.lev=this.xlev;this.q=this.xq;sp=this.istep(this.tc)*this.corr;}
+   else if(vin){// timecode : passe-haut, niveau de chaque canal, phase, vitesse instantanée lissée ; en dessous du seuil (aiguille levée, platine arrêtée) : vitesse 0
+    let l=iL[j],r=iR[j];this.hl+=kh*(l-this.hl);this.hr+=kh*(r-this.hr);l-=this.hl;r-=this.hr;
+    this.el+=ke*(l*l-this.el);this.er+=ke*(r*r-this.er);this.xc+=ke*(l*r-this.xc);const e=this.el+this.er;this.ref=Math.max(e,this.ref+(e-this.ref)*kr);
+    const ph=Math.atan2(l/Math.sqrt(this.el+1e-12),r/Math.sqrt(this.er+1e-12));let d=ph-this.ph;if(d>Math.PI)d-=2*Math.PI;else if(d<-Math.PI)d+=2*Math.PI;this.ph=ph;
+    // vraie stéréo : canaux décorrélés (quadrature) et de niveaux voisins
+    const cr=Math.abs(this.xc)/Math.sqrt(this.el*this.er+1e-24),bl=Math.min(this.el,this.er)/(Math.max(this.el,this.er)+1e-24);
+    this.qs+=ke*((cr<.5&&bl>.1?1:0)-this.qs);const st=this.qs>.5;
+    // mono : passages par zéro montants (hystérésis à 25 % du niveau) sur le canal le plus fort ; deux périodes voisines exigées
+    const x=this.el>=this.er?l:r,a=.25*Math.sqrt(Math.max(this.el,this.er));this.ix++;if(x<-a)this.arm=1;
+    if(this.arm&&this.zs<=0&&x>0){const t=this.ix-1+this.zs/(this.zs-x),per=t-this.zt;this.zt=t;this.arm=0;
+     if(per>1.5){const ok=this.zp>0&&Math.abs(per-this.zp)<.2*this.zp,f=SR/per;this.zp=per;if(ok)this.mv=f<3*this.f0&&f>.05*this.f0?f/this.f0:0;}}
+    if(this.ix-this.zt>SR/(.05*this.f0)){this.mv=0;this.zp=0;}this.zs=x;
+    if(this.hold>0)this.hold--;
+    const on=!this.hold&&e>this.ref*3e-4&&e>2e-6,v=st?d/w*this.dir:this.mv,f=st?d*SR/(2*Math.PI):this.mv*this.f0;
+    this.tc+=kt*((on?v:0)-this.tc);this.hz+=ke*((on?f:0)-this.hz);this.lev=e;this.q=on?(st?2:this.mv?1:0):0;sp=this.istep(this.tc)*this.corr;}
+   // VINYLE sans entrée (débranchée) : la platine est à l'arrêt, sans glisser
+   else if(this.src===1){this.mot=0;this.tc=0;sp=0;}
+   else{this.mot+=ka*((this.play?this.rate:0)-this.mot);sp=this.mot*this.corr;}
+   // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
+   sp*=pMul;
+    let y0=0,y1=0;
+    if(L&&n>3){let p=this.pos;
+     // boucle : la tête revient au début (en avant) ou à la fin (en arrière)
+     const lp=this.lp;if(lp){const lb=Math.min(lp.b,n-2),len=lb-lp.a;if(len>2){if(sp>0&&p>=lb)p-=len*Math.ceil((p-lb+1e-9)/len);else if(sp<0&&p<lp.a&&p>lp.a-len)p+=len;}}
+     if(p<0)p=0;if(p>n-2){p=n-2;if(!vin&&this.play&&!this.end){this.end=1;this.play=0;this.port.postMessage({y:'end'});}}
+     if(this.stretch&&!vin&&this.play&&sp>.02){const G=this.gN,g0=this.g0,g1=this.g1,tp=6.283185307179586;
+      let c0=g0.c,r0=g0.r,c1=g1.c,r1=g1.r;
+      if(c0>=G){c0=0;r0=this.gAlign(L,p,r1,lp,n);}
+      if(c1>=G){c1=0;r1=this.gAlign(L,p,r0,lp,n);}
+      const w0=.5-.5*Math.cos(tp*c0/G),w1=.5-.5*Math.cos(tp*c1/G);
+      y0=(this.gRead(L,r0,lp,n)*w0+this.gRead(L,r1,lp,n)*w1)*this.vol;
+      y1=(this.gRead(R,r0,lp,n)*w0+this.gRead(R,r1,lp,n)*w1)*this.vol;
+      g0.c=c0+1;g0.r=r0+1;g1.c=c1+1;g1.r=r1+1;
+      this.pos=p+sp*rs;oL[j]=y0;oR[j]=y1;this.sp=sp;continue;}
+     const i=p|0,f=p-i,g=Math.min(1,Math.abs(sp)*40);
+     if(g>0){const a0=i>0?i-1:0,a2=i+1<n?i+1:i,a3=i+2<n?i+2:a2;
+      let xm=L[a0],x0=L[i],x1=L[a2],x2=L[a3],c=(x1-xm)*.5,v=x0-x1,ww=c+v,a=ww+v+(x2-x0)*.5,b=ww+a;y0=(((a*f-b)*f+c)*f+x0)*g;
+      xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
+     this.pos=p+sp*rs;}
+   oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
+  if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC});}
+  return true;}}
+registerProcessor('tb-deck',TBDeck);
+
+// ============ [BOUCLES] ENREGISTREUR : copie la sortie de TAMBOUR à partir d'un instant précis (t0, horloge audio), sur n échantillons ============

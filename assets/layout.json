@@ -1,0 +1,48 @@
+{
+  "plate": {
+    "w": 122,
+    "h": 186
+  },
+  "slot": {
+    "x": 42,
+    "top": 24,
+    "bottom": 162
+  },
+  "cap": {
+    "w": 22,
+    "h": 30
+  },
+  "buttons": [
+    {
+      "key": "M",
+      "cx": 86,
+      "cy": 34,
+      "size": 30
+    },
+    {
+      "key": "S",
+      "cx": 86,
+      "cy": 70,
+      "size": 30
+    },
+    {
+      "key": "R",
+      "cx": 86,
+      "cy": 106,
+      "size": 30
+    },
+    {
+      "key": "sq",
+      "cx": 86,
+      "cy": 142,
+      "size": 30
+    }
+  ],
+  "metals": [
+    "argent",
+    "or",
+    "laiton",
+    "cuivre",
+    "anodise"
+  ]
+}

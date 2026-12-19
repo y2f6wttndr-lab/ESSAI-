@@ -1,0 +1,1850 @@
+/* TAMBOUR·5 — interface tactile · style « GA-1 » (panneau crème, touches en caoutchouc, écran ambre, ampoules, papier perforé)
+ * Les matières sont des images rendues (dossier img/) ; le CSS ne fait que les placer.
+ * Licence : GPL-3.0 (voir CREDITS.md). */
+:root { --amb-rgb: 255,177,61; --lbl: 'Barlow Semi Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif; --lcd: 'Share Tech Mono', 'Courier New', monospace; --amb: #FFB13D; }
+* { -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #16110C; overflow: hidden; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; font-family: var(--lbl); overscroll-behavior: none; }
+button { font-family: inherit; -webkit-appearance: none; appearance: none; }
+img { -webkit-user-drag: none; }
+
+#app { position: absolute; left: 0; top: 0; width: 1180px; height: 820px; transform-origin: 0 0; box-sizing: border-box; padding: 14px 36px; border-radius: 18px; overflow: hidden;
+  background: #E2DED6 url(img/panel.jpg) 0 0 / 1180px 820px no-repeat; display: flex; flex-direction: column; gap: 12px; color: #1E1E1E; touch-action: none; }
+.vignette { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(ellipse at 55% 40%, rgba(0,0,0,0) 62%, rgba(30,18,8,.10) 100%); }
+.tx-paper { background: #EDE5D2 url(img/papier.jpg) 0 0 / 300px 300px; }
+
+/* ---------- touches ---------- */
+.key { position: relative; flex: none; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: none; }
+.key img { position: absolute; pointer-events: none; transition: transform .05s; }
+.key span { position: relative; font: 700 12px var(--lbl); letter-spacing: .07em; color: var(--touche-txt, #2E2924); text-shadow: 0 1px 0 var(--touche-ombre, rgba(255,255,255,.35)); white-space: nowrap; pointer-events: none; }
+.key.on span { color: #3A1E06; text-shadow: 0 1px 0 rgba(255,240,200,.45); }
+.key span.ico { font: 700 15px sans-serif; color: var(--touche-txt, #24160A); opacity: .85; }
+.key.down img { transform: translateY(1px) scale(.985); filter: brightness(.95); }
+.key.down span { transform: translateY(1px); }
+.key.tr::after { content: ''; position: absolute; inset: -6px; border-radius: 14px; pointer-events: none; opacity: 0; transition: opacity .12s; mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255,214,140,.75), rgba(255,160,60,0) 68%); }
+.key.tr.lit::after { opacity: 1; }
+.key.tr.rec::after { background: radial-gradient(circle, rgba(255,140,110,.8), rgba(255,60,30,0) 68%); }
+/* [CONTRASTE] barre de transport : l'état ALLUMÉ doit se voir au premier coup d'œil et l'état éteint rester mat.
+   Avant, seul un halo derrière la touche changeait : de dos ou en plein jour, on ne voyait pas la différence. */
+.top .transport .key img { transition: transform .05s, filter .08s, opacity .08s; }
+.top .transport .key:not(.on):not(.lit) img { filter: brightness(.82) saturate(.7) contrast(.94); opacity: .9; }
+.top .transport .key:not(.on):not(.lit) span { color: #584C40; opacity: .82; text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.top .transport .key.on img, .top .transport .key.lit img { filter: brightness(1.22) saturate(1.45) contrast(1.06); }
+.top .transport .key.on span, .top .transport .key.lit span { color: #1C0B00; opacity: 1; text-shadow: 0 0 8px rgba(255,226,168,.95), 0 1px 0 rgba(255,255,255,.6); }
+.top .transport .key.on::after, .top .transport .key.lit::after { opacity: 1; }
+.top .transport .key.lit { z-index: 3; }
+.top .transport .key:not(.on):not(.lit)::after { opacity: .18; }
+.key.cap span.ico { font-size: 14px; color: #0E2234; }
+
+/* ---------- barre du haut ---------- */
+.top { position: relative; z-index: 2; height: 76px; flex: none; display: flex; align-items: center; gap: 9px; }
+.tabs { display: flex; gap: 7px; }
+.tubes { position: relative; width: 88px; height: 64px; border-radius: 3px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px rgba(40,30,20,.55), 0 1px 0 1px rgba(255,255,255,.75); }
+.tube-glow { position: absolute; inset: 0; mix-blend-mode: screen; opacity: .2; transition: opacity .08s linear;
+  background: radial-gradient(ellipse at 28% 62%, rgba(var(--amb-rgb),.55), rgba(255,120,30,0) 45%), radial-gradient(ellipse at 72% 62%, rgba(var(--amb-rgb),.55), rgba(255,120,30,0) 45%); }
+.tube-flicker { position: absolute; inset: 0; mix-blend-mode: screen; background: radial-gradient(ellipse at 50% 55%, rgba(255,170,80,.16), rgba(255,170,80,0) 70%); animation: flicker 3.4s ease-in-out infinite; }
+@keyframes flicker { 0%,100% { opacity: 1 } 42% { opacity: .75 } 47% { opacity: .95 } 71% { opacity: .85 } }
+.brand { position: relative; width: 128px; height: 60px; flex: none; box-sizing: border-box; padding: 0 11px; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 0 0 1px rgba(60,45,30,.22), 0 2px 3px rgba(0,0,0,.18); }
+.brand { overflow: hidden; }
+.brand .b1 { font: 800 20px var(--lbl); color: #1C1A18; line-height: 1; opacity: .92; white-space: nowrap; letter-spacing: -.01em; }
+.brand .b2 { font: 700 9px var(--lbl); letter-spacing: .22em; color: #2E2B28; margin-top: 3px; opacity: .85; }
+.smc-grp { display: flex; align-items: center; gap: 6px; }
+.smc-grp .lbl { font: 700 12px var(--lbl); letter-spacing: .14em; color: #1E1E1E; opacity: .9; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.smc-led { width: 7px; height: 7px; border-radius: 50%; background: #4a3f33; box-shadow: inset 0 1px 1px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.6); }
+.smc-led.on { background: #9CF5A6; box-shadow: 0 0 6px #63E27A, 0 1px 0 rgba(255,255,255,.6); }
+.transport { display: flex; gap: 6px; align-items: center; }
+.lcd { position: relative; box-sizing: border-box; border-radius: 4px; overflow: hidden; background: var(--fond-dalle); box-shadow: inset 0 0 6px #000, 0 0 0 2px #2B2B2B, 0 1px 0 2px rgba(255,255,255,.7); }
+.bpm { width: 56px; height: 44px; margin-left: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; touch-action: none; cursor: ns-resize; }
+.bpm .k { font: 400 9px var(--lcd); letter-spacing: .2em; color: rgba(var(--amb-rgb), .75); }
+.bpm .v { font: 400 19px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); }
+.bpm .beat { position: absolute; right: 4px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: rgba(var(--amb-rgb), .28); }
+.bpm .beat.on { background: var(--amb); box-shadow: 0 0 5px var(--amb); }
+.bpm .glare { position: absolute; inset: 0; background: linear-gradient(165deg, rgba(255,255,255,.12), rgba(255,255,255,0) 40%); pointer-events: none; }
+.bpm.touch { box-shadow: inset 0 0 6px #000, 0 0 0 2px rgba(var(--amb-rgb), .55), 0 1px 0 2px rgba(255,255,255,.7); }
+
+/* ---------- écrans ---------- */
+.screen { position: relative; z-index: 1; flex: 1; min-height: 0; }
+.scr { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; }
+.scr.hidden { display: none; }
+.sec { height: 18px; flex: none; display: flex; align-items: center; gap: 10px; }
+.sec-t { font: 700 12px var(--lbl); letter-spacing: .14em; color: #1E1E1E; opacity: .9; white-space: nowrap; }
+.rule { flex: 1; height: 1.5px; background: #2A2A2A; opacity: .85; box-shadow: 0 1px 0 rgba(255,255,255,.6); }
+
+/* ---------- écran d'édition (verre ambré) ---------- */
+.edit { position: relative; height: 228px; flex: none; }
+.ed-inner { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; overflow: hidden; box-sizing: border-box; padding: 10px 14px; display: flex; gap: 14px;
+  background: var(--fond-dalle); }
+/* [ÉCRAN] choix des sons : un bloc DANS la dalle, en haut, sans papier ni surcouche.
+   Il remplace le contenu de l'écran d'édition le temps du choix ; la vitre 3D est retirée pour laisser
+   la dalle nue, et tout défile dans l'écran. */
+.ed-sons { display: none; position: relative; width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; box-sizing: border-box; padding: 0 2px 6px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; color: #F2C27A; touch-action: pan-y; scrollbar-width: none; -ms-overflow-style: none; }
+.ed-sons.on { display: block; }
+.ed-sons::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* [SONS] deux colonnes pour que tout tienne sans défilement ni barre de défilement */
+.ed-sons .sons-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; align-items: start; }
+.ed-sons .sons-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ed-inner.sons { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+/* [SONS] la barre du haut reste visible au-dessus de la dalle : le chip du son y referme la dalle et remontre
+   les molettes (appui court), les pages ◀ ▶ restent à portée, et en portrait c'est la tête du mode 4 PISTES. */
+.ed-inner.sons > *:not(.ed-sons):not(.ed-left):not(.p4e) { display: none !important; }
+.ed-inner.sons > .ed-left { flex: none; order: 1; }
+.ed-inner.sons > .ed-left > *:not(.ed-head) { display: none !important; }
+.ed-inner.sons > .p4e { flex: none; display: block; order: 1; }
+.ed-inner.sons > .p4e > *:not(.p4-head) { display: none !important; }
+.ed-inner.sons > .ed-sons { flex: 1; min-height: 0; height: auto; order: 2; }
+/* en portrait le mode 4 PISTES impose .ed-inner en block (html.p4 .ed-inner) : on garde la même pile tête + dalle */
+html.p4 .ed-inner.sons { display: flex; flex-direction: column; gap: 8px; }
+html.p4 .ed-inner.sons > .p4e { order: 1; flex: none; display: block; height: auto !important; }
+html.p4 .ed-inner.sons > .ed-sons { order: 2; flex: 1; min-height: 0; height: auto; }
+.edit.sons .ed-glass { display: none; }
+.ed-sons .pop-t { color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.55); padding-right: 46px; }
+.ed-sons .pop-v, .ed-sons .pop-s { color: #F2C27A; }
+.ed-sons .pop-m { color: #9FD8FF; }
+.ed-sons .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.ed-sons .pbtn, .ed-sons .sbtn { background: rgba(var(--amb-rgb),.06); border: 1px solid rgba(var(--amb-rgb),.55); border-radius: 4px; color: #F2C27A; box-shadow: none; font: 700 11px var(--lbl); letter-spacing: .05em; padding: 7px 10px; min-height: 32px; cursor: pointer; }
+.ed-sons .pbtn.down, .ed-sons .sbtn.on { background: var(--amb); color: #170F06; border-color: var(--amb); box-shadow: 0 0 8px rgba(var(--amb-rgb),.5); }
+.ed-sons .pop-x { border-color: rgba(var(--amb-rgb),.55); background: rgba(0,0,0,.25); color: var(--amb); }
+.ed-sons .pop-x:active { background: var(--amb); color: #170F06; }
+.ed-sons input.txt { background: rgba(0,0,0,.28); border-color: rgba(var(--amb-rgb),.55); color: #F2C27A; }
+.ed-glass { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; pointer-events: none; }
+.ed-bezel { position: absolute; left: -14px; top: -14px; width: 1136px; height: 256px; pointer-events: none; }
+.ed-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ed-head { height: 20px; display: flex; justify-content: space-between; align-items: center; }
+.ed-pages { display: flex; align-items: center; gap: 8px; }
+.chip { border: 1px solid var(--amb); background: transparent; color: var(--amb); font: 700 11px var(--lbl); letter-spacing: .1em; padding: 1px 8px; border-radius: 2px; text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); cursor: pointer; white-space: nowrap; touch-action: none; }
+.chip.solid { background: var(--amb); color: #170F06; text-shadow: none; box-shadow: 0 0 10px rgba(var(--amb-rgb),.55); font-size: 12px; letter-spacing: .08em; padding: 2px 10px; }
+.chip.down { filter: brightness(1.25); }
+.chip-a { border: 0; background: transparent; color: var(--amb); font: 700 13px sans-serif; padding: 0 6px; height: 20px; text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); cursor: pointer; touch-action: none; }
+.lcdt { font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; cursor: pointer; }
+canvas.scope { display: block; width: 482px; height: 164px; }
+.ed-env { width: 190px; flex: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+canvas.env { display: block; width: 190px; height: 164px; border: 1px solid rgba(var(--amb-rgb),.6); box-sizing: border-box; }
+.ed-knobs { width: 360px; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; align-content: center; }
+.ak { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 0; border-radius: 4px; touch-action: none; cursor: ns-resize; min-width: 0; }
+.ak.touch { background: rgba(var(--amb-rgb),.09); }
+.ak.empty { opacity: .25; pointer-events: none; }
+.ak.pas-sel { background: rgba(var(--amb-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb), .55); }
+.ak-svg { filter: drop-shadow(0 0 2.5px rgba(var(--amb-rgb),.8)); pointer-events: none; }
+.ak-lr { max-width: 84px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 11px var(--lcd); color: #F2C27A; pointer-events: none; }
+.ak-vp { color: #BFE7FF; text-shadow: 0 0 4px rgba(120,210,255,.8); }
+.ak-v { font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; pointer-events: none; }
+
+/* ---------- tranches ---------- */
+.bottom { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.strip { box-sizing: border-box; padding: 0 8px; border-left: 1.5px solid rgba(30,30,30,.5); display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.strip:first-child, .strip.nb { border-left: none; }
+.fzone { position: absolute; left: 0; top: 0; width: 96px; height: 166px; flex: none; box-shadow: none; touch-action: none; cursor: ns-resize; }
+.fzone .fplate { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.fcap { position: absolute; left: 18px; width: 60px; height: 40px; pointer-events: none; }
+.fzone.touch .fcap { filter: brightness(1.06); }
+.fghost { position: absolute; left: 9px; width: 78px; height: 2px; margin-top: -1px; background: #8FD3FF; box-shadow: 0 0 6px #6CC4FF; border-radius: 1px; pointer-events: none; display: none; }
+/* [SMC] une seule plaque noire : le fader réduit à gauche, la colonne M · S · R · ■ à l'intérieur, à droite */
+.sfader { position: relative; width: 122px; height: 166px; flex: none; background: #1c1b1a; border-radius: 6px; box-shadow: 0 0 0 1px #0d0c0b, 0 2px 4px rgba(0,0,0,.45); overflow: hidden; }
+.ksmc { position: absolute; right: 0; top: 0; width: 30px; height: 166px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; z-index: 1; }
+.ksmc .key.smck { width: 30px !important; height: 38px !important; background: #F5F5F5; border: 1px solid #c8c8c8; border-radius: 6px; box-shadow: 0 2px 0 #9a9a9a, inset 0 1px 0 #fff; }
+/* [MIXEUR] pas de capsule crème par-dessus : la couleur de la fonction est la couleur de la touche elle-même */
+.ksmc .key.smck::before { display: none !important; content: none !important; }
+.ksmc .key.smck img { display: none; }
+.ksmc .key.smck span { font: 700 14px var(--lbl); color: var(--smc-l, #2b241d); letter-spacing: 0; margin: 0; }
+.ksmc .key.smck.on { background: var(--smc, #FF9A3C); border-color: var(--smc, #FF9A3C); box-shadow: 0 2px 0 var(--smc-d, #8a5a10), inset 0 0 10px rgba(255,255,255,.6), 0 0 16px var(--smc, rgba(255,140,0,.6)), 0 0 32px var(--smc, rgba(255,140,0,.6)); filter: brightness(1.06); }
+.ksmc .key.smck.on span { color: var(--smc-t, #2b1a0a); }
+.ksmc .key.smck.down { transform: translateY(1px); box-shadow: 0 1px 0 #9a9a9a, inset 0 1px 0 #fff; }
+.ksmc .key.smck.on.down { box-shadow: 0 1px 0 var(--smc-d, #8f8170), inset 0 0 6px rgba(255,255,255,.4), 0 0 12px var(--smc, rgba(255,140,0,.6)); }
+/* [MIXEUR] les quatre touches reprennent les couleurs des lampes de la tranche : M orange, S bleu, R rouge, ■ blanc */
+.ksmc .key.smck:nth-child(1) { --smc: #FF9A3C; --smc-d: #a85a16; --smc-t: #2b1a0a; --smc-l: #FF9A3C; }
+.ksmc .key.smck:nth-child(2) { --smc: #4DA6FF; --smc-d: #1f5f9e; --smc-t: #071b2d; --smc-l: #4DA6FF; }
+.ksmc .key.smck:nth-child(3) { --smc: #FF4A3A; --smc-d: #a8271d; --smc-t: #FFFFFF; --smc-l: #FF4A3A; }
+.ksmc .key.smck:nth-child(4) { --smc: #FFFFFF; --smc-d: #b0b0b0; --smc-t: #1c1c1c; --smc-l: #FFFFFF; }
+/* le ■ blanc éteint reste lisible sur la touche blanche grâce à un contour sombre */
+.ksmc .key.smck:nth-child(4):not(.on) span { text-shadow: 0 0 1px #111, 0 1px 0 #111, 0 -1px 0 #111, 1px 0 0 #111, -1px 0 0 #111; }
+.k4, .k2 { display: grid; grid-template-columns: 58px 58px; gap: 6px; }
+.oled { position: relative; overflow: hidden; box-sizing: border-box; background: var(--fond-dalle); border-radius: 4px; box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 1px 0 2px rgba(255,255,255,.7); flex: none; }
+.oled.small { width: 122px; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 6px; }
+canvas.spark { flex: 1 1 auto; min-width: 0; height: 14px; position: relative; filter: drop-shadow(0 0 2px currentColor); }
+.otx { position: relative; font: 400 11px var(--lcd); color: var(--amb); text-shadow: 0 0 4px rgba(var(--amb-rgb), .8); white-space: nowrap; overflow: hidden; }
+.otx.row { display: flex; justify-content: space-between; }
+.otx.pre { color: rgba(var(--amb-rgb), .82); }
+.pix { position: absolute; inset: 0; pointer-events: none; background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 2px), repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 1px, transparent 1px 2px); }
+.pix::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,0) 40%); }
+.kfil { width: 122px; display: flex; align-items: center; gap: 4px; }
+/* [MIXEUR] les 8 boutons FILTRE des tranches sont plus petits (46 px au lieu de 62) */
+.scr.pistes .kfil .k62 { width: 46px; height: 46px; background-size: 46px 46px; }
+.scr.pistes .kfil .k62 img { width: 46px; height: 46px; }
+.scr.pistes .kfil .k62 .rotor { left: 2px; top: 2px; }
+.k62 { position: relative; flex: none; width: 62px; height: 62px; touch-action: none; cursor: ns-resize;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 62'%3E%3Cpath d='M12.6 49.4L9.8 52.2 M6.3 39.0L2.5 40.3 M5.3 26.9L1.4 26.3 M10.0 15.7L6.7 13.4 M19.2 7.8L17.4 4.3 M31.0 5.0L31.0 1.0 M42.8 7.8L44.6 4.3 M52.0 15.7L55.3 13.4 M56.7 26.9L60.6 26.3 M55.7 39.0L59.5 40.3 M49.4 49.4L52.2 52.2' stroke='%232A2A2A' stroke-width='1.3' stroke-linecap='round' opacity='.85' fill='none'/%3E%3C/svg%3E") 0 0 / 62px 62px; }
+.k62 img { position: absolute; left: 0; top: 0; width: 62px; height: 62px; pointer-events: none; }
+.rotor { position: absolute; left: 10px; top: 10px; width: 42px; height: 42px; pointer-events: none; }
+.rotor i { position: absolute; left: 19.5px; top: 6px; width: 3px; height: 10px; border-radius: 2px; background: #2A1C0C; box-shadow: 0 1px 0 rgba(255,235,190,.5); }
+.k62.touch img { filter: brightness(1.04); }
+.kl { display: block; font: 700 11px var(--lbl); letter-spacing: .12em; color: #1E1E1E; opacity: .9; }
+.kv { display: block; font: 600 11px var(--lbl); color: #4A4A4A; white-space: nowrap; }
+/* SMC branché */
+.oled.big { width: 122px; height: 82px; padding: 6px 7px; display: flex; flex-direction: column; gap: 3px; }
+.strip.sel .oled.big { box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 0 0 3.5px rgba(var(--amb-rgb),.75), 0 0 10px 3px rgba(var(--amb-rgb),.35); }
+.obar { position: relative; height: 6px; flex: none; background: repeating-linear-gradient(90deg, rgba(var(--amb-rgb), .16) 0 4px, transparent 4px 6px); }
+.obar-f { height: 6px; background: repeating-linear-gradient(90deg, var(--amb) 0 4px, transparent 4px 6px); box-shadow: 0 0 5px rgba(var(--amb-rgb), .7); }
+.tray { position: relative; width: 122px; height: 148px; flex: none; box-shadow: 0 0 0 1px rgba(60,40,20,.35), 0 1px 0 1px rgba(255,255,255,.7); }
+.pad { position: absolute; width: 51px; height: 64px; padding: 0; border: 0; background: transparent; border-radius: 9px; cursor: pointer; touch-action: none; }
+.pad:nth-of-type(1) { left: 6px; top: 6px; } .pad:nth-of-type(2) { left: 65px; top: 6px; } .pad:nth-of-type(3) { left: 6px; top: 78px; } .pad:nth-of-type(4) { left: 65px; top: 78px; }
+.pad img { position: absolute; left: -14px; top: -14px; width: 79px; height: 92px; pointer-events: none; transition: transform .05s; }
+.pad .pw, .pad .pr { opacity: 0; transition: opacity .3s ease-out; }
+.pad.warm .pw, .pad.red .pr { opacity: 1; transition: opacity .05s; }
+.pad.down img { transform: scale(.975); }
+.pad span { position: absolute; left: 7px; top: 5px; font: 700 11px var(--lbl); letter-spacing: .06em; color: rgba(255,236,214,.72); pointer-events: none; }
+.pad.warm span, .pad.red span { color: rgba(60,20,0,.75); }
+.pres { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.smc-mark { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 2px; }
+.smc-mark span { font: 700 10px var(--lbl); letter-spacing: .12em; color: #1E1E1E; opacity: .9; }
+.smc-mark .dots { width: 0; height: 12px; border-left: 2px dotted #2A2A2A; }
+.smc-mark .arrow { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 7px solid #2A2A2A; }
+
+/* ---------- séparateur vertical (écran CLAVIER) ---------- */
+.vsep { width: 1.5px; height: 40px; background: rgba(30,30,30,.45); box-shadow: 1px 0 0 rgba(255,255,255,.5); margin: 0 2px; }
+/* clignotement du bouton d'enregistrement à la volée */
+.top .tr.rec.lit.blink { animation: recblink 1s steps(2) infinite; }
+@keyframes recblink { 50% { filter: brightness(.6); } }
+
+/* ---------- réglages ---------- */
+.scr.reg { flex-direction: row; gap: 22px; }
+.rnav { width: 182px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; overflow-y: auto; scrollbar-width: none; }
+.rnav::-webkit-scrollbar { width: 0; }
+.ver { width: 170px; margin-top: auto; margin-bottom: 6px; box-sizing: border-box; padding: 8px 11px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 0 0 1px rgba(60,45,30,.22), 0 2px 3px rgba(0,0,0,.18); }
+.ver b { font: 800 18px var(--lbl); } .ver span { font: 600 10px var(--lbl); letter-spacing: .08em; color: #3a352f; }
+.rscreen { position: relative; flex: 1; min-width: 0; margin: 10px 10px 10px 0; border-radius: 8px; overflow: hidden;
+  background: var(--fond-dalle);
+  box-shadow: inset 0 0 24px #000, 0 0 0 3px #161311, 0 0 0 9px #9C968B, 0 0 0 10px rgba(40,30,20,.5), 0 1px 0 10px rgba(255,255,255,.55); }
+.rbody { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 18px 22px 28px; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(var(--amb-rgb),.5) transparent; }
+.rglass { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,0) 35%); }
+.rtitle { display: inline-block; font: 700 14px var(--lbl); letter-spacing: .16em; background: var(--amb); color: #170F06; padding: 2px 12px; margin-bottom: 12px; border-radius: 2px; box-shadow: 0 0 12px rgba(var(--amb-rgb),.55); }
+.rl { display: flex; align-items: center; gap: 14px; min-height: 40px; border-bottom: 1px solid rgba(var(--amb-rgb),.12); padding: 6px 0; flex-wrap: wrap; }
+.rl.col { flex-direction: column; align-items: stretch; }
+.rk { width: 200px; flex: none; font: 700 12px var(--lbl); letter-spacing: .12em; color: #F2C27A; }
+.rk2 { font: 700 11px var(--lbl); letter-spacing: .1em; color: #F2C27A; }
+.rv { flex: 1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rtxt { font: 400 13px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.55); }
+.rnote { font: 400 12px var(--lbl); color: rgba(242,194,122,.7); }
+.rpara { font: 400 13px/1.45 var(--lbl); color: rgba(242,194,122,.85); margin: 10px 0; max-width: 820px; }
+.rbtn { border: 1px solid var(--amb); background: rgba(var(--amb-rgb),.06); color: var(--amb); font: 700 12px var(--lbl); letter-spacing: .08em; padding: 7px 12px; min-height: 34px; border-radius: 3px; text-shadow: 0 0 5px rgba(var(--amb-rgb),.55); cursor: pointer; touch-action: none; }
+.rbtn.down { background: var(--amb); color: #170F06; text-shadow: none; }
+.rbtn.warn { border-color: #FF7A5C; color: #FF9A80; }
+.rbtn.x { padding: 4px 10px; min-height: 28px; }
+.rscreen .seg { display: flex; flex-wrap: wrap; }
+.rscreen .sbtn { border: 1px solid rgba(var(--amb-rgb),.6); background: transparent; color: #F2C27A; font: 700 11px var(--lbl); letter-spacing: .06em; padding: 7px 11px; margin: 0 -1px 0 0; min-height: 32px; cursor: pointer; touch-action: none; }
+.rscreen .sbtn.on { background: var(--amb); color: #170F06; box-shadow: 0 0 8px rgba(var(--amb-rgb),.55); }
+.hsw { display: flex; align-items: center; gap: 10px; }
+.hs { position: relative; height: 26px; box-sizing: border-box; border: 1px solid rgba(var(--amb-rgb),.6); background: repeating-linear-gradient(90deg, rgba(var(--amb-rgb),.14) 0 6px, transparent 6px 8px); touch-action: none; cursor: ew-resize; }
+.hs i { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--amb) 0 6px, transparent 6px 8px); box-shadow: 0 0 6px rgba(var(--amb-rgb),.6); }
+.sv { font: 400 12px var(--lcd); color: var(--amb); min-width: 76px; }
+.stp { display: flex; align-items: center; gap: 8px; }
+.stv { min-width: 150px; text-align: center; font: 400 13px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.55); }
+.ports { display: flex; flex-direction: column; gap: 6px; }
+.port { display: flex; align-items: center; gap: 12px; }
+.led { width: 9px; height: 9px; border-radius: 50%; background: #3b2a12; flex: none; }
+.led.on { background: var(--amb); box-shadow: 0 0 6px var(--amb); }
+.pn { font: 400 13px var(--lcd); color: var(--amb); min-width: 280px; }
+.mon { font: 400 12px/1.38 var(--lcd); color: var(--amb); text-shadow: 0 0 4px rgba(var(--amb-rgb), .6); background: var(--fond-dalle); border: 1px solid rgba(var(--amb-rgb), .3); padding: 8px 10px; height: 168px; overflow: hidden; margin: 0; white-space: pre; }
+.maps { display: flex; flex-direction: column; margin-top: 8px; }
+.mrow { display: grid; grid-template-columns: 250px 1fr 104px 96px 64px 40px; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(var(--amb-rgb),.12); font: 400 12px var(--lcd); color: var(--amb); }
+.mrow.mh { font: 700 11px var(--lbl); color: #F2C27A; letter-spacing: .1em; }
+.mrow.bi .src::after { content: ' · DÉFAUT'; opacity: .6; }
+.mrow .tg { color: #FFD9A0; }
+.mrow.smc { grid-template-columns: 230px 1fr; font: 400 13px var(--lbl); color: #F2C27A; }
+.mrow.smc span:first-child { font: 400 12px var(--lcd); color: var(--amb); }
+
+/* ---------- bulles (papier) ---------- */
+.pop { position: absolute; z-index: 20; min-width: 220px; max-width: 560px; box-sizing: border-box; padding: 12px 14px 14px; border-radius: 6px; font-family: var(--lbl); color: #1E1E1E;
+  background: #EFE7D5 url(img/papier.jpg) 0 0 / 300px 300px; box-shadow: 0 12px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(60,45,30,.35), inset 0 1px 0 rgba(255,255,255,.7); }
+.pop { max-height: 804px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.pop.wide { width: 540px; }
+.pop.picker { width: 780px; max-width: 780px; }
+.pop-t { font: 800 14px var(--lbl); letter-spacing: .07em; margin-bottom: 4px; }
+.pop-v { font: 600 13px var(--lbl); color: #5a4a35; margin-bottom: 4px; }
+.pop-m { font: 400 12px var(--lcd); color: #2f5577; }
+.pop-s { font: 700 11px var(--lbl); letter-spacing: .12em; color: #5a4630; margin: 8px 0 4px; }
+.pop-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.pop-row .pop-s { margin: 0; }
+.pbtn { background: #F6F0E2; border: 1px solid rgba(60,45,30,.45); border-radius: 5px; box-shadow: 0 2px 0 rgba(60,45,30,.35), inset 0 1px 0 #fff; font: 700 12px var(--lbl); letter-spacing: .06em; padding: 8px 12px; min-height: 36px; color: #2E2924; cursor: pointer; touch-action: none; }
+.pbtn.down { transform: translateY(1px); box-shadow: 0 1px 0 rgba(60,45,30,.35), inset 0 1px 0 #fff; background: #ECE3CF; }
+.pbtn.warn { color: #9a2a14; }
+.pop .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.pop .sbtn, .pk-s, .pk-i { background: #F6F0E2; border: 1px solid rgba(60,45,30,.4); border-radius: 4px; font: 700 11px var(--lbl); letter-spacing: .04em; padding: 6px 9px; min-height: 32px; color: #2E2924; cursor: pointer; touch-action: none; }
+.pop .sbtn.on, .pk-s.on { background: #FFC96B; border-color: #8a5a10; box-shadow: inset 0 0 6px rgba(255,140,0,.55); }
+.pop-big { font: 400 20px var(--lcd); min-width: 64px; text-align: center; }
+input.txt { width: 100%; box-sizing: border-box; font: 500 14px var(--lbl); padding: 8px 10px; border: 1px solid rgba(60,45,30,.45); border-radius: 4px; background: #fffaf0; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+.pk { display: flex; gap: 12px; margin-top: 6px; }
+.pk-src { width: 150px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.pk-list { flex: 1; height: 560px; overflow-y: auto; touch-action: pan-y; padding-right: 4px; }
+.pk-g { display: flex; flex-wrap: wrap; gap: 4px; }
+.pk-s { text-align: left; }
+
+/* ---------- bandeau MIDI learn, messages, démarrage ---------- */
+#learn { position: absolute; left: 36px; right: 36px; top: 14px; height: 50px; z-index: 30; display: none; align-items: center; justify-content: center; gap: 18px; border-radius: 6px; cursor: pointer;
+  background: var(--amb); color: #170F06; font: 800 13px var(--lbl); letter-spacing: .08em; box-shadow: 0 0 18px rgba(var(--amb-rgb),.7), 0 4px 10px rgba(0,0,0,.35); animation: pulse 1.1s ease-in-out infinite; }
+#learn.vis { display: flex; }
+#learn small { font: 700 11px var(--lbl); letter-spacing: .12em; opacity: .7; }
+@keyframes pulse { 0%,100% { filter: brightness(1) } 50% { filter: brightness(1.15) } }
+#toast { position: absolute; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%); padding: 9px 16px; border-radius: 5px; font: 700 13px var(--lbl); letter-spacing: .08em; opacity: 0; pointer-events: none; transition: opacity .25s;
+  background: #EFE7D5 url(img/papier.jpg) 0 0 / 300px 300px; box-shadow: 0 8px 22px rgba(0,0,0,.4), 0 0 0 1px rgba(60,45,30,.35); white-space: nowrap; }
+#toast.vis { opacity: 1; }
+/* [CINÉMATIQUE] plus d'écran « TOUCHER POUR DÉMARRER » : le voile noir et l'écran d'accueil TAMBOUR
+   (interface/crt-boot.css) portent tout le démarrage. */
+
+/* ---------- mode léger ---------- */
+body.leger .tube-flicker, body.leger #learn { animation: none; }
+body.leger .ak-svg, body.leger canvas.spark { filter: none; }
+body.leger .pad img { transition: none; }
+
+/* ---------- clavier et tonalité ---------- */
+.scr.clav { gap: 8px; }
+/* [PISTE] l'en-tête doit tenir dans les 1108 px de l'écran : à 6 px d'écart et 57 px par touche, il mesurait
+   1170 px et le dernier bouton (ÉPINGLER) sortait à droite de l'écran. Écart 4 px, touches 54 px, et chaque
+   touche porte son numéro de piste sur deux lignes (T1 / FM). */
+.kb-head { height: 52px; flex: none; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 4px; }
+.kb-head > .key { flex: none; }
+.kb-tl { display: flex; flex-direction: column; align-items: center; line-height: 1.02; }
+.kb-tl b { font: 700 11px var(--lbl); letter-spacing: .02em; }
+.kb-tl i { font: 700 8px var(--lbl); font-style: normal; letter-spacing: .04em; opacity: .82; max-width: 50px; overflow: hidden; text-overflow: ellipsis; }
+.kb-oct { min-width: 80px; text-align: center; font: 400 14px var(--lcd); color: var(--amb); background: var(--fond-dalle); border-radius: 3px; padding: 10px 6px; text-shadow: 0 0 5px rgba(var(--amb-rgb),.7);
+  box-shadow: inset 0 0 8px #000, 0 0 0 1px rgba(40,30,20,.6), 0 1px 0 1px rgba(255,255,255,.6); }
+.kb-mid { flex: none; height: 268px; display: flex; gap: 14px; padding: 0 6px; }
+.kb-scr { position: relative; margin: 6px 0; padding: 9px 13px; box-sizing: border-box; border-radius: 8px; overflow: hidden; min-width: 0;
+  background: var(--fond-dalle);
+  box-shadow: inset 0 0 24px #000, 0 0 0 3px #161311, 0 0 0 7px #9C968B, 0 0 0 8px rgba(40,30,20,.5), 0 1px 0 8px rgba(255,255,255,.55); }
+.tn-scr { flex: 1.62; } .rec-scr { flex: 1; }
+/* [DÉFILEMENT] le panneau TONALITÉ fait plus de rangées que les 268 px du bandeau (accord, racine, racine de piste,
+   gamme, notes, transposer, deux lignes d'aide) : sans défilement, la fin (TRANSPOSER et l'aide) était coupée par
+   l'overflow hidden du cadre. C'est le contenu qui défile, sous le titre, dans le panneau qui garde son cadre. */
+.kb-mid .tn-scr .tonal { max-height: calc(100% - 24px); overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; overscroll-behavior: contain; padding-right: 4px; }
+.kb-mid .tn-scr .tonal .tn-row { margin: 3px 0; }
+/* onglets ENREGISTREMENT / ARPÈGE du panneau du milieu, et réglages de l'arpège */
+.kb-tabs { display: flex; gap: 6px; }
+.kb-tab { border: 0; cursor: pointer; touch-action: none; }
+.kb-tab.off { background: transparent; color: #F2C27A; box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb),.5); }
+.arp-body .tn-row { margin: 4px 0; } .arp-body .tn-k { width: 64px; } .arp-body .tn-k.sm { width: auto; margin-left: 6px; }
+/* [ARPÈGE] six rangées + les onglets ne tiennent pas dans les 268 px du panneau : on rend le corps défilable
+   au lieu de laisser la fin (CIBLE, DURÉE, TOUT COUPER) coupée par l'overflow hidden du cadre. */
+.arp-body { height: 200px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; }
+.arp-body .tn-row { margin: 2px 0; }
+.arp-body .sbtn { min-height: 24px; padding: 2px 6px; }
+.arp-body .seg { flex: none; } .arp-body .seg.wrap { flex: 1 1 0; min-width: 0; }
+.arp-body .sbtn { min-height: 26px; padding: 3px 6px; }
+.kb-t { display: inline-block; font: 700 11px var(--lbl); letter-spacing: .16em; color: #170F06; background: var(--amb); padding: 1px 9px; border-radius: 2px; margin-bottom: 4px; box-shadow: 0 0 10px rgba(var(--amb-rgb),.5); }
+.tn-row { display: flex; align-items: center; gap: 7px; margin: 5px 0; }
+.tn-row.tn-wrap { align-items: flex-start; }
+.tn-k { width: 86px; flex: none; font: 700 10.5px var(--lbl); letter-spacing: .1em; color: #F2C27A; }
+.tn-row.tn-wrap .tn-k { padding-top: 7px; }
+.tn-k.sm { width: auto; margin-left: 12px; }
+.kb-scr .seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.kb-scr .sbtn { border: 1px solid rgba(var(--amb-rgb),.55); background: transparent; color: #F2C27A; font: 700 10px var(--lbl); letter-spacing: .02em; padding: 4px 6px; min-height: 30px; min-width: 30px; border-radius: 2px; cursor: pointer; touch-action: none; }
+.kb-scr .sbtn.on { background: var(--amb); color: #170F06; box-shadow: 0 0 8px rgba(var(--amb-rgb),.55); }
+.kb-scr .sbtn.down { background: rgba(var(--amb-rgb),.35); }
+.tn-strip { display: flex; gap: 3px; }
+.tn-c { width: 37px; text-align: center; font: 400 10.5px var(--lcd); padding: 5px 0; border-radius: 2px; color: rgba(242,194,122,.32); border: 1px solid rgba(var(--amb-rgb),.14); }
+.tn-c.in { color: var(--amb); border-color: rgba(var(--amb-rgb),.6); text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); }
+.tn-c.root { background: var(--amb); color: #170F06; text-shadow: none; }
+.tn-strip.off .tn-c { opacity: .45; }
+.tn-note { font: 400 11.5px/1.35 var(--lbl); color: rgba(242,194,122,.72); margin-top: 3px; }
+.kb-lcd { font: 400 15px var(--lcd); color: var(--amb); min-width: 100px; text-align: center; text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); }
+.kb-strip { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; margin: 6px 0; }
+.kb-cell { height: 42px; border: 1px solid rgba(var(--amb-rgb),.18); border-radius: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; cursor: pointer; overflow: hidden; }
+.kb-cell b { font: 400 8px var(--lcd); color: rgba(242,194,122,.4); pointer-events: none; }
+.kb-cell span { font: 400 9px var(--lcd); color: var(--amb); white-space: nowrap; pointer-events: none; }
+.kb-cell.on { background: rgba(var(--amb-rgb),.13); }
+.kb-cell.cur { box-shadow: inset 0 0 0 2px var(--amb), 0 0 8px rgba(var(--amb-rgb),.5); }
+.kb-cell.ph { background: rgba(var(--amb-rgb),.38); }
+.kb-cell.x { opacity: .22; }
+.kbd-case { flex: 1; min-height: 0; position: relative; border-radius: 6px; padding-top: 12px; overflow: hidden;
+  background: linear-gradient(#2C2824, #14120F); box-shadow: inset 0 2px 6px rgba(0,0,0,.8), 0 0 0 1px rgba(40,30,20,.6), 0 1px 0 1px rgba(255,255,255,.6); }
+.kbd { position: relative; width: 1108px; height: 330px; touch-action: none; cursor: pointer; }
+.kb-felt { position: absolute; left: 0; right: 0; top: -5px; height: 5px; background: linear-gradient(#7A2A20, #44120D); box-shadow: 0 1px 2px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
+.kw { position: absolute; top: 0; height: 100%; margin-left: 1.5px; box-sizing: border-box; border-radius: 0 0 6px 6px; pointer-events: none;
+  background: linear-gradient(180deg, #DCD5C6 0%, #F4F0E6 10%, #FBF8F1 72%, #EAE3D4 93%, #D3CAB7 100%);
+  box-shadow: inset 0 -7px 0 #DDD4C2, inset 1px 0 0 rgba(255,255,255,.9), inset -1px 0 0 rgba(0,0,0,.16), 0 2px 2px rgba(0,0,0,.45); }
+.kw.on { background: linear-gradient(180deg, #CFC8B9 0%, #E9E3D7 14%, #F0EBE0 85%, #D6CDBA 100%); box-shadow: inset 0 -2px 0 #CFC5B1, inset 0 8px 12px rgba(0,0,0,.2), 0 1px 1px rgba(0,0,0,.4); }
+.kw.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--amb); box-shadow: 0 0 8px rgba(var(--amb-rgb),.9); }
+.kw span { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font: 700 11px var(--lbl); color: #6A6056; letter-spacing: .04em; }
+.kw.out { background: linear-gradient(180deg, #C9C2B4 0%, #DCD6CA 12%, #E2DCD0 80%, #CBC2B0 100%); }
+.kw.out span { opacity: .4; }
+.kb { position: absolute; top: 0; height: 60%; z-index: 2; border-radius: 0 0 4px 4px; pointer-events: none;
+  background: linear-gradient(180deg, #0C0B0A 0%, #262320 78%, #3B3733 91%, #181614 100%);
+  box-shadow: inset 0 -6px 0 #121110, inset 1px 0 1px rgba(255,255,255,.16), 0 3px 4px rgba(0,0,0,.55); }
+.kb.on { background: linear-gradient(180deg, #090807, #201D1A 92%, #121110); box-shadow: inset 0 -2px 0 #121110, 0 1px 2px rgba(0,0,0,.5); }
+.kb.on::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--amb); box-shadow: 0 0 8px rgba(var(--amb-rgb),.9); }
+.kb.out { background: linear-gradient(180deg, #2C2A27, #4A4540 85%, #2B2825); }
+.dot { position: absolute; left: 50%; bottom: 40px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; pointer-events: none; }
+.kb .dot { bottom: 16px; }
+.kw.in .dot, .kb.in .dot { background: rgba(var(--amb-rgb),.8); box-shadow: 0 0 6px rgba(var(--amb-rgb),.7); }
+.kw.root .dot, .kb.root .dot { width: 12px; height: 12px; margin-left: -6px; background: var(--amb); box-shadow: 0 0 10px rgba(var(--amb-rgb),.95); }
+body.leger .kw.in .dot, body.leger .kb.in .dot, body.leger .kw.root .dot { box-shadow: none; }
+.pop.xwide { width: 780px; max-width: 780px; }
+.pop .tonal .tn-k { color: #5a4630; }
+.pop .tonal .tn-c { color: rgba(60,45,30,.35); border-color: rgba(60,45,30,.18); }
+.pop .tonal .tn-c.in { color: #2E2924; border-color: rgba(60,45,30,.55); text-shadow: none; }
+.pop .tonal .tn-c.root { background: #FFC96B; border-color: #8a5a10; }
+.pop .tonal .tn-note { color: #5a4a35; }
+
+.memk span { font-size: 10px; letter-spacing: .04em; }
+.brand .b2.pend { color: #B5621A; }
+.pop.mem { max-height: 700px; overflow: auto; }
+.mem-in { flex: 1; min-width: 0; height: 36px; padding: 0 10px; font: 700 14px var(--lbl); letter-spacing: .05em; color: #2E2924; background: #FBF8F1; border: 1px solid rgba(60,45,30,.4); border-radius: 3px; box-shadow: inset 0 1px 3px rgba(0,0,0,.18); text-transform: uppercase; }
+.mem-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 210px; overflow: auto; margin: 4px 0; }
+.slots { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 8px 0; }
+.slot { height: 64px; border-radius: 4px; border: 1px solid rgba(60,45,30,.35); background: linear-gradient(#EDE7DA, #D9D1C0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 2px 2px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.8); color: #6A5A45; }
+.slot b { font: 700 20px var(--lbl); line-height: 1; }
+.slot span { font: 400 9px var(--lcd); letter-spacing: .02em; white-space: nowrap; }
+.slot.full { background: linear-gradient(#F3DDB0, #E2BF80); color: #3A2A14; }
+.slot.cur { background: linear-gradient(#FFD27A, #FFAE3A); color: #2A1806; box-shadow: 0 0 10px rgba(var(--amb-rgb),.75), inset 0 1px 0 rgba(255,255,255,.7); }
+.slot.pend { background: linear-gradient(#FFE6B0, #FFC36A); }
+.slot:active { transform: translateY(1px); box-shadow: 0 1px 1px rgba(0,0,0,.25); }
+.pbtn.on { background: #FFC96B; border-color: #8a5a10; box-shadow: 0 2px 0 rgba(120,70,10,.45), inset 0 0 6px rgba(255,140,0,.45); }
+.pbtn.warn.on, .pbtn.warn { color: #9a2a14; }
+/* ---------- zone séquences du clavier ---------- */
+.kw.zq { background: linear-gradient(180deg, #B9AE98 0%, #D6CCB6 10%, #DED5C1 72%, #CBBFA6 93%, #B5A98F 100%); box-shadow: inset 0 -7px 0 #C2B69C, inset 1px 0 0 rgba(255,255,255,.6), inset -1px 0 0 rgba(0,0,0,.16), 0 2px 2px rgba(0,0,0,.45); }
+.kw.zq b { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font: 700 15px var(--lbl); color: #5A4C3A; }
+.kb.zq { background: linear-gradient(180deg, #1C1712 0%, #3A3027 78%, #4E4236 91%, #241D16 100%); }
+.kb.zq b { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font: 700 12px var(--lbl); color: #CDBEA6; }
+.zq .zled { position: absolute; left: 50%; top: 22px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: rgba(60,40,20,.25); box-shadow: inset 0 1px 1px rgba(0,0,0,.35); pointer-events: none; }
+.kb.zq .zled { top: 16px; background: rgba(0,0,0,.45); }
+.zq.full .zled { background: #B87A2A; box-shadow: 0 0 3px rgba(var(--amb-rgb),.5); }
+.zq.cur .zled { background: var(--amb); box-shadow: 0 0 9px rgba(var(--amb-rgb),.95); width: 12px; height: 12px; margin-left: -6px; }
+.zq.pend .zled { background: #FFE0A0; box-shadow: 0 0 10px rgba(255,200,90,1); }
+.zq.cur b { color: #8A4A08; }
+.kb.zq.cur b { color: #FFC96B; }
+.kw.zq.on { background: linear-gradient(180deg, #A99E88 0%, #C9BFA9 14%, #D0C6B1 85%, #B8AC93 100%); box-shadow: inset 0 -2px 0 #B3A68B, inset 0 8px 12px rgba(0,0,0,.2); }
+.kb.zq.on { background: linear-gradient(180deg, #120E0A, #2C241C 92%, #1A140F); }
+.kb-split { position: absolute; top: 0; height: 100%; background: linear-gradient(90deg, #1A1714, #2E2924 50%, #1A1714); box-shadow: inset 0 0 4px #000; pointer-events: none; }
+.kb-split span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); white-space: nowrap; font: 700 9px var(--lbl); letter-spacing: .2em; color: #9C8E78; }
+.tn-tr { min-width: 92px; text-align: center; font: 400 13px var(--lcd); color: rgba(242,194,122,.6); }
+.tn-tr.on { color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); }
+.pop .tonal .tn-tr { color: #6a5a45; } .pop .tonal .tn-tr.on { color: #8A4A08; font-weight: 700; }
+.pop .tonal .sbtn { min-width: 34px; }
+.mem-n { font: 500 11.5px/1.35 var(--lbl); color: #6A5A45; margin-top: 8px; }
+.kb-head > .key span { font-size: 11px; letter-spacing: .02em; }
+.kw.zq { background: linear-gradient(180deg, #B8A88C 0%, #D3C4A6 10%, #DCCEB2 72%, #C8B898 93%, #B2A284 100%); }
+
+/* ===== barre du haut : miroir des boutons du bas du SMC (SHIFT · 8 navigations · transport) ===== */
+.top { gap: 8px; }
+.navs { display: flex; gap: 5px; }
+.navk span { font-size: 10px; letter-spacing: 0; margin-top: 9px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.navk .navg { position: absolute; left: 7px; top: 3px; font: 700 10px sans-serif; color: #3a2e22; opacity: .7; font-style: normal; pointer-events: none; }
+.navk.alt span { color: #8A3A08; }
+.shiftk { margin-left: 0; margin-right: 0; }
+.shiftk span { font-size: 9px; letter-spacing: .04em; }
+.shiftk.on span { color: #8A3A08; }
+.transport .smc-led { margin-right: 2px; }
+.key.tr.vol span.ico { font-size: 12px; letter-spacing: -.04em; }
+.top .tr.vol.lit::after { background: radial-gradient(circle, rgba(255,140,110,.9), rgba(255,60,30,0) 68%); }
+.bpm { width: 64px; }
+.bpm .k { white-space: nowrap; }
+.bpm .k.pend { color: #FF9A4A; }
+
+/* ===== bandeau de couche (pas à pas, sauvegarde, morphing) et de l'enregistrement à la volée ===== */
+.layer-ban { position: absolute; z-index: 15; left: 36px; right: 36px; bottom: 4px; height: 28px; display: none; flex-direction: column; justify-content: center; padding: 0 12px; pointer-events: none; }
+.layer-ban.vis { display: flex; }
+.layer-ban.two { height: 46px; }
+.layer-ban b { font: 400 14px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; overflow: hidden; }
+.layer-ban span { font: 400 11px var(--lcd); color: #E9B46A; white-space: nowrap; overflow: hidden; margin-top: 3px; }
+.layer-ban.rec b { color: #FF8A6A; text-shadow: 0 0 6px rgba(255,90,60,.8); animation: recblink 1s steps(2) infinite; }
+
+/* ===== écran EFFETS (effets de jeu) ===== */
+.scr.fx { gap: 12px; }
+.fx-head { height: 52px; flex: none; display: flex; align-items: center; gap: 8px; }
+.fx-info { height: 40px; min-width: 250px; flex: 1; display: flex; align-items: center; padding: 0 12px; }
+.fx-info span { font: 400 14px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-help { flex: 0 0 250px; font: 700 9px var(--lbl); letter-spacing: .06em; color: #3a3129; opacity: .8; line-height: 1.45; }
+.fx-bars { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; padding-bottom: 6px; }
+.fxb { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fxb-top { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+.fxb-led { width: 9px; height: 9px; border-radius: 50%; background: #4a3f33; flex: none; box-shadow: inset 0 1px 1px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.6); }
+.fxb.on .fxb-led { background: #FF6A55; box-shadow: 0 0 8px #FF4A30; }
+.fxb.held .fxb-led { background: #FFD166; box-shadow: 0 0 8px var(--amb); }
+.fxb-val { font: 700 11px var(--lbl); letter-spacing: .04em; color: #2E2924; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxb-glass { position: relative; flex: 1; min-height: 0; cursor: ns-resize; touch-action: none; }
+.fxb-fill { position: absolute; left: 10px; right: 10px; bottom: 0; height: 0; border-radius: 3px; background: linear-gradient(0deg, rgba(var(--amb-rgb),.12), rgba(var(--amb-rgb),.34)); box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb),.35); opacity: .55; }
+.fxb.on .fxb-fill { opacity: 1; background: linear-gradient(0deg, rgba(255,120,70,.25), rgba(var(--amb-rgb),.75)); box-shadow: inset 0 0 0 1px rgba(255,200,120,.8), 0 0 18px rgba(255,140,60,.55); }
+.scr.fx.vanilla .fxb.on .fxb-fill { background: linear-gradient(0deg, rgba(255,214,150,.2), rgba(255,236,200,.75)); }
+.fxb-mark { position: absolute; left: 6px; right: 6px; height: 3px; margin-bottom: -1px; background: var(--amb); box-shadow: 0 0 8px rgba(var(--amb-rgb),.9); opacity: .55; }
+.fxb.on .fxb-mark { opacity: 1; height: 4px; }
+.fxb-secs { position: absolute; inset: 0; }
+.fxb-sec { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(var(--amb-rgb),.22); display: flex; align-items: center; justify-content: center; }
+.fxb-sec span { font: 400 13px var(--lcd); color: rgba(var(--amb-rgb),.5); }
+.fxb-sec.cur span { color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.9); }
+.fxb.bi .fxb-glass::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1px dashed rgba(var(--amb-rgb),.45); }
+.fxb-hi, .fxb-lo { position: absolute; left: 0; right: 0; text-align: center; font: 400 11px var(--lcd); color: rgba(var(--amb-rgb),.6); pointer-events: none; }
+.fxb-hi { top: 8px; } .fxb-lo { bottom: 8px; }
+.fxb-name { height: 30px; flex: none; display: flex; align-items: center; justify-content: center; font: 800 12px var(--lbl); letter-spacing: .08em; color: #1E1E1E; background: #EDE5D3; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60,45,30,.25), 0 2px 3px rgba(0,0,0,.18); white-space: nowrap; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fxb-name.down { background: #FFE0A6; }   /* [CHOIX] appui long : choisir l'effet de la barre */
+.fxb.on .fxb-name { background: #FFC96B; }
+
+/* ===== réglages : contrôleurs ===== */
+.ctrl { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 8px; border-bottom: 1px dashed rgba(var(--amb-rgb),.18); }
+.ctrl.off { opacity: .55; }
+.port.sub { padding-left: 22px; flex-wrap: wrap; }
+.wiz { display: flex; flex-direction: column; gap: 8px; }
+.wiz .port { flex-wrap: wrap; }
+.wiz-t { font: 400 16px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); }
+
+/* ===== 8 PISTES : grand écran plus haut, nom de la piste dans l'écran de tranche, macros ===== */
+.edit { height: 282px; }
+.ed-inner, .ed-glass { height: 262px; }
+.ed-bezel { height: 310px; }
+canvas.scope { height: 220px; }
+canvas.env { height: 220px; }
+.chip { font-size: 12px; }
+.chip.solid { font-size: 13px; }
+.lcdt { font-size: 14px; }
+.ak-lr { font-size: 12px; max-width: 88px; }
+.ak-v { font-size: 14px; }
+.bottom { gap: 0; }
+.strip { gap: 5px; }
+.oled.small2 { width: 122px; height: 95px; padding: 4px 6px 3px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; touch-action: none; }
+.oname { position: relative; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.odot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); opacity: .45; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
+.odot.hit { opacity: 1; box-shadow: 0 0 6px var(--c), 0 0 0 1px rgba(255,255,255,.4); }
+.onm { font: 400 13px var(--lcd); color: var(--amb); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 4px rgba(var(--amb-rgb), .6); }
+.strip.sel .onm { color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb), .85); }
+.soloed-out .onm, .muted .onm { opacity: .55; }
+.orow { position: relative; display: flex; align-items: center; gap: 6px; }
+.orow .otx { flex: none; }
+.oled.small2 canvas.spark { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
+/* [ÉCRAN] valeur de la molette de même rang au bas du petit écran : libellé et valeur dans la couleur de l'écran,
+   curseur de la petite ligne horizontale crantée dans la couleur de la piste */
+.oled.small2 .sval { flex: none; align-self: stretch; position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1px; pointer-events: none; color: var(--amb); }
+.oled.small2 .slab { font: 700 11px/12px var(--lcd); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; text-shadow: 0 0 4px currentColor; }
+.oled.small2 .snum { font: 600 9px/10px var(--lcd); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; text-shadow: 0 0 4px currentColor; }
+.oled.small2 .sgauge { position: relative; height: 8px; margin: 0 2px; }
+.oled.small2 .sgauge::before { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 2px; background: currentColor; opacity: .32; }
+.oled.small2 .sgauge::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px); opacity: .5; }
+.oled.small2 .sgauge i { position: absolute; left: 0; top: 3px; height: 2px; width: calc(var(--v, 0) * 100%); background: currentColor; box-shadow: 0 0 4px currentColor; }
+.oled.small2 .sgauge b { position: absolute; left: calc(var(--v, 0) * 100%); top: 0; width: 2px; height: 8px; margin-left: -1px; border-radius: 1px; background: currentColor; box-shadow: 0 0 5px currentColor; }
+.strip.sel .oled.small2 { box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 0 0 3.5px rgba(var(--amb-rgb),.75); }
+.oled.big { cursor: pointer; touch-action: none; }
+.oled.big .oname { margin-bottom: 1px; }
+.tray { height: 120px; }
+.pad { height: 52px; }
+.pad:nth-of-type(3), .pad:nth-of-type(4) { top: 63px; }
+.pad img { height: 80px; }
+.macs { display: grid; grid-template-columns: 58px 58px; gap: 2px 6px; }
+.mac { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; }
+.k62.mk { width: 40px; height: 40px; }
+.k62.mk img { width: 40px; height: 40px; }
+.k62.mk .rotor { left: 6px; top: 6px; width: 28px; height: 28px; }
+.k62.mk .rotor i { left: 12.5px; top: 3px; width: 3px; height: 8px; }
+.mkl { font: 700 9px var(--lbl); letter-spacing: .06em; color: #1E1E1E; max-width: 58px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkv { font: 600 9px var(--lbl); color: #5A5048; }
+.maced { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; border-top: 1px solid rgba(60,45,30,.25); padding-top: 8px; }
+.macd { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.macd b { font: 800 12px var(--lbl); min-width: 110px; }
+.macd span { font: 700 10px var(--lbl); letter-spacing: .1em; opacity: .7; }
+.macd i { font: 400 12px var(--lcd); font-style: normal; min-width: 64px; text-align: center; }
+.macsel { font: 700 12px var(--lbl); padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(60,45,30,.4); background: #F6F0E2; }
+
+/* ===== top : métronome ===== */
+.metk span { font-size: 9px; letter-spacing: .04em; }
+.metk.tick::after { content: ''; position: absolute; inset: 4px; border-radius: 6px; box-shadow: 0 0 10px 2px rgba(var(--amb-rgb),.8); pointer-events: none; }
+
+/* ===== menu de SHIFT ===== */
+.shift-pop { position: absolute; z-index: 30; left: 50%; top: 104px; transform: translateX(-50%); width: 760px; max-width: calc(100% - 72px); padding: 14px 18px 16px; display: none; flex-direction: column; gap: 10px; pointer-events: none; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.45), 0 0 0 2px #262626; }
+.shift-pop.vis { display: flex; }
+.sh-t { font: 400 20px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.8); }
+.sh-g { display: grid; grid-template-columns: max-content 1fr; gap: 7px 18px; align-items: baseline; }
+.sh-g b { font: 400 17px var(--lcd); color: #FFD58A; white-space: nowrap; }
+.sh-g span { font: 400 15px var(--lcd); color: #F2C27A; }
+.sh-n { display: flex; flex-wrap: wrap; gap: 6px 16px; border-top: 1px solid rgba(var(--amb-rgb),.25); padding-top: 9px; }
+.sh-n span { font: 400 13px var(--lcd); color: #E9B46A; white-space: nowrap; }
+.sh-n b { color: #FFD58A; font-weight: 400; }
+/* la note du panneau SHIFT peut passer à la ligne (pas de débordement sur un écran étroit) */
+.shift-pop .sh-n span { white-space: normal; line-height: 1.35; flex: 1 1 100%; }
+
+/* ===== PAGES : barre du haut sur une ligne (onglets des 6 pages + emplacements libres + transport) ===== */
+.top { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 6px; height: 52px; }
+.top .r1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 46px; }
+.pgtabs { display: flex; gap: 5px; margin-right: auto; }
+/* [TRANSPORT] les quatre touches ▶ ∿● ● ↶ sont tout à gauche, avant SHIFT et les onglets */
+.libres { display: flex; align-items: center; gap: 4px; margin-left: 0; margin-right: 0; flex: none; }
+/* [RANGÉE TRANSPORT] les cinq touches ▶ ∿● ● ↶ SHIFT : même taille, réparties sur tout l'espace libre de la ligne */
+.top .r1 > .libres.trrow { flex: 1 1 auto; justify-content: space-between; gap: 6px; min-width: 0; }
+.libres.trrow > .key { flex: 1 1 0; width: auto !important; max-width: 52px; }
+/* le fond des touches suit la touche : les cinq capsules restent identiques quand elles s'étirent */
+.libres.trrow > .key img { width: calc(100% + 20px) !important; height: 54px !important; left: -10px !important; top: -10px; }
+/* [TRANSPORT] les quatre touches sont plus petites et descendues au ras du bas de la barre */
+.top .r1 > .libres { align-self: flex-end; }
+.pgk span { font-size: 10.5px; letter-spacing: .02em; margin-top: 9px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+/* [SHIFT] les onglets deviennent les fonctions de la page : texte plus petit, sur deux ou trois lignes */
+.pgk.fn span { font: 700 8.5px/1.04 var(--lbl); letter-spacing: 0; white-space: normal; text-overflow: clip; text-align: center; max-width: 72px; max-height: 28px; margin-top: 10px; }
+.top .navg { position: absolute; left: 7px; top: 3px; font: 700 10px sans-serif; color: var(--touche-txt, #3a2e22); opacity: .7; font-style: normal; pointer-events: none; }
+.top .key.on .navg { color: #8A3A08; opacity: 1; }
+.pgk.pick { animation: pgpick .52s steps(2) infinite; }
+@keyframes pgpick { 50% { filter: brightness(1.18) saturate(1.3); } }
+.legend { height: 24px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 10px; border-radius: 4px; }
+.legend .lg-pg { font: 400 13px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; flex: none; }
+.legend .lg-rows { font: 400 11px var(--lcd); color: #E9B46A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.legend .lg-nav { display: flex; align-items: center; gap: 4px; flex: none; }
+.legend .lg-trk, .legend .lg-lr { font: 400 11px var(--lcd); color: #FFD9A0; white-space: nowrap; padding: 0 2px; }
+.lgc { height: 18px; padding: 0 7px; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 3px; background: rgba(var(--amb-rgb),.08); color: #F2C27A; font: 400 11px var(--lcd); white-space: nowrap; cursor: pointer; touch-action: none; }
+.lgc.on { background: rgba(var(--amb-rgb),.32); color: #FFF1D6; box-shadow: 0 0 6px rgba(var(--amb-rgb),.55); }
+.lgc.down { background: rgba(var(--amb-rgb),.5); }
+.lgc[hidden] { display: none; }
+.legend .glare { position: absolute; inset: 0; background: linear-gradient(170deg, rgba(255,255,255,.08), rgba(255,255,255,0) 45%); pointer-events: none; }
+
+/* choix de la page sur le SMC (⏪ puis un carré) */
+.mode-pop { position: absolute; z-index: 30; left: 50%; top: 104px; transform: translateX(-50%); width: 900px; padding: 14px 18px 16px; display: none; flex-direction: column; gap: 12px; pointer-events: none; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.45), 0 0 0 2px #262626; }
+.mode-pop.vis { display: flex; }
+.mp-t { font: 400 15px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.75); }
+.mp-g { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+.mp-c { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid rgba(var(--amb-rgb),.35); border-radius: 4px; }
+.mp-c b { font: 700 16px sans-serif; color: #FFE2B0; }
+.mp-c span { font: 400 11px var(--lcd); color: #E9B46A; text-align: center; }
+.mp-c.cur { background: rgba(var(--amb-rgb),.25); animation: pgpick .52s steps(2) infinite; }
+
+/* bandeau du mode apprentissage */
+#learn.mode { animation: none; background: #F2C27A; top: 66px; height: 24px; border-radius: 4px; font-size: 11.5px; gap: 14px; }
+#learn.mode small { font-size: 10px; }
+#learn span { max-width: 860px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* touches de tranche : étiquettes longues (selon la page) */
+.k4 .key.sm span { font-size: 10.5px; letter-spacing: .02em; }
+.k4 .key.xs span { font-size: 9px; letter-spacing: 0; }
+/* 8 PISTES : la zone que règlent les molettes du SMC est soulignée (ÉDITION : le grand écran ; MIXEUR, MORPHING : les tranches) */
+.scr.pistes.pg-edit .ed-glass { box-shadow: inset 0 0 0 2px rgba(var(--amb-rgb),.45), inset 0 0 22px rgba(var(--amb-rgb),.18); }
+.scr.pistes.pg-morph .fzone { box-shadow: 0 0 0 2px rgba(196,122,158,.6); border-radius: 4px; }
+
+/* RÉGLAGES · PAGES DU SMC */
+.pgcard { margin-top: 12px; padding: 8px 0 4px; border-top: 1px solid rgba(var(--amb-rgb),.28); }
+.pgcard.cur { background: rgba(var(--amb-rgb),.06); }
+.pgc-t { display: flex; align-items: center; gap: 12px; }
+.pgc-t b { font: 700 16px sans-serif; color: #FFE2B0; }
+.pgc-t span { font: 400 17px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); flex: 1; }
+.pgcard .mrow.smc { padding: 4px 0; grid-template-columns: 110px 1fr; }
+.mrow { grid-template-columns: 250px 1fr 104px 96px 64px 104px 40px; }
+/* voyants des boutons de tranche du SMC, dans l'écran de la tranche (mode PADS ET MACROS) : mêmes couleurs que sur le boîtier */
+.olamps { display: flex; gap: 4px; height: 6px; flex: none; }
+.olamp { flex: 1; border-radius: 2px; opacity: .22; }
+.olamp.lM { background: #FF9A3C; } .olamp.lS { background: #4DA6FF; } .olamp.lR { background: #FF4A3A; } .olamp.lSEL { background: #F4F4F4; }
+.olamp.on { opacity: 1; box-shadow: 0 0 5px currentColor; }
+.olamp.lM.on { box-shadow: 0 0 5px #FF9A3C; } .olamp.lS.on { box-shadow: 0 0 5px #4DA6FF; } .olamp.lR.on { box-shadow: 0 0 5px #FF4A3A; } .olamp.lSEL.on { box-shadow: 0 0 5px #fff; }
+.kb-scr .tonal.compact .sbtn { min-height: 26px; padding: 3px 5px; }
+.kb-scr .tonal.compact .tn-row { margin: 4px 0; }
+
+/* ===== MOTEURS DE SON et ÉCHANTILLONS (ui-sons.js) ===== */
+.pk-g.smpl, .pk-g.sfl { display: flex; flex-wrap: wrap; gap: 4px; max-height: 190px; overflow-y: auto; }
+.pk-g.smpl .pbtn, .pk-g.sfl .pbtn { font-size: 10.5px; padding: 5px 7px; }
+.pk-g .pbtn.on { background: var(--amb); color: #170F06; }
+.pop.sf2pick { width: 760px; }
+.banks { display: flex; flex-direction: column; margin-top: 10px; }
+.mrow.bank { grid-template-columns: 220px 1fr 70px 110px 100px; }
+#app.drop::after { content: 'DÉPOSEZ LES SONS : ILS IRONT SUR LA PISTE CHOISIE'; position: absolute; inset: 10px; z-index: 50; display: flex; align-items: center; justify-content: center;
+  border: 3px dashed var(--amb); border-radius: 14px; background: rgba(20,14,8,.72); color: var(--amb); font: 400 22px var(--lcd); letter-spacing: .08em; pointer-events: none; }
+/* bulles d'aide */
+.tipb { position: absolute; z-index: 60; max-width: 420px; padding: 8px 11px; display: none; flex-direction: column; gap: 3px; pointer-events: none; border-radius: 6px; box-shadow: 0 8px 26px rgba(0,0,0,.45), 0 0 0 2px #262626; }
+.tipb.vis { display: flex; }
+.tipb b { font: 400 13px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.6); }
+.tipb span { font: 500 12px/1.35 var(--lbl); color: #F2C27A; }
+
+/* ---- EFFETS : envois par piste, page MOTEUR ---- */
+.fx-sends { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; }
+.fx-sends-l { font: 700 10px var(--lbl); letter-spacing: .1em; color: #3a3129; margin-right: 4px; white-space: nowrap; }
+.fx-send, .fx-send-all { height: 30px; flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; background: rgba(20,14,8,.85); touch-action: none; }
+.fx-send-all { flex: 0 0 62px; }
+.fx-send.solid { background: var(--amb); }
+.fx-eng { display: none; flex: 1; min-height: 0; grid-template-columns: 210px 1fr; grid-template-rows: auto 1fr auto; gap: 10px 14px; padding: 12px; border-radius: 10px; background: linear-gradient(180deg, #1d1914, #15110d); box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb),.18), inset 0 6px 18px rgba(0,0,0,.55); }
+.scr.fx.moteur .fx-bars { display: none; }
+.scr.fx.moteur .fx-eng { display: grid; }
+/* [PAGES] un onglet par page d'effets globaux (9) : la colonne partage sa hauteur entre les onglets au lieu de
+   la déborder ; si la place manque vraiment, elle défile. */
+.fx-etabs { grid-row: 1 / span 3; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.fx-etab { height: auto; min-height: 36px; flex: 1 1 0; font-size: 12px; line-height: 1.15; padding: 2px 8px; background: transparent; touch-action: none; white-space: normal; }
+.fx-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.fx-pre { height: 32px; padding: 0 12px; font-size: 12px; touch-action: none; }
+.fx-knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; gap: 6px 10px; min-height: 0; }
+.fxk { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 6px; touch-action: none; cursor: ns-resize; min-width: 0; }
+.fxk.touch { background: rgba(var(--amb-rgb),.09); }
+.fxk.empty { opacity: .18; pointer-events: none; }
+.fxk-l { font: 400 14px var(--lcd); color: #F2C27A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; pointer-events: none; }
+.fxk-v { font: 400 17px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; pointer-events: none; }
+.fx-meas { height: 40px; display: flex; align-items: center; padding: 0 12px; }
+.fx-meas span { font: 400 14px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb),.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- barre de commandes en bas (comme le SMC-Mixer : tranches en haut, pages et transport en bas) ---- */
+body.barre-bas header.top { order: 2; flex-direction: column-reverse; }
+body.barre-bas main.screen { order: 1; }
+body.barre-bas #toast { bottom: auto; top: 24px; }
+body.barre-bas .layer-ban { bottom: auto; top: 4px; }
+body.barre-bas #learn { top: auto; bottom: 14px; }
+
+/* ---- EFFETS : MIX · DOUCEUR · HUMAIN · GROOVE dans l'en-tête ---- */
+.fx-head .fx-info { min-width: 140px; }
+.fx-play { display: flex; gap: 2px; height: 52px; padding: 0 6px; border-radius: 8px; background: linear-gradient(180deg, #1d1914, #15110d); box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb),.18); flex: none; }
+.fxk.fxm { width: 64px; gap: 0; }
+.fxk.fxm .fxk-l { font-size: 10px; }
+.fxk.fxm .fxk-v { font-size: 11px; }
+
+/* ===== 8 PISTES · écran d'édition : une seule image (le son, la forme d'onde en direct, l'enveloppe à poignées) et la grille 8×8 du motif ===== */
+.ed-img { position: relative; height: 216px; flex: none; }
+.ed-img canvas.scope, .ed-img canvas.env { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+/* [CADRES] même cadre que les cases de la matrice : trait fin, couleur de l'écran, angles vifs */
+.ed-img canvas.scope { border: 1px solid rgba(var(--amb-rgb), .38); border-radius: 0; box-sizing: border-box; }
+.ed-img canvas.env { border: 0; }
+.ed-envt { position: absolute; right: 8px; top: 8px; pointer-events: none; }
+.ed-grid { width: 216px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+.ed-gh { height: 20px; display: flex; justify-content: space-between; align-items: center; }
+.ed-gh-tools { display: flex; align-items: center; gap: 4px; }
+.ed-gh .ed-x2 { min-width: 26px; font-weight: 700; }
+canvas.pat { display: block; width: 216px; height: 216px; }
+
+/* ============ [DJ] écran DJ : formes d'onde à la Serato, 2 platines, pads, crossfader (interface/ui-dj.js) ============ */
+.scr.dj { gap: 8px; }
+.dj-wbox { flex: none; height: 268px; padding: 9px; margin: 6px 6px 0; }
+.dj-cv { display: block; width: 100%; height: 250px; border-radius: 4px; image-rendering: pixelated; touch-action: none; }
+.dj-row { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 6px 6px; }
+.dj-deck { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; }
+.dj-mid { flex: none; width: 214px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; padding: 9px 12px; }
+.dj-mid .kb-t { align-self: flex-start; margin: 2px 0 0; }
+.dj-hd { display: flex; align-items: center; gap: 8px; }
+.dj-l { font: 800 30px var(--lbl); color: var(--amb); text-shadow: 0 0 10px rgba(var(--amb-rgb),.6); width: 24px; }
+.dj-id { flex: 1; min-width: 0; }
+.dj-nm { font: 700 13px var(--lbl); letter-spacing: .06em; color: #F2C27A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dj-sub { font: 400 11px var(--lcd); color: #c9a46c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.dj-bpm { flex: none; min-width: 74px; text-align: right; font: 400 26px var(--lcd); color: var(--amb); padding: 0 6px; }
+.dj-ov { display: block; width: 100%; height: 26px; background: var(--fond-dalle); border-radius: 3px; cursor: pointer; touch-action: none; }
+.dj-ctl { display: flex; align-items: center; gap: 6px; }
+/* [DJ] réglage du BPM : saisie fine, TAP, flèches de calage */
+.dj-bpmrow { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.dj-bb { min-width: 38px; height: 26px; padding: 0 6px; font: 700 11px var(--lbl); color: var(--amb); background: #1b140c; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 5px; cursor: pointer; touch-action: none; }
+.dj-bb:active { background: #3a2a14; }
+.dj-nud { min-width: 44px; touch-action: none; }
+.dj-nud.on { background: var(--amb); color: #1b140c; border-color: var(--amb); }
+.dj-bv { min-width: 62px; text-align: center; font: 700 14px var(--lbl); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.6); }
+.dj-bwarn { font: 700 10px var(--lbl); color: #F28C28; margin-left: 6px; }
+.dj-ctl .kfil { width: auto; } .dj-ctl .kl { font-size: 9px; letter-spacing: .04em; } .dj-ctl .kv { font-size: 10px; }
+.dj-modes { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dj-modes .sbtn { min-height: 26px; padding: 3px 7px; }
+.dj-ctl .k62 { width: 46px; height: 46px; } .dj-ctl .k62 img { width: 46px; height: 46px; }
+.dj-src .seg, .dj-pm .seg, .dj-mid .seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.dj .sbtn { border: 1px solid rgba(var(--amb-rgb),.55); background: transparent; color: #F2C27A; font: 700 10px var(--lbl); letter-spacing: .03em; padding: 4px 7px; min-height: 28px; border-radius: 2px; cursor: pointer; touch-action: none; }
+.dj .sbtn.on { background: var(--amb); color: #170F06; box-shadow: 0 0 8px rgba(var(--amb-rgb),.55); }
+.dj-pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; flex: 1; min-height: 0; }
+.dj-pad { --c: #F28C28; position: relative; border: 0; border-radius: 7px; cursor: pointer; touch-action: none; min-height: 40px;
+  background: radial-gradient(ellipse at 50% 35%, #3a332c, #1a1612 80%); box-shadow: inset 0 -3px 6px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.12), 0 2px 3px rgba(0,0,0,.5);
+  color: rgba(255,240,220,.55); font: 700 11px var(--lbl); }
+.dj-pad b { position: absolute; left: 7px; top: 5px; font-size: 10px; opacity: .7; }
+.dj-pad span { font: 400 12px var(--lcd); }
+.dj-pad.on { background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 85%, #fff), var(--c) 70%); color: #140c05; box-shadow: 0 0 14px var(--c), inset 0 -3px 6px rgba(0,0,0,.35); }
+.dj-pad.down { filter: brightness(1.25); }
+.dj-m { display: grid; grid-template-columns: 16px 1fr; gap: 2px 6px; align-items: center; font: 400 12px var(--lcd); color: #F2C27A; }
+.dj-m b { font: 800 14px var(--lbl); color: var(--amb); grid-row: span 2; }
+.dj-mb { position: relative; height: 6px; background: #1d1610; border-radius: 3px; overflow: hidden; }
+.dj-mb::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.35); }
+.dj-mb u { position: absolute; left: calc(50% - 4px); top: 0; width: 8px; height: 6px; background: #e8a33b; border-radius: 3px; }
+.dj-m.ok u { background: #46C35A; box-shadow: 0 0 6px #46C35A; }
+.dj-xf { position: relative; height: 44px; touch-action: none; cursor: ew-resize; }
+.dj-xft { position: absolute; left: 10px; right: 10px; top: 19px; height: 6px; border-radius: 3px; background: #050403; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.08); }
+.dj-xfk { position: absolute; top: 4px; width: 28px; height: 36px; border-radius: 4px; background: linear-gradient(#d8d3cb, #8d877e); box-shadow: 0 2px 4px rgba(0,0,0,.6), inset 0 1px 0 #fff; }
+.dj-xfk::after { content: ''; position: absolute; left: 13px; top: 4px; bottom: 4px; width: 2px; background: #2a2622; }
+/* [COURBE] curseur horizontal de la courbe du crossfader (DOUCE → SCRATCH) */
+.dj-crv { display: flex; align-items: center; gap: 6px; height: 24px; cursor: ew-resize; touch-action: none; }
+.dj-crl { flex: none; font: 700 10px var(--lbl); letter-spacing: .04em; color: #F2C27A; }
+.dj-crs { position: relative; flex: 1; height: 24px; }
+.dj-crt { position: absolute; left: 0; right: 0; top: 9px; height: 6px; border-radius: 3px; background: #050403; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.08); }
+.dj-crk { position: absolute; top: 4px; width: 12px; height: 16px; border-radius: 3px; background: linear-gradient(#d8d3cb, #8d877e); box-shadow: 0 1px 3px rgba(0,0,0,.6), inset 0 1px 0 #fff; pointer-events: none; }
+.dj-crvv { flex: none; width: 52px; text-align: right; font: 600 10px var(--lbl); color: #F2C27A; }
+/* [DJ] la colonne du milieu ne se laisse plus écraser (le crossfader gardait 0 px et son curseur recouvrait le voisin) */
+.dj-mid > * { flex: none; }
+.dj-xfk2 { display: flex; gap: 4px; }
+.dj-lnrow { display: flex; align-items: center; gap: 6px; }
+.dj-lnrow .kb-t { margin: 0; }
+.dj-lnrow > div { flex: 1; min-width: 0; }
+.dj-live { min-height: 14px; }
+.djk.on span { color: #170F06; }
+.dj-ctl .kl, .dj-ctl .kv { color: #F2C27A; }
+
+/* [ÉCRAN AMBRE] infos en haut à gauche de l'image, sélecteurs de la matrice */
+.ed-img { position: relative; }
+.ed-info { position: absolute; left: 10px; top: 8px; right: 104px; font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.6); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; }
+.ed-gh button { cursor: pointer; touch-action: none; }
+.ed-gh button.lcdt { background: transparent; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 2px; padding: 1px 6px; }   /* « 16 PAS » : plus de fond gris de bouton */
+
+/* [iPad] app native : pas de mélange de calques, pas d'animation permanente, pas de fondu au toucher (craquements audio) */
+.ios *, .ios *::before, .ios *::after { mix-blend-mode: normal !important; transition: none !important; }
+.ios .tube-flicker { animation: none !important; }
+
+/* [ÉCO] écran allégé : ni ombres, ni flous, ni animations */
+.eco *, .eco *::before, .eco *::after { box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; transition: none !important; animation: none !important; }
+
+/* [DJ] 16 pads (PATTERNS, CLAVIER, FX), choix de LANCEMENT */
+.dj-pads.p16 { grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.dj-pads.p16 .dj-pad { min-height: 0; }
+.dj-pads.p16 .dj-pad span { font-size: 10px; }
+.dj-sel { width: 100%; font: 700 11px var(--ui, inherit); padding: 6px; border-radius: 6px; background: #1b140c; color: var(--amb); border: 1px solid rgba(var(--amb-rgb),.4); }
+
+/* [DJ] effets STRAWBERRY / VANILLA */
+.djfx { display: flex; gap: 10px; height: 100%; position: relative; z-index: 1; }
+.djfx-b { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.djfx-t { font: 700 12px var(--lcd); letter-spacing: .12em; }
+.djfx-b.str .djfx-t { color: #FF7BAA; } .djfx-b.van .djfx-t { color: #F5E6C8; }
+.djfx-row { flex: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; min-height: 0; }
+.djfx-c { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.djfx-nm { border: 1px solid rgba(255,255,255,.15); background: #1b140c; color: #cdb; border-radius: 5px; font: 700 9px var(--lcd); padding: 6px 2px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; touch-action: none; }
+.djfx-b.str .djfx-nm.on { background: #FF5C93; color: #1a0610; box-shadow: 0 0 10px #FF5C93; }
+.djfx-b.van .djfx-nm.on { background: #F5E6C8; color: #1a140a; box-shadow: 0 0 10px #F5E6C8; }
+.djfx-bar { flex: 1; position: relative; border-radius: 5px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); touch-action: none; cursor: ns-resize; overflow: hidden; }
+.djfx-bar i { position: absolute; left: 0; right: 0; bottom: 0; }
+.djfx-b.str .djfx-bar i { background: linear-gradient(#FF5C93, #8a1d45); } .djfx-b.van .djfx-bar i { background: linear-gradient(#F5E6C8, #8a7a5a); }
+.djfx-side { display: flex; flex-direction: column; gap: 8px; width: 90px; }
+.djfx-n { font: 400 9px var(--lcd); color: var(--amb); opacity: .8; }
+
+/* [DJ] matrice des COUCHES */
+.dj-layb { flex: 1; display: flex; gap: 8px; min-height: 0; align-items: stretch; }
+.dj-lay { flex: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 3px; }
+.dj-lc { --c: #F28C28; border: 0; border-radius: 4px; background: rgba(255,255,255,.04); color: var(--amb); font: 700 8px var(--lcd); cursor: pointer; touch-action: none; padding: 0; }
+.dj-lc.has { background: color-mix(in srgb, var(--c) 25%, #1b140c); }
+.dj-lc.on { background: var(--c); color: #140c05; box-shadow: 0 0 8px var(--c); }
+
+/* [GRILLE] BPM + confiance de l'analyse dans l'en-tête de platine, interprétation ½ / ×2 et bulle GRILLE,
+   autorité du tempo (LINK / MIDI) sous TAMBOUR SUIT, tempo réel / vitesse / phase sous SYNC */
+.dj-bpm { flex: none; min-width: 92px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; padding: 0 4px; text-align: right; }
+.dj-bpmn { font: 400 24px/1 var(--lcd); color: var(--amb); text-shadow: 0 0 8px rgba(var(--amb-rgb),.55); white-space: nowrap; }
+.dj-bpm.unk .dj-bpmn { color: #8a7a60; text-shadow: none; }
+.dj-bpms { display: flex; align-items: center; gap: 4px; font: 700 9px/1 var(--lbl); letter-spacing: .05em; color: #c9a46c; white-space: nowrap; }
+.dj-cdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #7a6a52; }
+.dj-cdot.ok { background: #46C35A; box-shadow: 0 0 6px #46C35A; }
+.dj-cdot.warn { background: #F28C28; box-shadow: 0 0 6px #F28C28; }
+.dj-cdot.bad { background: #E8343B; box-shadow: 0 0 6px #E8343B; }
+/* la vue d'ensemble du morceau et ses commandes de grille sur la même ligne : aucune hauteur en plus dans la platine */
+.dj-ovrow { display: flex; align-items: center; gap: 4px; }
+.dj-ovrow .dj-ov { flex: 1 1 auto; min-width: 0; width: auto; }
+.dj-altb { min-width: 30px; padding: 0 4px; }
+.dj-gridb { min-width: 52px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1; }
+.dj-gridl { font: 700 8.5px/1 var(--lbl); letter-spacing: .03em; }
+.dj-gridq { font: 700 8px/1 var(--lcd); color: #F5D03B; }
+/* interprétation ×1 / ×2 / ½ dans le coin de la touche SYNC (info.mult) */
+.dj-kmult { position: absolute; right: 3px; bottom: 2px; font: 700 8px/1 var(--lbl); color: #F5D03B; text-shadow: 0 1px 2px #000; pointer-events: none; }
+/* autorité du tempo sous TAMBOUR SUIT : LINK ou l'horloge MIDI commande, le moteur ignore le segment */
+.dj-fowner { font: 700 10px/1.2 var(--lbl); letter-spacing: .06em; color: #c9a46c; margin: -1px 0 2px; }
+.dj-fowner.ext { color: #F5D03B; text-shadow: 0 0 6px rgba(245,208,59,.55); }
+.dj-fol.ext .sbtn { opacity: .45; border-style: dashed; }
+/* une platine : tempo réel, interprétation, % de vitesse, phase (dPh) et sa barre */
+.dj-m { grid-template-rows: auto auto auto; }
+.dj-m b { grid-row: span 3; }
+.dj-mx { grid-column: 2; font: 700 9px/1.1 var(--lbl); letter-spacing: .03em; color: #c9a46c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* [XY] pad façon Kaoss à la place des 8 molettes : néon dans la couleur de l'écran, sur fond sombre */
+.ed-knobs.xy { display: block; position: relative; }
+.kx { position: relative; width: 100%; height: 100%; border-radius: 0; overflow: hidden; box-shadow: 0 0 0 1px rgba(var(--amb-rgb), .38); }
+.kx-cv { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.kx-l { position: absolute; border: 0; background: rgba(0,0,0,.45); color: var(--amb); font: 700 10px var(--lcd); letter-spacing: .06em; padding: 4px 7px; border-radius: 4px; cursor: pointer; touch-action: none; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 5px rgba(var(--amb-rgb), .7); }
+.kx-x { left: 8px; bottom: 6px; } .kx-y { left: 8px; top: 6px; } .kx-h { right: 8px; top: 6px; color: rgba(var(--amb-rgb), .65); }
+.kx-h.on { background: var(--amb); color: #12052a; text-shadow: none; box-shadow: 0 0 10px var(--amb); }
+
+/* [PADS] écran façon Koala */
+.pads .pd-main { display: flex; gap: 8px; padding: 6px; height: 100%; box-sizing: border-box; }
+.pd-left { width: 470px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; position: relative; }
+.pd-right { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; position: relative; min-width: 0; }
+.pd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1; }
+.pd-pads { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 0; position: relative; z-index: 1; }
+.pd-pad { --c: #F28C28; position: relative; border: 0; border-radius: 9px; cursor: pointer; touch-action: none; background: radial-gradient(ellipse at 50% 30%, #3a2c1e, #18110a); color: #cdb; box-shadow: inset 0 -3px 6px rgba(0,0,0,.5); overflow: hidden; }
+.pd-pad b { position: absolute; left: 8px; top: 6px; font-size: 10px; opacity: .6; }
+.pd-pad span { font: 700 10px var(--lcd); padding: 0 6px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-pad.full { background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--c) 45%, #241a10), #18110a); }
+.pd-pad.sel { outline: 3px solid #7FD8FF; outline-offset: -3px; }
+.pd-pad.down { background: var(--c); color: #140c05; box-shadow: 0 0 16px var(--c); }
+.pd-nm { font: 700 13px var(--lcd); color: var(--amb); position: relative; z-index: 1; }
+.pd-wv { width: 100%; height: 120px; border-radius: 6px; position: relative; z-index: 1; cursor: ew-resize; }
+.pd-ctl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 12px; position: relative; z-index: 1; }
+.pd-c { display: flex; flex-direction: column; gap: 2px; }
+.pd-l { font: 700 10px var(--lcd); color: var(--amb); letter-spacing: .06em; }
+.pd-v { font: 400 11px var(--lcd); color: #F5E6C8; }
+.pd-rg { width: 100%; accent-color: var(--amb); }
+.pd-act .pbtn { flex: 1; }
+
+/* [RÔLES] choix en cours */
+.rbtn.on { background: var(--amb); color: #170F06; text-shadow: none; }
+
+/* [PERSO] éditeur d'interface : grille magnétique de 20 px, briques */
+.perso { display: flex; flex-direction: column; gap: 6px; padding: 6px; box-sizing: border-box; height: 100%; }
+.ps-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; position: relative; flex: none; }
+.ps-tabs { display: flex; gap: 6px; position: relative; z-index: 1; flex-wrap: wrap; }
+.ps-sp { flex: 1; }
+.ps-tab { border: 1px solid var(--amb); background: transparent; color: var(--amb); font: 700 11px var(--lbl); padding: 6px 12px; border-radius: 5px; cursor: pointer; }
+.ps-tab.on { background: var(--amb); color: #170F06; }
+.ps-cv { position: relative; width: 1100px; height: 600px; margin: 0 auto; border-radius: 8px; background: #120d08; overflow: hidden; }
+.ps-cv.edit { background-color: #120d08; background-image: linear-gradient(rgba(var(--amb-rgb),.12) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--amb-rgb),.12) 1px, transparent 1px); background-size: 20px 20px; }
+.ps-b { --c: var(--amb); position: absolute; box-sizing: border-box; border-radius: 8px; background: #1d150d; border: 1px solid rgba(var(--amb-rgb),.25); color: var(--c); overflow: hidden; touch-action: none; user-select: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: 700 10px var(--lcd); }
+.ps-cv.edit .ps-b { border: 1px dashed var(--c); background: rgba(var(--amb-rgb),.08); cursor: move; }
+.ps-et { font: 700 10px var(--lcd); color: var(--c); padding: 4px; text-align: center; word-break: break-all; }
+.ps-rz { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; background: linear-gradient(135deg, transparent 50%, var(--c) 50%); cursor: nwse-resize; }
+.ps-b > span { position: relative; z-index: 1; text-align: center; padding: 0 4px; } .ps-b > b { position: relative; z-index: 1; color: #F5E6C8; font-weight: 400; }
+.ps-ring { --x: 0; width: 48px; height: 48px; border-radius: 50%; position: relative; background: conic-gradient(from 225deg, var(--c) calc(var(--x) * 270deg), rgba(var(--amb-rgb),.15) 0 270deg, transparent 0); touch-action: none; cursor: ns-resize; }
+.ps-ring::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #1d150d; }
+.ps-ring i { position: absolute; left: 50%; top: 4px; bottom: 50%; width: 3px; margin-left: -1.5px; background: #F5E6C8; transform-origin: 50% 100%; z-index: 1; border-radius: 2px; }
+.ps-fill { position: absolute; left: 0; bottom: 0; width: 100%; background: linear-gradient(0deg, var(--c), color-mix(in srgb, var(--c) 40%, transparent)); opacity: .75; }
+.ps-hfader .ps-fill { top: 0; height: 100%; width: 0; }
+.ps-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: radial-gradient(circle, #fff, var(--c) 45%, transparent 70%); box-shadow: 0 0 18px var(--c); }
+.ps-xy { background: radial-gradient(ellipse at 50% 50%, #241a40, #0b0614); }
+.ps-btn { cursor: pointer; } .ps-btn.on { background: var(--c); color: #170F06; box-shadow: 0 0 12px var(--c); }
+.ps-pads, .ps-seq, .ps-keys, .ps-row8 { position: absolute; inset: 6px; display: grid; gap: 4px; }
+.ps-pads { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+.ps-pad, .ps-st, .ps-key, .ps-fxn, .ps-tb { border: 0; border-radius: 5px; background: rgba(var(--amb-rgb),.08); color: var(--c); cursor: pointer; touch-action: none; font: 700 10px var(--lcd); }
+.ps-pad.full { background: rgba(var(--amb-rgb),.2); } .ps-pad.on, .ps-st.on, .ps-fxn.on, .ps-tb.on { background: var(--c); color: #170F06; box-shadow: 0 0 10px var(--c); }
+.ps-pad b { position: absolute; margin: 4px; font-size: 9px; opacity: .7; }
+.ps-seq { grid-template-columns: repeat(16, 1fr); } .ps-st.here { outline: 2px solid #F5E6C8; outline-offset: -2px; }
+.ps-keys { display: block; } .ps-key { position: absolute; top: 0; bottom: 0; background: #F5E6C8; border: 1px solid #2a2018; border-radius: 0 0 4px 4px; } .ps-key.blk { bottom: 40%; background: #2a2018; z-index: 1; } .ps-key.down { background: var(--c); }
+.ps-row8 { grid-template-columns: repeat(8, 1fr); align-items: center; } .ps-k8 { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 9px var(--lcd); } .ps-k8 b { color: #F5E6C8; font-weight: 400; }
+.ps-fxbar { justify-content: stretch; padding: 4px; gap: 4px; } .ps-fxn { flex: none; padding: 5px 2px; width: 100%; white-space: nowrap; overflow: hidden; }
+.ps-fxb { flex: 1; width: 100%; position: relative; border-radius: 5px; background: rgba(255,255,255,.05); overflow: hidden; touch-action: none; } .ps-fxb i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--c); }
+.ps-transport { flex-direction: row; gap: 10px; padding: 6px; } .ps-tb { width: 56px; height: 100%; font-size: 20px; } .ps-bpm { font: 400 20px var(--lcd); color: var(--amb); cursor: ns-resize; touch-action: none; }
+.ps-txt { font: 700 16px var(--lcd); color: var(--c); letter-spacing: .1em; }
+
+/* [LEARN] toucher une brique pour lui apprendre une cible ; brique INFO (valeur d'un réglage) et catalogue */
+.ps-learn { position: absolute; inset: 0; z-index: 5; border-radius: 8px; border: 2px dashed rgba(var(--amb-rgb), .9); background: rgba(var(--amb-rgb), .10); cursor: crosshair; touch-action: none; }
+.ps-idd { position: absolute; inset: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; }
+.ps-idd b { font: 700 10px var(--lbl); letter-spacing: .06em; color: #E9B46A; }
+.ps-idd span { font: 400 18px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb), .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ps-pick { max-height: 44vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+.ps-pick-g { font: 700 10px var(--lbl); letter-spacing: .1em; color: #6A5A45; margin-top: 4px; }
+
+/* [LINK] afficheur BPM : LINK et le nombre d appareils */
+.bpm.link .k { color: #7FF6EC; text-shadow: 0 0 6px rgba(127,246,236,.8); }
+
+/* [4 PISTES] tranche d'une piste inactive */
+.strip.dort { opacity: .35; filter: grayscale(.8); }
+
+/* [PERSO] briques forme d'onde et écran ambre */
+.ps-wv { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); border-radius: 5px; cursor: pointer; }
+.ps-ecran { background: var(--fond-dalle); align-items: flex-start; padding: 8px 12px; }
+.ps-lcd { font: 400 18px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ps-lcd.s { font-size: 12px; opacity: .9; }
+
+/* ===== réglages d'affichage (RÉGLAGES › PAGES DU SMC) ===== */
+.edit.grille-grande .ed-grid { width: 236px; }
+.edit.grille-grande canvas.pat { width: 236px; height: 236px; }
+.edit.sans-onde .ed-img { visibility: hidden; }
+.ed-proj { display: none; flex: 1; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.edit.sans-onde .ed-proj { display: block; }
+
+/* ---------- MODE 4 PISTES : iPad en portrait, 820 × 1180 (ui-quatre.js) ----------
+ * 10 grosses touches en haut · l'écran d'édition en carré (infos + forme d'onde, mode matrice, matrice 8×8, MON MORCEAU,
+ * XY, FX, BLOC 1 et BLOC 2) · barre PISTES 1–4 / 5–8, MÉMOIRE, BPM · 4 pistes : fader à gauche, 4 carrés E M S R à côté */
+html.p4 #app { width: 820px; height: 1180px; background-size: cover !important; background-position: center !important; }
+/* les 10 touches : 6 pages (MIXEUR, ÉDITION, CLAVIER, EFFETS, MORPHING, RÉGLAGES) et le transport */
+html.p4 body.barre-bas header.top { order: 0; flex-direction: column; }
+html.p4 body.barre-bas main.screen { order: 1; }
+html.p4 header.top { height: 64px; }
+html.p4 .top .legend { display: none; }
+html.p4 .top .libres { display: contents; }
+html.p4 .top .libres > :nth-child(1) { order: 7; } html.p4 .top .libres > :nth-child(2) { order: 8; }
+html.p4 .top .libres > :nth-child(3) { order: 9; } html.p4 .top .libres > :nth-child(4) { order: 10; }
+/* deux touches de fonction de plus dans la barre, seulement en mode 4 PISTES (barre de 10 cases) */
+.p4only { display: none !important; }
+html.p4 .p4only { display: flex !important; }
+html.p4 .top .r1 { height: 64px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+/* en portrait : MIXEUR · ÉDITION · EFFETS · RÉGLAGES, puis CLAVIER et MORPHING à droite, puis le transport */
+html.p4 .top .pgk span { font-size: 10px; }
+html.p4 .top .pgk[data-pg="mix"] { order: 1; } html.p4 .top .pgk[data-pg="edit"] { order: 2; }
+html.p4 .top .pgk[data-pg="fx"] { order: 3; } html.p4 .top .pgk[data-pg="reg"] { order: 4; }
+html.p4 .top .pgk[data-pg="clav"] { order: 5; display: flex !important; }
+html.p4 .top .pgk[data-pg="morph"] { display: none !important; }
+html.p4 .top .midi-learn { order: 6; }
+html.p4 .top .transport > :nth-child(8) { order: 11; } html.p4 .top .transport > :nth-child(9) { order: 12; }
+html.p4 .top .pgtabs, html.p4 .top .transport { display: contents; }
+html.p4 .top .transport > :not(.tr) { display: none; }
+/* le SHIFT de l'écran n'a pas sa place dans la grille de 10 touches du mode 4 PISTES */
+html.p4 .top .shiftk { display: none; }
+html.p4 .top .key { width: auto !important; height: 64px !important; }
+html.p4 .top .key span { font-size: 12px; }
+html.p4 .top .key span.ico { font-size: 20px; }
+/* l'écran carré : lunette noire, dalle 720 × 720 */
+html.p4 .scr.pistes { gap: 10px; }
+html.p4 .edit { height: 748px; border-radius: 26px; background: linear-gradient(160deg, #2E2A26, #1C1A18 55%, #121110);
+  box-shadow: 0 0 0 1px rgba(42,32,25,.6), 0 2px 2px rgba(42,32,25,.45), 2px 6px 14px rgba(42,32,25,.35), 0 1px 0 2px rgba(255,250,238,.55); }
+html.p4 .ed-glass, html.p4 .ed-bezel { display: none !important; }
+html.p4 .ed-inner { left: 14px; top: 14px; width: 720px !important; height: 720px !important; padding: 12px; display: block; border-radius: 16px; }
+.p4e { height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.p4-head { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; }
+.p4-head .ed-proj { display: block; }
+.p4-head .p4-bpm { cursor: ns-resize; touch-action: none; padding: 0 4px; }
+.p4-head .p4-bank { min-width: 84px; }
+.p4-g { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* les deux blocs de rotatifs en bas : longue barre fine, deux blocs côte à côte */
+.p4-bot { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; gap: 6px; width: 100%; height: 60px; }
+.p4-bot .p4-bloc { flex: none; padding: 1px 4px; gap: 0; overflow: hidden; }
+.p4-bot .p4h { display: none; }
+.p4-bot .p4kg { flex: none; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto; align-items: center; justify-items: center; gap: 0; }
+.p4-bot .p4kg .ak { gap: 0; padding: 0; }
+html.p4 .p4-bot .p4kg .ak-svg { width: 22px; height: 22px; }
+html.p4 .p4-bot .p4kg .ak-lr, html.p4 .p4-bot .p4kg .ak-v { max-width: 60px; font-size: 8px; line-height: 1.1; }
+html.p4 .p4-mat { overflow: hidden; }
+.p4-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.p4cel { position: relative; box-sizing: border-box; border: 1px solid rgba(var(--amb-rgb),.38); border-radius: 0; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.p4h { height: 20px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.p4h .lcdt { font-size: 11px; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.p4-info, .p4-mode, .p4-bloc { flex: 1; }
+/* infos du projet en haut, forme d'onde et enveloppe en dessous */
+html.p4 .p4-info .ed-img { flex: 1; height: auto; min-height: 0; }
+html.p4 .ed-info { left: 0; right: 0; top: 0; white-space: normal; line-height: 1.45; }
+html.p4 .ed-img canvas.scope, html.p4 .ed-img canvas.env { top: auto; bottom: 0; height: calc(100% - 84px); }
+html.p4 .ed-envt { top: auto; bottom: 6px; right: 6px; }
+/* mode de la matrice */
+.p4mg { display: flex; flex-direction: column; gap: 7px; }
+/* les 5 modes de la matrice, en ligne au-dessus de la matrice */
+html.p4 .p4-modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex: none; }
+html.p4 .p4-modes .p4m { height: 26px; font-size: 10px; letter-spacing: .04em; }
+.p4m { height: 42px; border: 1px solid rgba(var(--amb-rgb),.55); background: transparent; color: rgba(var(--amb-rgb),.9); font: 700 12px var(--lbl); letter-spacing: .08em; border-radius: 2px; cursor: pointer; touch-action: none; }
+.p4m.on { background: var(--amb); color: #170F06; box-shadow: 0 0 8px rgba(var(--amb-rgb),.55); }
+/* matrice 8×8 */
+.p4-mat { flex: none; }
+html.p4 .p4-mat canvas.pat { width: auto !important; height: 100% !important; max-width: 100% !important; aspect-ratio: 1; min-height: 0; flex: none; }
+/* sans MON MORCEAU / XY / FX / infos, la matrice prend tout l'écran en haut */
+html.p4 .p4-mat { flex: 1; justify-content: center; align-items: center; }
+html.p4 .p4-mat .ed-gh { display: none; }
+/* MON MORCEAU : les 16 séquences du song (toucher = jouer, appui long = y ranger la séquence en cours) */
+.p4sg { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.p4s { height: 30px; padding: 0; border: 1px solid rgba(var(--amb-rgb),.22); border-radius: 2px; background: transparent; color: rgba(var(--amb-rgb),.4); font: 400 12px var(--lcd); cursor: pointer; touch-action: none; }
+.p4s.full { border-color: rgba(var(--amb-rgb),.6); color: var(--amb); }
+.p4s.cur { background: var(--amb); color: #170F06; box-shadow: 0 0 8px rgba(var(--amb-rgb),.6); }
+.p4s.pend { background: rgba(var(--amb-rgb),.4); color: #170F06; }
+/* XY et FX */
+.p4-row { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.p4-xy .kx { flex: 1; min-height: 0; height: auto; }
+.p4fb { display: flex; flex-direction: column; gap: 8px; }
+.p4fb .chip { height: 38px; font-size: 13px; }
+.p4n { margin: auto 0 0; font: 400 10px/1.35 var(--lbl); letter-spacing: .03em; color: rgba(var(--amb-rgb),.7); }
+/* BLOC 1 et BLOC 2 : 4 gros rotatifs chacun */
+.p4kg { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); align-items: center; justify-items: center; gap: 4px; }
+html.p4 .p4kg .ak-svg { width: 66px; height: 66px; }
+html.p4 .p4kg .ak-lr, html.p4 .p4kg .ak-v { max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
+/* 4 pistes : fader collé à gauche, les 4 boutons de la tranche deviennent 4 carrés lumineux centrés à côté */
+html.p4 .scr.pistes { gap: 8px; }
+/* une seule rangée de 8 rectangles de sélection (T1 à T8) sous l'écran */
+.p4-sel8 { display: none; }
+html.p4 .p4-sel8 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding: 0 10px; flex: none; }
+html.p4 .p4-sel { display: flex; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 8px; border-radius: 6px; background: var(--c, #1a1a1a); border: 1px solid var(--c, rgba(var(--amb-rgb), .35)); box-shadow: inset 0 0 8px rgba(0,0,0,.35); color: #140c05; }
+html.p4 .p4-sel.on { box-shadow: inset 0 0 8px rgba(0,0,0,.25), 0 0 0 2px #FFFDF4, 0 0 10px var(--c, rgba(var(--amb-rgb), .5)); }
+html.p4 .p4-sel .onm { font: 700 11px var(--lcd); color: #140c05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.p4 .p4-sel .otx { margin-left: auto; font: 400 10px var(--lcd); color: rgba(20,12,5,.8); }
+html.p4 .p4-sel .odot { flex: none; }
+/* page RÉGLAGES en portrait : l'écran réglages est monté dans l'écran de la matrice */
+.p4-reg-box { display: none; position: relative; flex: 1; min-height: 0; }
+html.p4 .scr.pistes.pg-reg .p4-reg-box { display: block; }
+html.p4 .scr.pistes.pg-reg .p4-kb-box,
+html.p4 .scr.pistes.pg-reg .p4-mat { display: none; }
+html.p4 .scr.pistes.pg-reg .p4-reg-box .scr.reg.p4-embed { display: flex !important; position: absolute; inset: 0; width: auto; height: auto; }
+/* [PORTRAIT] les bulles s'ouvrent dans le cadre de l'écran du mode 4 PISTES */
+.p4-pop { position: absolute; inset: 0; z-index: 40; overflow: hidden; border-radius: 6px; }
+.p4-pop .pop { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; }
+.p4-e, .p4e { position: relative; }
+/* la page CLAVIER, en portrait : accords + arpège + clavier du kit à la place de la matrice */
+.p4-kb-box { display: none; }
+html.p4 .scr.pistes.pg-clav .p4-mat { display: none; }
+html.p4 .scr.pistes.pg-clav .p4-kb-box { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.p4-clav-panels { flex: 1 1 0; min-height: 280px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.p4-clav-panels .off { display: none !important; }
+html.p4 .p4-kb-box .kit-clavier { flex: 0 1 auto; height: 140px; min-height: 90px; }
+/* clavier AZERTY de l'écran (T3 du mode clavier) : il remplace le clavier de notes */
+.p4-az { display: none; flex-direction: column; gap: 3px; flex: 0 0 110px; }
+.p4-az-r { display: flex; gap: 3px; flex: 1; min-height: 0; }
+.p4-az-k { flex: 1; min-width: 0; border: 1px solid #34584a; border-radius: 4px; background: #10201a; color: #cfe7dc; font: 700 10px 'Share Tech Mono', monospace; padding: 0; }
+.p4-az-k.wide { flex: 2.4; }
+html.p4 .p4-clav-panels .par-az { display: none; }   /* la vue TTS garde sa saisie, le clavier AZERTY est en bas */
+/* TTS en portrait : tout sur un écran — le texte ET les réglages de voix complets, sans onglets */
+html.p4 .p4-clav-panels .par { flex: none; height: auto; overflow: visible; }
+html.p4 .p4-clav-panels .par > * { flex: none; }   /* les lignes ne se tassent plus : tout garde sa hauteur */
+html.p4 .p4-clav-panels .par .fre-onglets { display: none; }
+html.p4 .p4-clav-panels .par .fre-p.cache { display: block !important; }
+.p4-clav-panels .tn-k { width: 70px; font-size: 9px; }
+.p4-clav-panels .tn-row { margin: 3px 0; gap: 4px; flex-wrap: wrap; }
+html.p4 .p4-clav-panels .tn-scr { overflow: hidden; }
+.p4-clav-panels .sbtn { min-height: 20px; padding: 2px 4px; font-size: 9px; }
+.p4-clav-panels .tn-c { width: 26px; padding: 2px 0; font-size: 9px; }
+.p4-clav-panels .tn-strip { flex-wrap: wrap; }
+.p4-clav-panels .seg { flex-wrap: wrap; }
+.p4-clav-panels .tn-note { font-size: 9px; }
+html.p4 .p4-sel .p4m { width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
+html.p4 .p4-sel .p4m.on, html.p4 .p4-sel .cfunc.on, html.p4 .p4-sel .rfunc.on, html.p4 .p4-sel .ffunc.on, html.p4 .p4-sel .pfunc.on { background: rgba(255,255,255,.28); color: #140C05; text-shadow: none; box-shadow: inset 0 0 0 2px #FFFDF4, inset 0 0 14px rgba(255,255,255,.55), 0 0 14px 2px var(--c, #FFFDF4), 0 0 30px 8px rgba(255,255,255,.35); transition: box-shadow .12s, background .12s; }
+/* SHIFT : la rangée devient les raccourcis de pages */
+html.p4 .p4-sel .pfunc { display: none; width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
+html.p4 .scr.pistes.pg-shift .p4-sel .p4m,
+html.p4 .scr.pistes.pg-shift .p4-sel .cfunc,
+html.p4 .scr.pistes.pg-shift .p4-sel .rfunc,
+html.p4 .scr.pistes.pg-shift .p4-sel .ffunc { display: none; }
+html.p4 .scr.pistes.pg-shift .p4-sel .pfunc { display: flex; align-items: center; justify-content: center; }
+html.p4 .scr.pistes.pg-shift .p4-sel.vide { opacity: 1; }
+html.p4 .p4-sel.vide { opacity: .35; }
+/* page CLAVIER : les mêmes 8 boutons prennent les fonctions du clavier */
+html.p4 .p4-sel .cfunc { display: none; width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
+html.p4 .scr.pistes.pg-clav .p4-sel .p4m { display: none; }
+html.p4 .scr.pistes.pg-clav .p4-sel .cfunc { display: flex; align-items: center; justify-content: center; }
+
+/* page RÉGLAGES : les 8 boutons deviennent les sections de réglages (plus de barre latérale) */
+html.p4 .p4-sel .rfunc { display: none; width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
+html.p4 .scr.pistes.pg-reg .p4-sel .p4m,
+html.p4 .scr.pistes.pg-reg .p4-sel .cfunc { display: none; }
+html.p4 .scr.pistes.pg-reg .p4-sel .rfunc { display: flex; align-items: center; justify-content: center; }
+html.p4 .scr.pistes.pg-reg .p4-sel.vide { opacity: 1; }
+
+html.p4 .p4-reg-box .scr.reg .rnav { display: none; }
+/* réglages en portrait : compactés puis réduits pour tenir entiers dans l'écran */
+html.p4 .p4-reg-box .scr.reg .rl { padding: 1px 0; gap: 6px; }
+html.p4 .p4-reg-box .scr.reg .rk { font-size: 9px; }
+html.p4 .p4-reg-box .scr.reg .rv { font-size: 9px; }
+html.p4 .p4-reg-box .scr.reg .rnote { font-size: 8px; line-height: 1.2; }
+html.p4 .p4-reg-box .scr.reg .sbtn { min-height: 22px; font-size: 9px; padding: 3px 6px; }
+html.p4 .p4-reg-box .scr.reg .seg { gap: 0; }
+html.p4 .p4-reg-box .scr.reg .rscreen { overflow: hidden; }
+/* page ÉDITION en portrait : la forme d'onde et les automatisations prennent l'écran de la matrice */
+.p4-edit-box, .p4-fx-box { display: none; position: relative; flex: 1; min-height: 0; }
+html.p4 .scr.pistes.pg-edit .p4-edit-box { display: block; }
+html.p4 .scr.pistes.pg-edit .p4-mat { display: none; }
+html.p4 .p4-edit-box .ed-img { width: 100%; height: 100%; }
+/* BLOC 1 / BLOC 2 (les 8 rotatifs) reviennent sur la page ÉDITION */
+.p4-bot { display: none; }
+html.p4 .scr.pistes.pg-edit .p4-bot { display: grid; }
+/* page EFFETS en portrait : l'écran effets réduit dans l'écran de la matrice */
+html.p4 .scr.pistes.pg-fx .p4-fx-box { display: block; }
+html.p4 .scr.pistes.pg-fx .p4-mat { display: none; }
+html.p4 .p4-fx-box .scr.fx.p4-embed-fx { display: flex !important; }
+/* page PADS en portrait : le sampler est réduit dans l'écran de la matrice */
+.p4-pads-box { display: none; position: relative; flex: 1; min-height: 0; }
+html.p4 .scr.pistes.pg-pads .p4-pads-box { display: block; }
+html.p4 .scr.pistes.pg-pads .p4-mat { display: none; }
+html.p4 .p4-pads-box .scr.ech.p4-embed-pads { display: flex !important; }
+/* page EFFETS : les 5 commandes restent dans l'écran ET sont aussi sur T1–T5 */
+html.p4 .p4-sel .ffunc { display: none; width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
+html.p4 .scr.pistes.pg-fx .p4-sel .p4m,
+html.p4 .scr.pistes.pg-fx .p4-sel .cfunc,
+html.p4 .scr.pistes.pg-fx .p4-sel .rfunc { display: none; }
+html.p4 .scr.pistes.pg-fx .p4-sel .ffunc { display: flex; align-items: center; justify-content: center; }
+html.p4 .scr.pistes.pg-fx .p4-sel.vide { opacity: 1; }
+
+html.p4 .scr.pistes.pg-clav .p4-sel.vide { opacity: 1; }
+html.p4 .bottom { gap: 0; padding-top: 10px; }
+html.p4 .strip.ecran { display: grid; grid-template-columns: 122px minmax(0, 1fr); grid-template-rows: 42px 186px; gap: 16px 0; align-content: center; padding: 0 9px; }
+html.p4 .strip.ecran .oled.small2 { grid-column: 1 / 3; width: auto; }
+html.p4 .strip.ecran .fzone { grid-column: 1; grid-row: 2; }
+html.p4 .strip.ecran .k4 { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; gap: 6px; padding: 4px 0; height: 100%; }
+html.p4 .strip.ecran .kfil { display: none; }
+html.p4 .k4 .key { width: 26px !important; height: 26px !important; }
+html.p4 .k4 .key.m-k_edit { --lc: 255,199,97; } html.p4 .k4 .key.m-k_mute { --lc: 244,178,219; }
+html.p4 .k4 .key.m-k_solo { --lc: 147,242,219; } html.p4 .k4 .key.m-k_rec { --lc: 175,234,125; }
+html.p4 .k4 .key::before { inset: 0 !important; border: 0 !important; border-image: none !important; border-radius: 4px !important;
+  background: linear-gradient(180deg, rgba(var(--lc),.22), rgba(var(--lc),.10)), #2A2019 !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 0 0 1px rgba(42,32,25,.45), 0 1px 0 1px rgba(255,250,238,.6) !important; }
+html.p4 .k4 .key.on::before { background: radial-gradient(circle at 50% 42%, #FFFDF4 0, rgb(var(--lc)) 55%, rgba(var(--lc),.85) 100%) !important;
+  box-shadow: inset 0 0 2px rgba(255,255,255,.7), 0 0 0 1px rgba(42,32,25,.4), 0 0 10px rgba(var(--lc),.85), 0 0 22px rgba(var(--lc),.4) !important; }
+html.p4 .k4 .key::after { display: none !important; }
+html.p4 .k4 .key span { font-size: 0 !important; color: rgba(var(--lc),.75) !important; text-shadow: none !important; }
+html.p4 .k4 .key span::first-letter { font: 700 11px var(--lbl); }
+html.p4 .k4 .key.on span { color: rgba(40,25,10,.8) !important; }
+
+/* ---------- STYLE D'ÉCRAN « CRT 80 » (ui-crt.js) : vieux tube cathodique sous le verre 3D (img/3d/ecran-crt.webp) ----------
+ * le verre, sa lunette et ses reflets = le rendu 3D ; dessous, des calques fixes : lignes de balayage, grille de luminophores R V B,
+ * bords du tube assombris, franges rouge / bleu autour des tracés, bande de balayage qui descend */
+.ed-roll { display: none; }
+html.crt80 .scr .edit { border-radius: 22px; background: radial-gradient(ellipse 120% 90% at 30% 8%, #36312C, #1B1917 58%, #0E0D0C);
+  box-shadow: 0 0 0 1px rgba(42,32,25,.65), 0 2px 2px rgba(42,32,25,.45), 2px 7px 16px rgba(42,32,25,.4), 0 1px 0 2px rgba(255,250,238,.5), inset 0 1px 0 rgba(255,255,255,.09), inset 0 -3px 6px rgba(0,0,0,.6); }
+html.crt80 .scr.pistes .ed-inner { border-radius: 18px;
+  background: radial-gradient(ellipse 75% 70% at 50% 46%, rgba(var(--amb-rgb),.08), rgba(var(--amb-rgb),0) 70%), radial-gradient(ellipse at 50% 45%, #0D110D 0, #040504 85%);
+  box-shadow: inset 0 0 0 2px #000, inset 0 0 26px 6px rgba(0,0,0,.85), 0 0 0 3px #070605, 0 0 0 4px rgba(255,255,255,.05), 0 0 22px 2px rgba(var(--amb-rgb),.07); }
+/* portrait : boîtier plus épais, plaque et voyant en bas */
+html.p4.crt80 .scr .edit { border-radius: 30px; }
+html.p4.crt80 .scr.pistes .ed-inner { left: 24px; top: 22px; width: 700px !important; height: 690px !important; padding: 28px 26px 26px; border-radius: 18px; }
+html.p4.crt80 .p4-g { grid-template-columns: minmax(0, 1fr); }
+/* le verre 3D sur l'écran carré : étiré en 9 morceaux (coins et lunette intacts, le grand reflet reste en haut à gauche) */
+html.p4.crt80 .scr .edit .ed-glass { display: block !important; left: 0 !important; top: -2px !important; width: 748px !important; height: 738px !important; max-width: none;
+  box-sizing: border-box; border-style: solid; border-color: transparent; border-width: 165px 45px 45px 360px; border-radius: 0 !important;
+  border-image: url(img/3d/ecran-crt.webp) 330 90 90 720 fill / 165px 45px 45px 360px stretch; object-position: -9999px 0 !important; z-index: 23; }
+html.p4.crt80 .scr .edit .ed-bezel { display: none !important; }
+html.p4.crt80 .scr .edit::after { content: 'TAMBOUR·5   MONITEUR VIDÉO'; position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; white-space: pre;
+  font: 700 9px var(--lbl); letter-spacing: .34em; color: rgba(255,250,238,.36); text-shadow: 0 -1px 0 rgba(0,0,0,.7); pointer-events: none; }
+html.p4.crt80 .scr .edit::before { content: ''; position: absolute; right: 36px; bottom: 13px; width: 7px; height: 7px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 40% 35%, #FFB0A0, #FF3A26 60%, #B0180C); box-shadow: 0 0 7px #FF3A26, 0 0 0 1.5px rgba(0,0,0,.65); }
+/* au-dessus de l'image : balayage, luminophores, bords du tube */
+html.crt80 .scr.pistes .ed-inner::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: inherit;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.26) 0 1px, rgba(0,0,0,0) 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255,50,50,.045) 0 1px, rgba(50,255,100,.045) 1px 2px, rgba(60,110,255,.045) 2px 3px),
+    radial-gradient(ellipse 74% 72% at 50% 48%, rgba(0,0,0,0) 66%, rgba(0,0,0,.3) 86%, rgba(0,0,0,.8) 100%) !important;
+  animation: crtflick 5s steps(1) infinite; }
+@keyframes crtflick { 0%, 100% { opacity: 1; } 31% { opacity: .9; } 33% { opacity: 1; } 64% { opacity: .95; } 66% { opacity: 1; } }
+/* verre épais et bombé, par-dessus le rendu 3D : tout se joue sur le CONTOUR, en carré (aucun reflet en vague au milieu) :
+   arête vive, lueur qui fait le tour du bord, bande de réfraction, deuxième arête à l'intérieur, coins qui accrochent la lumière */
+.ed-verre { display: none; }
+html.crt80 .ed-verre { display: block; position: absolute; left: 10px; top: 10px; width: 1088px; height: 262px; border-radius: 18px; pointer-events: none; z-index: 24;
+  background:
+    radial-gradient(circle at 0 0, rgba(255,255,255,.3), rgba(255,255,255,0) 60px),
+    radial-gradient(circle at 100% 0, rgba(255,255,255,.16), rgba(255,255,255,0) 50px),
+    radial-gradient(circle at 0 100%, rgba(255,255,255,.1), rgba(255,255,255,0) 50px),
+    radial-gradient(circle at 100% 100%, rgba(255,255,255,.07), rgba(255,255,255,0) 44px);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), inset 0 0 0 3.5px rgba(0,0,0,.5), inset 0 0 12px 5px rgba(255,255,255,.17),
+    inset 0 0 0 12px rgba(0,0,0,.2), inset 0 0 40px 16px rgba(0,0,0,.5); }
+html.crt80 .ed-verre::before { content: ''; position: absolute; inset: 13px; border-radius: 9px;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,.2), 0 0 9px 2px rgba(255,255,255,.1), inset 0 0 9px 1px rgba(255,255,255,.06); }
+html.crt80 .ed-verre::after { content: ''; position: absolute; inset: 5px; border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), inset 0 3px 2px rgba(255,255,255,.3), inset 0 -4px 5px rgba(0,0,0,.6); }
+/* écran carré du MODE 4 PISTES : l'effet au maximum */
+html.p4.crt80 .ed-verre { left: 24px; top: 22px; width: 700px; height: 690px;
+  background:
+    radial-gradient(circle at 0 0, rgba(255,255,255,.42), rgba(255,255,255,0) 80px),
+    radial-gradient(circle at 100% 0, rgba(255,255,255,.24), rgba(255,255,255,0) 90px),
+    radial-gradient(circle at 0 100%, rgba(255,255,255,.16), rgba(255,255,255,0) 90px),
+    radial-gradient(circle at 100% 100%, rgba(255,255,255,.1), rgba(255,255,255,0) 80px);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.62), inset 0 0 0 5px rgba(0,0,0,.55), inset 0 0 24px 10px rgba(255,255,255,.24),
+    inset 0 0 0 20px rgba(0,0,0,.24), inset 0 0 70px 26px rgba(0,0,0,.5); }
+html.p4.crt80 .ed-verre::before { inset: 20px; border-radius: 12px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.26), 0 0 16px 4px rgba(255,255,255,.14), inset 0 0 16px 3px rgba(255,255,255,.08); }
+html.p4.crt80 .ed-verre::after { inset: 9px; border-radius: 15px;
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3), inset 0 5px 3px rgba(255,255,255,.34), inset 0 -6px 7px rgba(0,0,0,.65), inset 5px 0 4px rgba(255,255,255,.14), inset -5px 0 5px rgba(0,0,0,.4); }
+/* bande de balayage qui descend lentement */
+html.crt80 .ed-roll { display: block; position: absolute; left: 0; right: 0; top: -22%; height: 18%; pointer-events: none; z-index: 21;
+  background: linear-gradient(180deg, rgba(var(--amb-rgb),0), rgba(var(--amb-rgb),.05) 42%, rgba(255,255,255,.06) 50%, rgba(var(--amb-rgb),.05) 58%, rgba(var(--amb-rgb),0));
+  animation: crtroll 8s linear infinite; will-change: transform; }
+@keyframes crtroll { from { transform: translateY(0); } to { transform: translateY(720%); } }
+/* luminophores qui bavent : franges rouge / bleu et halo autour des textes et des molettes */
+html.crt80 .ed-inner .lcdt, html.crt80 .ed-inner .chip:not(.solid), html.crt80 .ed-inner .chip-a, html.crt80 .ed-inner .ak-v, html.crt80 .ed-inner .ak-lr,
+html.crt80 .ed-inner .ed-info, html.crt80 .ed-inner .p4m:not(.on), html.crt80 .ed-inner .p4s:not(.cur), html.crt80 .ed-inner .p4n {
+  text-shadow: -1px 0 rgba(255,40,100,.45), 1px 0 rgba(40,210,255,.45), 0 0 7px rgba(var(--amb-rgb),.75) !important; }
+html.crt80 .ed-inner .chip.solid, html.crt80 .ed-inner .p4m.on, html.crt80 .ed-inner .p4s.cur { box-shadow: -1px 0 0 rgba(255,40,100,.55), 1px 0 0 rgba(40,210,255,.55), 0 0 14px rgba(var(--amb-rgb),.6) !important; }
+html.crt80 .ed-inner .ak-svg { filter: drop-shadow(-1px 0 0 rgba(255,40,100,.5)) drop-shadow(1px 0 0 rgba(40,210,255,.5)) drop-shadow(0 0 3px rgba(var(--amb-rgb),.9)); }
+/* mode léger : rien ne bouge */
+body.leger .ed-roll { display: none !important; }
+body.leger .scr.pistes .ed-inner::after { animation: none !important; }
+
+/* ---------- écran 8 BITS (COULEUR DE L'ÉCRAN) : palette de console 8 bits, une couleur par case, police pixel, pixels visibles ---------- */
+html.e8 .scr.pistes .ed-inner { background: #000 !important; }
+html.e8 .p4-head { --amb: #FFF1E8; --amb-rgb: 255,241,232; }
+html.e8 .p4-info, html.e8 .ed-left { --amb: #29ADFF; --amb-rgb: 41,173,255; }
+html.e8 .p4-mode { --amb: #00E436; --amb-rgb: 0,228,54; }
+html.e8 .p4-mat, html.e8 .ed-grid { --amb: #FFEC27; --amb-rgb: 255,236,39; }
+html.e8 .p4-song { --amb: #FFA300; --amb-rgb: 255,163,0; }
+html.e8 .p4-xy { --amb: #B9A6FF; --amb-rgb: 185,166,255; }
+html.e8 .p4-fx { --amb: #FF004D; --amb-rgb: 255,0,77; }
+html.e8 .p4-bot .p4-bloc:first-child, html.e8 .ed-knobs { --amb: #FF77A8; --amb-rgb: 255,119,168; }
+html.e8 .p4-bot .p4-bloc:last-child { --amb: #FFCCAA; --amb-rgb: 255,204,170; }
+/* tout en blocs : angles droits, traits épais, ombre portée d'un pixel */
+html.e8 .p4cel { border: 2px solid rgba(var(--amb-rgb), .85); border-radius: 0; box-shadow: 3px 3px 0 rgba(var(--amb-rgb), .18); }
+html.e8 .ed-inner .chip, html.e8 .ed-inner .chip-a, html.e8 .ed-inner .p4m, html.e8 .ed-inner .p4s, html.e8 .ed-inner .kx { border-radius: 0 !important; }
+html.e8 .ed-inner .chip, html.e8 .ed-inner .p4m { font: 400 9px/1.2 'Press Start 2P', var(--lcd) !important; letter-spacing: 0 !important; border-width: 2px; }
+html.e8 .ed-inner .chip { padding: 3px 6px; }
+html.e8 .ed-inner .chip.solid { color: #000 !important; }
+html.e8 .ed-inner .p4m.on, html.e8 .ed-inner .p4s.cur { color: #000; }
+html.e8 .ed-inner .p4m, html.e8 .ed-inner .p4s { border-width: 2px; }
+html.e8 .ed-inner .lcdt, html.e8 .ed-inner .ak-v, html.e8 .ed-inner .ak-lr, html.e8 .ed-inner .ed-info, html.e8 .ed-inner .p4s, html.e8 .ed-inner .p4n, html.e8 .ed-inner .kx-l {
+  font-family: 'VT323', var(--lcd) !important; font-size: 17px !important; letter-spacing: .02em !important; }
+html.e8 .ed-inner .ak-lr, html.e8 .ed-inner .p4n { font-size: 15px !important; color: rgba(var(--amb-rgb), .8); }
+html.e8 .ed-inner .ed-info { color: var(--amb); line-height: 1.15; }
+html.e8 .ed-inner .ak-v { color: var(--amb); }
+html.e8 .ed-inner canvas.scope, html.e8 .ed-inner canvas.env { border: 0 !important; }
+html.e8 .ed-img { border: 2px solid rgba(var(--amb-rgb), .5); box-sizing: border-box; }
+/* pixels visibles : grille de 3 × 3 px par-dessus l'image (au lieu des luminophores R V B) */
+html.e8.crt80 .scr.pistes .ed-inner::after {
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.42) 0 1px, rgba(0,0,0,0) 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.42) 0 1px, rgba(0,0,0,0) 1px 3px),
+    radial-gradient(ellipse 74% 72% at 50% 48%, rgba(0,0,0,0) 66%, rgba(0,0,0,.3) 86%, rgba(0,0,0,.8) 100%) !important; }
+
+/* ---------- TÉLÉCOMMANDE iPAD MINI (rôle « écran seul ») : les 10 touches et le grand écran, sans les pistes, au format 4:3 ---------- */
+html.p4.tele #app { height: 1093px; }
+html.p4.tele .bottom { display: none; }
+html.p4.tele .edit { height: auto; flex: 1; min-height: 0; }
+html.p4.tele .scr.pistes .ed-inner { height: calc(100% - 28px) !important; }
+html.p4.tele.crt80 .scr.pistes .ed-inner, html.p4.tele.crt80 .ed-verre { height: calc(100% - 58px) !important; }
+html.p4.tele.crt80 .scr .edit .ed-glass { height: calc(100% - 10px) !important; }
+html.p4.tele .p4-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }   /* le pad XY prend la place : un Kaoss Pad */
+
+/* clavier épinglé : voir composants/kit.css (.kit-bande) */
+
+/* ---------- SAMPLER (nouvelle interface, composants du kit) : paysage = vue à gauche, réglages du pad à droite ;
+   portrait (mode 4 pistes) = une vue à la fois, potards du pad dessous ---------- */
+.scr.ech { flex-direction: row; gap: 14px; padding: 8px 10px 4px; box-sizing: border-box; }
+.ech-g { flex: 1.5; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ech-ecran { flex: 1; display: flex; flex-direction: column; padding: 0; }
+.ech-ecran > .kit-bandeau { border-radius: 10px 10px 0 0; }
+.ech-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 12px; }
+.ech-tete { justify-content: flex-end; }
+.ech-tete .kit-puce { min-height: 28px; padding: 3px 6px; font-size: 13px; }
+.ech-tete .ech-vues { flex-wrap: nowrap; gap: 4px; }
+.ech-tete .ech-vues .kit-puce { flex: none; white-space: nowrap; }   /* vues 7 et 8 en plus : une seule ligne, sinon tout l'écran descend */
+.scr.ech:not(.portrait) .ech-vues .kit-puce:nth-child(2) { display: none; }   /* la vue 2 est déjà à droite */
+.ech-v { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 6px; }
+.ech-v.on { display: flex; }
+.ech-tiers { flex: 0 0 33%; min-height: 0; display: flex; }
+.ech-quart { flex: 0 0 19%; min-height: 0; display: flex; }
+.ech-tiers .kit-onde, .ech-quart .kit-onde { flex: 1; }
+.ech-l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: none; }
+.ech-l .kit-sec { margin: 0; }
+.ech-dr { margin-left: auto !important; }
+.ech-pied { margin: 2px 0 0; }
+.ech-v3 { gap: 3px; }
+.ech-v3 .kit-sec { margin: 3px 0 1px; font-size: 12px; }
+.ech-v3 .kit-onde-r { font-size: 11px; }
+.ech-act { font-size: 15px; margin-top: 4px; }
+.ech-mr, .ech-sc { gap: 4px; }
+.ech-mr .kit-puce, .ech-sc .kit-puce, .ech-notes .kit-puce { min-height: 26px; min-width: 0; padding: 2px 5px; font-size: 12px; letter-spacing: .02em; }
+.ech-notes .kit-puce { min-height: 22px; }
+.ech-notes { display: flex; gap: 4px; flex-wrap: wrap; flex: none; }
+.ech-bas { flex: 1; min-height: 90px; display: flex; gap: 14px; margin-top: 4px; }
+.ech-bas .kit-clavier { flex: 1; min-width: 0; }
+.ech-p4 { flex: 0 0 150px; display: flex; flex-direction: column; min-height: 0; }
+.scr.ech:not(.portrait) .ech-p4 { display: none; }   /* paysage : les pads sont sur la rangée de boutons */
+.ech-p4 .kit-sec { margin: 0 0 4px; }
+.ech-transp { display: flex; align-items: center; gap: 10px; flex: none; }
+.ech-transp .kit-btn { min-height: 28px; padding: 2px 10px; }
+.ech-tv { margin-left: 6px; }
+.ech-v6 .kit-clavier { flex: 1; }
+/* [SAMPLER SLICE] mode d'affichage quand la piste joue le module SLICE : matrice des tranches de 10 ms à la place
+   de la forme d'onde, dossier de samples entre cette matrice et la matrice de pads */
+.scr.ech.mode-slice .ech-v1 .ech-tiers > .kit-onde { display: none; }
+.scr.ech.mode-slice .ech-v1 .ech-tiers > .ech-slice-m { display: flex; }
+.scr.ech.mode-slice .ech-v1 > .kit-jeu { display: none; }
+.scr.ech.mode-slice .ech-v1 > .ech-dos { display: flex; }
+.ech-slice-m { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 4px; }
+.ech-slice-t { flex: none; font-size: 12px; font-weight: 700; color: var(--tb-dim); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ech-slice-m .kit-mat-box { flex: 1; min-height: 0; }
+.ech-dos { display: none; flex: none; max-height: 28%; min-height: 0; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--tb-line); border-radius: 8px; background: var(--tb-well); }
+.ech-dos-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-width: 0; }
+.ech-dos-h .kit-sec { margin: 0; }
+.ech-dos-c { font-size: 12px; color: var(--tb-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ech-dos-b { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.ech-dos-f, .ech-dos-s { display: flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.ech-dos .kit-puce { min-height: 26px; padding: 2px 7px; font-size: 12px; }
+.ech-dos-v { font-size: 12px; color: var(--tb-dim); }
+/* [FREDONNE → MIDI, TEXTE-PAROLE] vues 7 et 8 du sampler (ui-fredonne.js, ui-parole.js) :
+   actions toujours en haut, puis onglets ; texte plus grand et plus contrasté que le reste du sampler */
+.fre { gap: 6px; overflow: hidden; }
+.fre .cache { display: none !important; }
+.fre .kit-btn { font-size: 16px; min-height: 42px; padding: 6px 12px; }
+.fre .kit-puce { font-size: 15px; min-height: 40px; padding: 4px 12px; color: var(--tb-ink); }
+.fre-actions { flex: none; flex-wrap: wrap; gap: 4px; }
+.fre-actions .kit-btn { font-weight: 900; padding: 6px 8px; }
+.fre-corr .kit-btn { padding: 6px 8px; }
+.fre-l { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.fre-haut { flex-wrap: nowrap; }
+.fre-etat { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--tb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fre-alerte { flex: none; font-size: 15px; font-weight: 900; color: var(--tb-orange); }
+.fre-alerte:empty { display: none; }
+.fre-vu { flex: none; width: 150px; height: 14px; border: 1px solid var(--tb-line); border-radius: 3px; overflow: hidden; background: var(--tb-well); }
+.fre-vu-in { width: 0; height: 100%; background: var(--tb-vert); }
+.fre-vu.rouge .fre-vu-in { background: var(--tb-orange); }
+.fre-vu.eteint { opacity: .35; }
+.fre-onglets { flex: none; }
+.fre-p { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.fre-notes { overflow: hidden; }
+.fre-lab { flex: none; min-width: 76px; font-size: 14px; font-weight: 700; color: var(--tb-dim); }
+/* étiquette courte (VÉLOCITÉ, TOUT) : la rangée des réglages de note tient sur une ligne, le piano-roll garde sa hauteur */
+.fre-lab.sm { min-width: 0; font-size: 12px; letter-spacing: .06em; }
+.fre-val { font-size: 15px; color: var(--tb-ink); white-space: nowrap; }
+.fre-large { white-space: normal; }
+.fre-aide { flex: none; font-size: 14px; line-height: 1.35; color: var(--tb-dim); }
+.fre-cv { flex: 1 1 150px; min-height: 110px; width: 100%; display: block; border-radius: 8px; touch-action: none; }
+.fre-corr { flex: none; }
+.fre .kit-clavier { flex: none; height: 118px; }
+.par-txt { flex: none; width: 100%; box-sizing: border-box; min-height: 46px; padding: 8px 12px; font: inherit; font-size: 20px; color: var(--tb-ink); background: var(--tb-well); border: 1px solid var(--tb-line); border-radius: 8px; text-transform: uppercase; }
+.par-voix { flex: 1; min-width: 0; }
+.par-az { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.par-rang { justify-content: center; }
+.fre .par-rang .kit-btn { min-width: 46px; min-height: 40px; padding: 2px 4px; font-size: 18px; }
+.par-regl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; align-content: start; }
+.ech-dcol { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ech-d { flex: 1; display: flex; flex-direction: column; padding: 12px 16px; overflow-y: auto; }
+.ech-d > * { flex: none; }
+.ech-d .kit-sec { margin: 8px 0 4px; }
+.ech-d .kit-ligne { height: 34px; }
+.ech-d .kit-k { width: 100px; }
+.ech-d .kit-v { width: 128px; }
+.ech-d .kit-btns .kit-btn { min-height: 30px; padding: 4px 8px; font-size: 13px; }
+.ech-d .kit-puces .kit-puce { min-height: 30px; padding: 3px 9px; }
+.ech-bq { margin-top: 8px; }
+.ech-midi { color: var(--tb-vert); margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ech-bq .kit-sec { margin: 0; }
+.ech-pots { display: none; flex: none; padding: 10px 12px; }
+/* portrait : la vue 2 est dans l'écran (ui-sampler.js la déplace), les potards du pad sous la rangée de boutons */
+.scr.ech.portrait { flex-direction: column; }
+.scr.ech.portrait .ech-dcol { flex: none; }
+.ech-corps > .ech-d { display: none; flex: 1; min-height: 0; padding: 0; background: transparent; box-shadow: none; border-radius: 0; }
+.scr.ech.vue2 .ech-corps > .ech-d { display: flex; }
+.scr.ech.portrait .ech-pots { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+
+/* [FREDONNE] la vue 7 occupe toute la largeur de l'écran, sans le panneau de réglages du pad à droite */
+.scr.ech.vue-fre { gap: 0; }
+.scr.ech.vue-fre > .ech-dcol { display: none !important; }
+.scr.ech.vue-fre > .ech-g { flex: 1 1 100%; max-width: 100%; }
+/* même présentation que l'écran CLAVIER : page pleine hauteur, boutons cernés, actif clair, accents ambre */
+.scr.ech.vue-fre { --tb-magenta: #f0e7d5; --tb-vert: #f0e7d5; --tb-orange: #F2C27A; --tb-dim: #F2C27A; --tb-faint: #D9BD8F;
+  --tb-line: rgba(242, 194, 122, .42); --tb-dot: rgba(242, 194, 122, .55); --tb-ink: #FFE7BE; }
+.scr.ech.vue-fre > .ech-g > .kit-rangee { display: none; }   /* la rangée 1–8 n'a pas d'usage dans FREDONNE */
+.scr.ech.vue-fre .kit-bandeau, .scr.ech.vue-fre .ech-tete { display: none; }   /* ni la bande PAD A1 ni la rangée de vues 1–8 */
+.scr.ech.vue-fre .ech-ecran { flex: 1; }
+.scr.ech.vue-fre .ech-corps { gap: 8px; padding: 10px 18px 14px; }
+.scr.ech.vue-fre .ech-tete { justify-content: space-between; align-items: center; }
+.scr.ech.vue-fre .ech-tete::before { content: 'FREDONNE · MÉLODIE → MIDI'; color: #F2C27A; font: 700 13px var(--tb-font); letter-spacing: .12em; text-shadow: 0 0 7px rgba(242, 194, 122, .35); white-space: nowrap; }
+.scr.ech.vue-fre .ech-vues { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.scr.ech.vue-fre .ech-vues .kit-puce { min-height: 32px; padding: 4px 10px; border-style: solid; border-color: rgba(242, 194, 122, .45); border-radius: 5px; background: rgba(0, 0, 0, .25); color: #F2C27A; font-size: 13px; }
+.scr.ech.vue-fre .ech-vues .kit-puce.on { background: linear-gradient(180deg, #fffdf8, #f0e7d5); border-color: #fff7e7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.scr.ech.vue-fre .kit-bd-piece { background: rgba(242, 194, 122, .55); color: #2A1C0C; }
+.scr.ech.vue-fre .fre { gap: 6px; }
+.scr.ech.vue-fre .fre-actions { gap: 5px; }
+.scr.ech.vue-fre .fre-actions .kit-btn { flex: 1 1 auto; min-height: 38px; padding: 4px 9px; font-size: 14px; }
+.scr.ech.vue-fre .fre .kit-btn, .scr.ech.vue-fre .fre .kit-puce { border-style: solid; border-width: 1px; border-color: rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A; }
+.scr.ech.vue-fre .fre .kit-btn { min-height: 38px; padding: 4px 10px; font-size: 15px; }
+.scr.ech.vue-fre .fre .kit-puce { min-height: 38px; padding: 3px 10px; font-size: 14px; }
+.scr.ech.vue-fre .fre-brief .kit-btn { font-size: 18px; }
+.scr.ech.vue-fre .fre-brief .kit-puce { font-size: 17px; }
+.scr.ech.vue-fre .fre .kit-btn:hover, .scr.ech.vue-fre .fre .kit-puce:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .09); }
+.scr.ech.vue-fre .fre .kit-btn.on, .scr.ech.vue-fre .fre .kit-puce.on { background: linear-gradient(180deg, #fffdf8, #f0e7d5); border-color: #fff7e7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.scr.ech.vue-fre .fre-etat { color: #FFE7BE; font-size: 16px; }
+.scr.ech.vue-fre .fre-lab { color: #F2C27A; font-size: 15.5px; font-weight: 800; }
+.scr.ech.vue-fre .fre-val { color: #FFE7BE; font-size: 16px; }
+.scr.ech.vue-fre .fre-aide { color: rgba(242, 194, 122, .72); font-size: 15px; line-height: 1.4; }
+.scr.ech.vue-fre .fre-actions .kit-btn { flex: 1 1 auto; min-height: 38px; padding: 4px 8px; font-size: 14px; }
+.scr.ech.vue-fre .fre-p { gap: 10px; }
+/* BRIEF : les rangées se partagent toute la hauteur et toute la largeur, boutons étirés */
+.scr.ech.vue-fre .fre-brief { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(48px, 74px); align-content: space-evenly; gap: 6px; height: 100%; }
+.scr.ech.vue-fre .fre-brief > * { min-width: 0; }
+.scr.ech.vue-fre .fre-brief .fre-l { align-items: stretch; gap: 8px; height: 100%; min-height: 0; }
+.scr.ech.vue-fre .fre-brief .fre-lab, .scr.ech.vue-fre .fre-brief .fre-val { align-self: center; }
+.scr.ech.vue-fre .fre-brief .kit-puces, .scr.ech.vue-fre .fre-brief .kit-btns { flex: 1 1 0; align-items: stretch; min-width: 0; }
+.scr.ech.vue-fre .fre-brief .kit-puce, .scr.ech.vue-fre .fre-brief .kit-btn { flex: 1 1 auto; }
+/* NOTES : le piano-roll et le clavier tiennent entièrement dans la page */
+.scr.ech.vue-fre .fre-notes { overflow-y: auto; padding-right: 4px; }
+.scr.ech.vue-fre .fre-notes .fre-cv { flex: 1 0 90px; min-height: 90px; }
+.scr.ech.vue-fre .fre-notes .kit-clavier { flex: none; height: 190px; }
+.scr.ech.vue-fre .fre-notes .fre-aide { font-size: 12px; line-height: 1.25; }
+.scr.ech.vue-fre .fre-notes .fre-lab.sm { font-size: 12px; }
+.scr.ech.vue-fre .fre-notes .fre-l .kit-btn, .scr.ech.vue-fre .fre-notes .fre-l .kit-puce,
+.scr.ech.vue-fre .fre-notes .fre-corr .kit-btn { min-height: 34px; padding: 3px 9px; font-size: 14px; }
+/* MICRO : les réglages et l'aide se répartissent sur la hauteur */
+.scr.ech.vue-fre .fre-micro { justify-content: space-between; gap: 12px; }
+
+/* [DÉVELOPPEUR] bandeau des tests (au-dessus de tout, ne bloque pas les doigts), résultats et journal */
+.dev-ban { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 9999; pointer-events: none; max-width: 90vw; padding: 10px 18px; border-radius: 8px; background: rgba(12, 10, 8, .92); color: #ffd36b; font: 700 14px var(--lbl); letter-spacing: .06em; text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+.dev-res { margin: 0; white-space: pre-wrap; font: 500 12px/1.5 var(--lcd); color: #bfe3ff; max-height: 220px; overflow: auto; -webkit-user-select: text; user-select: text; }
+/* [PAD K16-N3] les 16 touches de l'écran d'essai : s'allument quand le pad les envoie */
+.pad-test { display: flex; flex-wrap: wrap; gap: 4px; }
+.pad-c { display: inline-flex; align-items: center; justify-content: center; min-width: 25px; height: 25px; padding: 0 3px; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 3px; color: rgba(242,194,122,.72); font: 700 12px var(--lbl); }
+.pad-c.on { background: var(--amb); border-color: var(--amb); color: #170F06; box-shadow: 0 0 7px rgba(var(--amb-rgb),.75); }
+.dev-journal { max-height: 320px; font-size: 11px; color: #d8cdbb; }
+/* [ENTRÉES VIRTUELLES, SURFACES] nom d'un appareil, dans RÉGLAGES › MIDI */
+input.txt.rnom { width: 220px; max-width: 40vw; }
+
+/* ===== [PLEIN ÉCRAN] plus de fenêtres flottantes : chaque menu occupe tout l'écran ===== */
+.pop { left: 0; top: 0; width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; padding: 0; border-radius: 0; box-shadow: none;
+  display: flex; flex-direction: column; overflow: hidden; }
+.pop.wide, .pop.xwide, .pop.picker, .pop.mem { width: 100%; max-width: none; max-height: none; }
+.pop-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 56px 28px 28px; }
+.pop-x { position: absolute; right: 14px; top: 10px; z-index: 3; width: 40px; height: 40px; border-radius: 6px;
+  border: 1px solid rgba(60,45,30,.4); background: #F6F0E2; color: #3A3129; font: 700 18px var(--lbl); cursor: pointer; }
+.pop-x:active { background: #FFC96B; }
+/* le choix de page du SMC et le menu SHIFT étaient les deux dernières fenêtres flottantes */
+.mode-pop { left: 0; top: 0; width: 100%; height: 100%; max-height: none; transform: none; border-radius: 0; overflow: auto; }
+.shift-pop { left: 0; top: 0; width: 100%; height: 100%; max-width: none; transform: none; }
+
+/* [FAÇADE] sélecteur de couleur de la tôle (RÉGLAGES › APPARENCE) */
+.rcol { width: 58px; height: 34px; padding: 2px; border: 1px solid var(--amb); border-radius: 3px; background: rgba(0,0,0,.12); cursor: pointer; }
+.rcol::-webkit-color-swatch-wrapper { padding: 0; }
+.rcol::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.rcol::-moz-color-swatch { border: 0; border-radius: 2px; }
+/* [PAROLE] langue, voix courante, grille des voix dans la bulle CHOISIR */
+.par-voix-nom{flex:0 1 auto;max-width:38%;min-width:60px;font-size:15px;font-weight:900;color:var(--tb-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voix-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:2px 0 10px}
+.voix-grille .pbtn{min-height:44px;font-size:15px}
+.voix-grille .pbtn.on{background:var(--tb-orange);border-color:var(--tb-orange);color:#14100c}
+.voix-aide{font-size:13px;line-height:1.35;color:var(--tb-dim);padding:0 0 8px}
+/* [MÉMOIRE] les six onglets passent à la ligne : AMBIANCES reste visible sur iPad portrait */
+.mem-head{flex-wrap:wrap}
+.mem-head .seg{flex:1 1 100%;width:100%}
+
+/* [MIXEUR] les tranches descendent contre la barre de transport ; l'afficheur du haut s'agrandit.
+   La lunette et la vitre 3D de l'afficheur sont masquées le temps de la mise au point (surcouche). */
+html:not(.p4) .scr.pistes > .edit { flex: 1 1 auto; height: auto; min-height: 282px; }
+html:not(.p4) .scr.pistes > .bottom { flex: none; }
+html:not(.p4) .scr.pistes > .bottom > .cols { flex: none; }
+html:not(.p4) .scr.pistes > .edit > .ed-inner { height: auto; right: 10px; bottom: 10px; }
+html:not(.p4) .scr.pistes > .edit > .ed-bezel,
+html:not(.p4) .scr.pistes > .edit > .ed-glass { display: none; }
+html:not(.p4) .scr.pistes .ed-img { flex: 1; height: auto; min-height: 216px; }
+/* [MIXEUR] afficheur : graph réduit + 8 potards en dessous à gauche, matrice agrandie à droite */
+html:not(.p4) .scr.pistes > .edit > .ed-inner { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 6px 14px; align-items: stretch; }
+/* la colonne gauche suit la même hauteur que la matrice des pas (qui occupe les deux rangées) :
+   la deuxième matrice des tranches a ainsi exactement la taille de la matrice des pas */
+html:not(.p4) .scr.pistes > .edit > .ed-inner > .ed-left { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
+html:not(.p4) .scr.pistes > .edit > .ed-inner > .ed-knobs { grid-column: 1; grid-row: 2; width: auto; min-width: 0; }
+html:not(.p4) .scr.pistes > .edit > .ed-inner > .ed-grid { grid-column: 2; grid-row: 1 / span 2; width: auto; min-width: 0; height: 100%; }
+html:not(.p4) .scr.pistes .ed-left .ed-img { flex: 1 1 0; height: auto; min-height: 0; }
+/* [ÉCRAN 3D] le graph (onde + enveloppe) est plaqué sur le plan du cube : plus de rectangle de graph séparé en paysage */
+html:not(.p4) .scr.pistes .ed-left .ed-img { display: none; }
+/* [ÉCRAN À GAUCHE] visualiseur 3D (cube filaire + plan spatial) qui remplit la colonne laissée libre */
+html:not(.p4) .scr.pistes .ed-left .ed-vide {
+  flex: 1 1 0; min-height: 0; box-sizing: border-box; border: 0;
+  border-radius: 0; background: transparent; pointer-events: auto; cursor: move; touch-action: none; user-select: none;
+  -webkit-user-select: none; position: relative; overflow: visible;
+}
+html:not(.p4) .scr.pistes .ed-left .ed-vide canvas.cube-cv { display: block; width: 100%; height: 100%; background: transparent; touch-action: none; cursor: move; }
+/* [MODE CUBE] la liste des paramètres est sur le même plan que la face : son canevas partage le repère du cube
+   et déborde de la colonne gauche jusqu'à la matrice (l'espace libre entre le graph et la matrice). */
+html:not(.p4) .scr.pistes .ed-left .ed-vide canvas.cube-params-cv {
+  display: block; position: absolute; left: 0; top: 0; height: 100%; width: 696px;
+  background: transparent; pointer-events: none; touch-action: none; z-index: 2;
+}
+html.p4 .scr.pistes .ed-left .ed-vide canvas.cube-params-cv { display: none; }
+/* [MIXEUR] les 8 potentiomètres plus petits ; le graph prend toute la hauteur libérée au-dessus d'eux */
+html:not(.p4) .scr.pistes .ed-knobs { gap: 2px 6px; }
+html:not(.p4) .scr.pistes .ed-knobs .ak { gap: 0; padding: 1px 0; }
+html:not(.p4) .scr.pistes .ed-knobs .ak-svg { width: 42px; height: 42px; }
+html:not(.p4) .scr.pistes .ed-knobs .ak-lr { font-size: 9px; max-width: 76px; line-height: 1.1; }
+html:not(.p4) .scr.pistes .ed-knobs .ak-v { font-size: 10px; line-height: 1.1; }
+/* [ÉCRAN] plus de potentiomètres dans le grand écran : le graphique prend toute la place.
+   Le pad XY (bouton XY) reste disponible ; en mode 4 PISTES, les deux blocs de rotatifs disparaissent aussi. */
+html:not(.p4) .scr.pistes > .edit > .ed-inner > .ed-knobs:not(.xy) { display: none; }
+html .scr.pistes .edit .ed-knobs .ak { display: none !important; }
+html.p4 .scr.pistes.pg-edit .p4-bot { display: none !important; }
+html:not(.p4) .scr.pistes .ed-grid canvas.pat { flex: 1 1 0; min-height: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 100%; align-self: flex-end; margin-left: auto; }
+html:not(.p4) .scr.pistes .ed-grid { align-items: stretch; }
+html:not(.p4) .scr.pistes .ed-grid .ed-gh { justify-content: space-between; gap: 8px; align-self: flex-end; }
+/* [SONS] le choix des sons reprend toute la largeur : plus de colonne vide à gauche, les rangées de styles tiennent sur la largeur */
+html:not(.p4) .scr.pistes > .edit > .ed-inner.sons { display: flex; flex-direction: column; gap: 8px; }
+html:not(.p4) .scr.pistes > .edit > .ed-inner.sons > .ed-left { grid-column: auto; grid-row: auto; }
+html:not(.p4) .scr.pistes > .edit > .ed-inner.sons > .ed-sons { grid-column: auto; grid-row: auto; }
+
+/* ===== [CLAVIER] la page CLAVIER se montre dans la dalle du nouveau MIXEUR, avec les 8 tranches dessous ===== */
+.ed-clav { display: none; position: relative; }
+html:not(.p4) .scr.pistes.pg-clav > .edit > .ed-inner { display: flex; flex-direction: column; gap: 0; padding-top: 4px; padding-bottom: 4px; }
+html:not(.p4) .scr.pistes.pg-clav > .edit > .ed-inner > *:not(.ed-clav) { display: none !important; }
+html:not(.p4) .scr.pistes.pg-clav > .edit > .ed-inner > .ed-clav { display: flex !important; flex: 1; min-height: 0; }
+html:not(.p4) .scr.pistes.pg-clav .ed-clav > .scr.clav { display: flex !important; position: absolute; inset: 0; width: auto; height: auto; gap: 4px; }
+/* les réglages restent dans la dalle : libellés d'en-tête masqués pour tenir sur la largeur, panneaux sur toute la hauteur */
+.scr.pistes .scr.clav .kb-head { flex-wrap: nowrap; }
+.scr.pistes .scr.clav .kb-head > .sec-t, .scr.pistes .scr.clav .kb-head > .vsep { display: none; }
+.scr.pistes .scr.clav .kb-tools { flex: none; display: flex; align-items: center; gap: 4px; height: 44px; }
+.scr.pistes .scr.clav .tonal .tn-note { display: none; }
+html:not(.p4) .scr.pistes.pg-clav .ed-clav > .scr.clav .kb-mid { flex: 1 1 auto; height: auto; min-height: 0; }
+/* les touches du clavier prennent la place des tranches (faders), en bas */
+.kb-bas { display: none; flex: 1 1 auto; min-height: 0; }
+html:not(.p4) .scr.pistes.pg-clav > .bottom { height: 260px; }
+html:not(.p4) .scr.pistes.pg-clav > .bottom > .cols { display: none; }
+html:not(.p4) .scr.pistes.pg-clav > .bottom > .kb-bas { display: flex; }
+.kb-bas > .kbd-case { flex: 1 1 auto; min-width: 0; }
+
+/* ===== [CLAVIER INTÉGRÉ] un seul bandeau à plat, sans les trois cadres TONALITÉ / ENREGISTREMENT / MODES =====
+   Les commandes de tonalité sont posées directement dans l'écran, sous les touches de piste. Les vues ACCORDS,
+   ENREGISTREMENT, ARPÈGE et MODES DE JEU se partagent la même surface : plus de panneaux côte à côte qui se
+   chevauchent, et plus de surcouche pour régler la gamme. Un seul défilement vertical si la hauteur manque. */
+.kb-mid { flex: none; height: 268px; display: flex; flex-direction: column; gap: 0; padding: 0 2px; }
+.kb-views { flex: none; height: 30px; display: flex; align-items: stretch; gap: 2px; min-width: 0;
+  border-bottom: 1px solid rgba(var(--amb-rgb), .26); }
+.kb-deck-title { display: flex; align-items: center; min-width: 0; margin-right: auto; padding: 0 8px 0 2px;
+  font: 700 11px var(--lbl); letter-spacing: .14em; color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb), .35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb-view { position: relative; flex: none; align-self: stretch; padding: 0 11px; border: 0; border-radius: 4px 4px 0 0;
+  background: transparent; color: rgba(242, 194, 122, .66); font: 700 10px var(--lbl); letter-spacing: .08em;
+  white-space: nowrap; cursor: pointer; touch-action: none; }
+.kb-view:not(.on):hover { color: var(--amb); }
+.kb-view:not(.on)::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 1px; background: rgba(var(--amb-rgb), .34); }
+.kb-view.on { background: var(--amb); color: #170F06; box-shadow: 0 0 12px rgba(var(--amb-rgb), .35); }
+.kb-deck { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scrollbar-width: thin; overscroll-behavior: contain; padding: 4px 4px 2px 2px; }
+.kb-deck .kb-pane { display: none; min-width: 0; }
+.kb-deck .kb-pane.on { display: block; }
+.kb-deck .kb-pane.kb-pane-modes.on { display: flex; flex-direction: column; gap: 4px; }
+.kb-deck .tonal { max-height: none; overflow: visible; padding-right: 0; }
+.kb-deck .tonal.compact .tn-row { margin: 2px 0; }
+.kb-deck .tn-row { flex-wrap: wrap; row-gap: 4px; }
+.kb-deck .tn-row.tn-wrap { align-items: flex-start; }
+.kb-deck .tn-row.tn-wrap .tn-k { padding-top: 6px; }
+.kb-deck .tn-k { width: 92px; }
+.kb-deck .tn-k.sm { width: auto; margin-left: 10px; }
+.kb-deck .tn-row > .seg { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.kb-deck .tn-strip { flex-wrap: wrap; }
+.kb-deck .tn-note { margin-top: 2px; }
+.kb-deck .kb-strip { margin: 4px 0; }
+.kb-deck .arp-body { height: auto; max-height: none; overflow: visible; padding-right: 0; }
+.kb-deck .seg.wrap { flex: 1 1 0; min-width: 0; }
+.kb-deck .kb-t { margin-bottom: 2px; }
+
+/* ===== [EN-TÊTE CLAVIER COMPACT] toutes les commandes sur UNE seule ligne =====
+   T1–T8, octave, REC, SUR GAMME, SÉQ. 1–16, ÉPINGLER, MÉMOIRE et TTS partagent le même rang.
+   Les touches sont plus basses et plus étroites ; les images se réduisent avec elles. */
+.scr.clav .kb-head { flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 3px; height: 40px; min-height: 0; }
+.scr.clav .kb-head > .key { flex: 0 0 auto; width: auto !important; height: 38px !important; min-width: 0; padding: 0 6px; }
+.scr.clav .kb-head > .key img { width: calc(100% + 14px) !important; height: calc(100% + 14px) !important; left: -7px !important; top: -7px !important; }
+.scr.clav .kb-head > .key.kb-trackbtn { flex: 1 1 0; max-width: 62px; padding: 0 2px; }
+.scr.clav .kb-head > .key.kb-arrow { flex: 0 0 30px; width: 30px !important; padding: 0; }
+.scr.clav .kb-head > .key.kb-actbtn { min-width: 46px; padding: 0 6px; }
+.scr.clav .kb-head > .key span { font-size: 10px; letter-spacing: .02em; }
+.scr.clav .kb-head > .key.kb-arrow span { font-size: 12px; }
+.scr.clav .kb-head .kb-tl b { font-size: 10px; }
+.scr.clav .kb-head .kb-tl i { font-size: 7px; max-width: 54px; letter-spacing: .01em; }
+.scr.clav .kb-head .kb-oct { flex: 0 0 72px; min-width: 72px; padding: 7px 3px; font-size: 12px; }
+
+/* ===== [CLAVIER RGB] le clavier de la page CLAVIER prend les couleurs RGB du clavier d'essai =====
+   Chaque touche porte --kb-c (teinte de sa note) : une LED au bas de la touche, et un halo coloré qui monte
+   quand elle est jouée. Les marques de gamme (pastilles .dot) restent au-dessus du halo. */
+.kb-felt { height: 3px; top: -3px; z-index: 4; background: linear-gradient(90deg, #ff5b5b, #ffd24a 22%, #4dff8f 44%, #43c8ff 66%, #b06bff 84%, #ff5b9b); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.kw { background: linear-gradient(180deg, #f5f5f1 0%, #e7e7e2 62%, #cbcbc4 100%); box-shadow: inset 0 -7px 9px rgba(0,0,0,.08), inset 1px 0 0 rgba(255,255,255,.9), inset -1px 0 0 rgba(0,0,0,.14), 0 2px 2px rgba(0,0,0,.45); }
+.kw.on { background: linear-gradient(180deg, #fafaf7 0%, #ecece7 62%, #d0d0c8 100%); box-shadow: inset 0 -2px 0 #c2c2ba, inset 0 8px 12px rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.4); }
+.kb { background: linear-gradient(180deg, #3c3c3c 0%, #1b1b1b 62%, #060606 100%); }
+.kb.on { background: linear-gradient(180deg, #2a2a2a, #151515 92%, #080808 100%); box-shadow: inset 0 -2px 0 #101010, 0 1px 2px rgba(0,0,0,.5); }
+.kw.zq { background: linear-gradient(180deg, #f1f1ed 0%, #e0e0db 62%, #c5c5be 100%); box-shadow: inset 0 -7px 9px rgba(0,0,0,.08), inset 1px 0 0 rgba(255,255,255,.9), inset -1px 0 0 rgba(0,0,0,.14), 0 2px 2px rgba(0,0,0,.45); }
+.kb.zq { background: linear-gradient(180deg, #383838 0%, #191919 62%, #050505 100%); }
+.kw.zq.on { background: linear-gradient(180deg, #f8f8f4 0%, #e8e8e3 62%, #ccccc4 100%); box-shadow: inset 0 -2px 0 #bebeb6, inset 0 8px 12px rgba(0,0,0,.08); }
+.kb.zq.on { background: linear-gradient(180deg, #262626, #131313 92%, #080808 100%); }
+.kw.out { background: linear-gradient(180deg, #dededa 0%, #cfcfca 62%, #b8b8b2 100%); }
+.kb.out { background: linear-gradient(180deg, #292929 0%, #161616 62%, #080808 100%); }
+.kw.zq b { color: #3f3f3a; }
+.kb.zq b { color: #e7e7e2; }
+.kw span, .kb span { z-index: 3; }
+.kw span { color: #4a4a45; }
+.kb span { color: #e8e8e2; }
+.kw .dot, .kb .dot, .zq .zled, .kw.zq b, .kb.zq b { z-index: 4; }
+.kw::before, .kb::before {
+  content: ''; position: absolute; left: 34%; right: 34%; bottom: 5px; height: 3px; z-index: 2; border-radius: 2px; pointer-events: none;
+  background: var(--kb-c, #fff); box-shadow: 0 0 6px var(--kb-c, #fff); opacity: .72;
+}
+.kb::before { left: 30%; right: 30%; bottom: 5px; height: 2px; }
+.kw.root::before, .kb.root::before { left: 22%; right: 22%; opacity: 1; box-shadow: 0 0 10px var(--kb-c, #fff), 0 0 18px var(--kb-c, #fff); }
+.kw.out::before, .kb.out::before { opacity: .18; box-shadow: none; }
+.kw.on::after, .kb.on::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 72%; pointer-events: none; border-radius: 0 0 6px 6px;
+  background: linear-gradient(0deg, var(--note-glow, var(--kb-c, #fff)) 0%, transparent 100%);
+  box-shadow: 0 0 18px var(--note-glow, var(--kb-c, #fff));
+  opacity: .9;
+}
+.kb.on::after { height: 88%; border-radius: 0 0 4px 4px; opacity: .85; }
+body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
+
+/* voyant d'arpège dans la barre de menus : sa place est toujours réservée, les onglets ne bougent pas */
+.kb-view::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 4px; vertical-align: 1px; border-radius: 50%; background: transparent; }
+.kb-view.arp-on::before { background: #ff6b5e; box-shadow: 0 0 6px #ff6b5e; }
+
+/* ===== [MENUS CLAVIER — PRÉSENTATION TYPE IMG2] =====
+   Onglets en boutons (actif clair), boutons fins cernés d'un filet clair, texte ambre agrandi.
+   Le contenu occupe la hauteur : les modes de jeu passent en deux colonnes, le bloc des pas
+   s'étire, et le clavier laisse la place nécessaire aux réglages. */
+
+/* 1. barre de menus : elle suit la couleur d'écran comme le reste de l'interface */
+.scr.clav .kb-views { height: 38px; align-items: center; gap: 4px; border-bottom: 1px solid rgba(var(--amb-rgb), .28); }
+.scr.clav .kb-deck-title { align-self: center; padding: 0 10px 0 2px; font: 700 12px var(--lbl); letter-spacing: .13em; color: var(--amb); text-shadow: 0 0 7px rgba(var(--amb-rgb), .35); }
+.scr.clav .kb-views .kb-view { align-self: center; height: 30px; margin-left: 2px; padding: 0 14px; border: 1px solid rgba(var(--amb-rgb), .45); border-radius: 5px; background: rgba(0, 0, 0, .25); box-shadow: none; color: var(--amb); font: 700 11px var(--lbl); letter-spacing: .08em; }
+.scr.clav .kb-views .kb-view:hover { border-color: rgba(var(--amb-rgb), .85); background: rgba(var(--amb-rgb), .09); color: var(--amb); }
+.scr.clav .kb-views .kb-view.on { background: var(--amb); border-color: var(--amb); color: #170F06; box-shadow: 0 0 14px rgba(var(--amb-rgb), .4), inset 0 1px 0 rgba(255,255,255,.35); text-shadow: none; }
+.scr.clav .kb-views .kb-view:not(.on)::after { display: none; }
+.kb-deck .kb-pane:not(.on) { display: none !important; }
+
+/* 2. dalle et panneaux */
+.scr.clav .kb-deck { display: flex; flex-direction: column; padding: 10px 10px 8px; border-radius: 6px; background: transparent; }
+.scr.clav .kb-deck .kb-pane.on { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.scr.clav .kb-deck .kb-pane.tonal.on,
+.scr.clav .kb-deck .kb-pane.arp-body.on { justify-content: space-between; gap: 3px; }
+
+/* 3. réglages : libellés ambre, boutons cernés, actif clair */
+.scr.clav .kb-deck .tn-row { flex-wrap: wrap; align-items: center; gap: 5px 8px; row-gap: 4px; margin: 2px 0; }
+.scr.clav .kb-deck .tn-row.tn-wrap { align-items: flex-start; }
+.scr.clav .kb-deck .tn-row.tn-wrap .tn-k { padding-top: 6px; }
+.scr.clav .kb-deck .tn-k { width: 112px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--amb); font: 700 12px var(--lbl); letter-spacing: .08em; line-height: 1.15; }
+.scr.clav .kb-deck .tn-k.sm { width: auto; margin-left: 14px; }
+.scr.clav .kb-deck .tn-row > .seg { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.scr.clav .kb-deck .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.scr.clav .kb-deck .seg.wrap { flex: 1 1 0; min-width: 0; }
+.scr.clav .kb-deck .sbtn {
+  box-sizing: border-box; min-width: 34px; min-height: 32px; padding: 4px 10px; border: 1px solid rgba(var(--amb-rgb), .5); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: var(--amb); font: 700 12px var(--lbl); letter-spacing: .02em; text-shadow: none; box-shadow: none; cursor: pointer; touch-action: none;
+}
+.scr.clav .kb-deck .sbtn:hover { border-color: rgba(var(--amb-rgb), .85); background: rgba(var(--amb-rgb), .08); }
+.scr.clav .kb-deck .sbtn.on { background: var(--amb); border-color: var(--amb); color: #170F06; box-shadow: 0 0 12px rgba(var(--amb-rgb), .4), inset 0 1px 0 rgba(255,255,255,.35); text-shadow: none; }
+.scr.clav .kb-deck .sbtn.down { background: rgba(var(--amb-rgb), .28); color: #FFE8C2; }
+.scr.clav .kb-deck .sbtn.sq { width: 42px; min-width: 42px; height: 38px; min-height: 38px; padding: 0; font-size: 18px; line-height: 1; }
+.scr.clav .kb-deck .tn-tr { min-width: 92px; font-size: 15px; }
+.scr.clav .kb-deck .tn-strip { flex-wrap: wrap; }
+.scr.clav .kb-deck .tn-note { margin-top: 2px; font: 400 12.5px/1.35 var(--lbl); color: rgba(var(--amb-rgb), .78); }
+.scr.clav .kb-deck .kb-lcd { min-width: 118px; font-size: 17px; }
+.scr.clav .kb-deck .kb-strip { gap: 4px; margin: 4px 0; }
+.scr.clav .kb-deck .kb-cell { height: 46px; }
+.scr.clav .kb-deck .kb-cell b { font-size: 9px; }
+.scr.clav .kb-deck .kb-cell span { font-size: 10px; }
+
+/* 4. enregistrement : les 16 pas prennent la hauteur restante */
+.scr.clav .kb-deck .kb-pane.rec-body.on { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(46px, 1fr) auto auto; align-content: stretch; gap: 8px 0; }
+.scr.clav .kb-deck .rec-body .kb-strip { align-self: stretch; margin: 0; }
+.scr.clav .kb-deck .rec-body .kb-strip .kb-cell { height: auto; min-height: 46px; }
+
+/* 5. arpège : les rangées se répartissent sur la hauteur */
+.scr.clav .kb-deck .arp-body .tn-row { margin: 0; }
+.scr.clav .kb-deck .arp-body .tn-row > .tn-k { width: 112px; }
+.scr.clav .kb-deck .arp-body .tn-row > .seg.wrap { flex: 1 1 auto; }
+
+/* 6. modes de jeu : deux colonnes, sélecteur de mode plein écran */
+.scr.clav .kb-deck .kb-pane.kb-pane-modes.on {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch; justify-content: stretch; gap: 12px 28px;
+}
+.scr.clav .kb-deck .kb-pane-modes.on > .seg.wrap { grid-column: 1 / -1; grid-row: 1; display: flex; width: 100%; gap: 6px; }
+.scr.clav .kb-deck .kb-pane-modes.on > .seg.wrap .sbtn { flex: 1 1 0; min-height: 38px; font-size: 13px; }
+.scr.clav .kb-deck .kb-pane-modes.on > .sm-sub { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: center; gap: 9px; min-height: 0; overflow: visible; }
+.scr.clav .kb-deck .kb-pane-modes.on > .sm-params { grid-column: 2; grid-row: 2; align-self: center; display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub .tn-k.sm { align-self: flex-start; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--amb); font: 700 12px var(--lbl); letter-spacing: .08em; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub > .seg.wrap { flex: 1 1 auto; width: 100%; align-self: stretch; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub > .seg.wrap .sbtn { flex: 1 1 0; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider { grid-template-columns: 84px 1fr 46px; gap: 8px; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider label { padding: 0; border: 0; background: none; color: var(--amb); font: 700 12px var(--lbl); letter-spacing: .04em; line-height: 1.2; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider .sm-v { font-size: 12px; }
+
+/* 7. équilibre écran : le clavier laisse assez de hauteur aux menus */
+html:not(.p4) .scr.pistes.pg-clav > .bottom { flex: 0 0 300px; height: 300px; }
+
+/* ===== [MÉMOIRE / TTS] menus sombres, pleins écran, sans papier millimétré =====
+   Même grammaire que l'écran CLAVIER : fond noir chaud, libellés ambre, boutons cernés et actif crème.
+   Les classes mem-pop, tts-pop et voix-pop sont posées sur la racine du menu par UI.pop (3e paramètre). */
+.pop.mem-pop, .pop.tts-pop, .pop.voix-pop {
+  background: radial-gradient(900px 380px at 50% -10%, rgba(var(--amb-rgb), .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+  color: #FFE7BE;
+  box-shadow: inset 0 0 0 1px rgba(242, 194, 122, .16), inset 0 0 70px rgba(0, 0, 0, .92);
+}
+.pop.mem-pop .pop-body, .pop.tts-pop .pop-body, .pop.voix-pop .pop-body { padding: 16px 18px 16px; }
+.pop.mem-pop .pop-x, .pop.tts-pop .pop-x, .pop.voix-pop .pop-x {
+  border: 1px solid rgba(242, 194, 122, .5); background: rgba(0, 0, 0, .28); color: #F2C27A; border-radius: 5px;
+}
+.pop.mem-pop .pop-x:active, .pop.tts-pop .pop-x:active, .pop.voix-pop .pop-x:active { background: #F2C27A; color: #170F06; }
+.pop.mem-pop .pop-t, .pop.tts-pop .pop-t, .pop.voix-pop .pop-t { color: #F2C27A; font: 800 15px var(--lbl); letter-spacing: .1em; }
+.pop.mem-pop .pop-s { color: rgba(242, 194, 122, .82); font: 700 12px var(--lbl); letter-spacing: .1em; }
+.pop.mem-pop .pop-v { color: #FFE7BE; font: 600 13.5px var(--lbl); }
+.pop.mem-pop .mem-n { color: rgba(242, 194, 122, .68); font: 500 12.5px/1.4 var(--lbl); }
+
+/* menus MÉMOIRE : onglets, boutons, champs, grilles */
+.pop.mem-pop .mem-head { align-items: center; gap: 8px 10px; padding-right: 56px; }
+.pop.mem-pop .mem-head .pop-t { margin-right: auto; font-size: 18px; }
+.pop.mem-pop .seg { display: flex; flex-wrap: wrap; gap: 5px; }
+.pop.mem-pop .seg .sbtn {
+  min-height: 34px; padding: 4px 10px; border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22);
+  color: #F2C27A; font: 700 12.5px var(--lbl); letter-spacing: .04em; box-shadow: none; text-shadow: none;
+}
+.pop.mem-pop .seg .sbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.mem-pop .seg .sbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.pop.mem-pop .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font-weight: 700; letter-spacing: .04em; text-shadow: none;
+}
+.pop.mem-pop .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.mem-pop .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.pop.mem-pop .pbtn.warn { color: #F0AA72; border-color: rgba(240, 170, 114, .55); }
+.pop.mem-pop .pbtn.down { background: rgba(242, 194, 122, .18); transform: translateY(1px); }
+.pop.mem-pop .mem-in {
+  height: 36px; background: #0C0A08; color: #FFE7BE; border: 1px solid rgba(242, 194, 122, .45); border-radius: 4px; box-shadow: inset 0 1px 4px rgba(0, 0, 0, .6);
+}
+.pop.mem-pop .mem-in:focus { outline: 1px solid rgba(242, 194, 122, .75); outline-offset: 1px; }
+.pop.mem-pop .mem-grid { gap: 5px; }
+.pop.mem-pop .mem-grid .pbtn { min-height: 34px; }
+.pop.mem-pop .slots { gap: 6px; }
+.pop.mem-pop .slot {
+  height: 64px; border: 1px solid rgba(242, 194, 122, .38); background: linear-gradient(180deg, #16130F, #0D0B09); color: #F2C27A;
+  box-shadow: none;
+}
+.pop.mem-pop .slot b { color: inherit; }
+.pop.mem-pop .slot span { color: rgba(242, 194, 122, .68); }
+.pop.mem-pop .slot.full { background: linear-gradient(180deg, #382B18, #1F180E); color: #FFE7BE; }
+.pop.mem-pop .slot.cur { background: linear-gradient(180deg, #FFF0C8, #E6BE7C); color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .45); }
+.pop.mem-pop .slot.cur span { color: #4B3415; }
+.pop.mem-pop .slot.pend { background: linear-gradient(180deg, #4A3316, #2A1D0D); color: #FFE7BE; }
+.pop.mem-pop .slot:active { transform: translateY(1px); box-shadow: none; }
+
+/* menus TTS : plein écran, la vue TTS occupe toute la hauteur */
+.pop.tts-pop .pop-body { display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px 16px; }
+.pop.tts-pop .tts-titre { flex: none; margin: 0 56px 6px 0; font-size: 15px; }
+.pop.tts-pop .par { flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: transparent; overflow-y: auto; }
+
+/* voix : liste sombre, même bouton que les autres menus */
+.pop.voix-pop .pop-body { padding: 16px 18px 16px; }
+.pop.voix-pop .pop-t:first-child { padding-right: 56px; }
+.pop.voix-pop .voix-aide { color: rgba(242, 194, 122, .72); font-size: 13px; }
+.pop.voix-pop .voix-grille .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A; box-shadow: none;
+  font-weight: 700;
+}
+.pop.voix-pop .voix-grille .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.voix-pop .voix-grille .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+
+/* vue TTS (popup, SAMPLER vue 8, portrait 4 pistes) : thème ambre du clavier */
+.par.fre {
+  --tb-magenta: #F2C27A; --tb-vert: #F2C27A; --tb-orange: #F2C27A; --tb-dim: #F2C27A; --tb-faint: #D9BD8F;
+  --tb-line: rgba(242, 194, 122, .42); --tb-dot: rgba(242, 194, 122, .55); --tb-ink: #FFE7BE;
+}
+.par.fre .kit-btn, .par.fre .kit-puce {
+  border-style: solid; border-width: 1px; border-color: rgba(242, 194, 122, .48); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: #F2C27A;
+}
+.par.fre .kit-puce { border-style: solid; padding: 3px 10px; }
+.par.fre .kit-btn:hover, .par.fre .kit-puce:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.par.fre .kit-btn.on, .par.fre .kit-puce.on {
+  background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611;
+  box-shadow: 0 0 12px rgba(242, 194, 122, .38);
+}
+.par.fre .fre-actions .kit-btn { flex: 1 1 auto; }
+.par.fre .fre-lab { color: #F2C27A; font-weight: 800; }
+.par.fre .fre-etat { flex: none; color: #FFE7BE; }
+.par.fre .fre-aide { color: rgba(242, 194, 122, .72); }
+.par.fre .fre-val { color: #FFE7BE; }
+.par.fre .par-txt { color: #FFE7BE; background: #0B0907; border-color: rgba(242, 194, 122, .45); }
+.par.fre .par-voix-nom { color: #FFE7BE; }
+.par.fre .par-az { flex: 1 1 auto; min-height: 0; gap: 8px; }
+.par.fre .par-az .par-rang { flex: 1 1 0; align-items: stretch; }
+.par.fre .par-az .kit-btn { min-width: 54px; }
+.par.fre .par-regl { align-content: space-evenly; }
+
+/* [TTS] voix et saisie sur la même page ; grille de voix compacte et clavier AZERTY réduit */
+.par-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(250px, 37%) minmax(0, 1fr); gap: 10px; }
+.par-work { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.par-voix-inline { min-height: 0; overflow-y: auto; padding-right: 8px; border-right: 1px solid rgba(242, 194, 122, .28); }
+.voix-titre { color: #F2C27A; font: 800 13px var(--sans); letter-spacing: .09em; margin: 10px 0 5px; }
+.voix-liste > .voix-titre:first-child { margin-top: 0; }
+.voix-liste .voix-grille { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; padding: 2px 0 8px; }
+.voix-liste .voix-grille .pbtn {
+  min-height: 34px; padding: 4px 8px; font-size: 13px; border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: #F2C27A; box-shadow: none; font-weight: 700;
+}
+.voix-liste .voix-grille .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.voix-liste .voix-grille .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.par-voix-inline .voix-titre { font-size: 11px; margin: 6px 0 3px; }
+.par-voix-inline .voix-grille { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; padding: 0 0 6px; }
+.par-voix-inline .voix-grille .pbtn { min-height: 28px; padding: 2px 5px; font-size: 11.5px; }
+.par-voix-inline .voix-aide { font-size: 11.5px; padding: 0 0 5px; }
+.par.fre .par-az { flex: 0 1 auto; gap: 4px; }
+.par.fre .par-az .par-rang { flex: 0 0 auto; align-items: center; }
+.par.fre .par-az .kit-btn { min-width: 38px; min-height: 32px; height: 32px; padding: 1px 4px; font-size: 14px; }
+@media (max-width: 760px) {
+  .par-cols { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .par-voix-inline { max-height: 42%; border-right: 0; border-bottom: 1px solid rgba(242, 194, 122, .28); padding: 0 0 6px; }
+}
+
+/* menu contextuel d'une séquence du CLAVIER : même fond sombre que les autres menus du clavier */
+.pop.clavier-pop {
+  background: radial-gradient(900px 380px at 50% -10%, rgba(var(--amb-rgb), .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+  color: #FFE7BE; box-shadow: inset 0 0 0 1px rgba(242, 194, 122, .16), inset 0 0 70px rgba(0, 0, 0, .92);
+}
+.pop.clavier-pop .pop-body { padding: 16px 18px; }
+.pop.clavier-pop .pop-t { color: #F2C27A; font: 800 15px var(--lbl); letter-spacing: .1em; }
+.pop.clavier-pop .pop-x { border: 1px solid rgba(242, 194, 122, .5); background: rgba(0, 0, 0, .28); color: #F2C27A; border-radius: 5px; }
+.pop.clavier-pop .pop-x:active { background: #F2C27A; color: #170F06; }
+.pop.clavier-pop .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font-weight: 700; letter-spacing: .04em;
+}
+.pop.clavier-pop .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.clavier-pop .pbtn.warn { color: #F0AA72; border-color: rgba(240, 170, 114, .55); }
+
+/* [FOND ÉCRAN] couleur de fond choisie dans RÉGLAGES › APPARENCE : le même fond pour tous les écrans de
+ * l'interface (grand écran, RÉGLAGES, CLAVIER, EFFETS, SAMPLER, BPM, formes d'onde…) et pour les 8 petits
+ * écrans des tranches. Sans la classe « fond-ecran » posée par CTRL.applyFondEcran, rien ne change. */
+html.fond-ecran .lcd,
+html.fond-ecran .ed-inner,
+html.fond-ecran .oled,
+html.fond-ecran .rscreen,
+html.fond-ecran .kb-scr,
+html.fond-ecran .mon,
+html.fond-ecran .kb-oct,
+html.fond-ecran .ps-ecran,
+html.fond-ecran .kit-dalle,
+html.fond-ecran .scr.pistes .ed-inner,
+html.fond-ecran.e8 .scr.pistes .ed-inner { background: var(--fond-ecran) !important; }

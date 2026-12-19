@@ -1,0 +1,58 @@
+/* TAMBOUR·5 — ANIMATION CRT DE DÉMARRAGE. Licence : GPL-3.0. */
+/* [CINÉMATIQUE] voile noir : rien n'est visible avant l'écran d'accueil TAMBOUR (elle-même posée
+   par interface/ui-base.js à la fin de UI.boot, une fois l'application construite). */
+#ecran-noir {
+  position: fixed; inset: 0; z-index: 100000; background: #000;
+  pointer-events: auto;
+}
+#ecran-noir.gone { display: none; }
+#crt-boot {
+  position: fixed; inset: 0; z-index: 100001;
+  display: none; align-items: center; justify-content: center; flex-direction: column;
+  background: radial-gradient(ellipse at 50% 45%, #17120c 0%, #080604 62%, #000 100%);
+  pointer-events: auto; overflow: hidden;
+}
+#crt-boot.on { display: flex; animation: crt-in .28s ease-out both; transition: opacity .35s ease-in; }
+#crt-boot.sortie { opacity: 0; }
+#crt-boot.gone { display: none; }
+#crt-boot .crt-scan {
+  position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 4px);
+  mix-blend-mode: multiply;
+}
+#crt-boot .crt-boot-word {
+  position: relative;
+  font: 900 clamp(46px, 12vw, 132px)/1 'Share Tech Mono', 'Courier New', monospace;
+  letter-spacing: .16em; color: #FFC25A; text-indent: .16em;
+  text-shadow: 0 0 8px rgba(var(--amb-rgb),.85), 0 0 28px rgba(255,120,20,.55), 0 0 80px rgba(255,90,10,.35);
+  animation: crt-flicker 2.1s steps(1) infinite;
+}
+#crt-boot .crt-boot-word::before,
+#crt-boot .crt-boot-word::after {
+  content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%;
+  color: #6FF3FF; opacity: .55; mix-blend-mode: screen;
+}
+#crt-boot .crt-boot-word::before { transform: translate(-3px, 1px); animation: crt-glitch-a 1.4s steps(2) infinite; }
+#crt-boot .crt-boot-word::after { color: #FF5470; transform: translate(3px, -1px); animation: crt-glitch-b 1.7s steps(2) infinite; }
+#crt-boot .crt-boot-sub {
+  margin-top: 18px; font: 600 clamp(10px, 1.4vw, 14px)/1 'Barlow Semi Condensed', sans-serif;
+  letter-spacing: .5em; color: rgba(255,214,150,.8); text-indent: .5em;
+  animation: crt-sub 2.2s ease-in-out infinite;
+}
+#crt-boot .crt-boot-err {
+  display: none; max-width: min(620px, 82vw); margin-top: 22px; text-align: center; white-space: pre-line;
+  font: 600 clamp(11px, 1.4vw, 14px)/1.45 'Barlow Semi Condensed', sans-serif;
+  letter-spacing: .06em; color: #FFD6A0;
+}
+#crt-boot .crt-boot-err:not(:empty) { display: block; }
+#crt-boot .crt-boot-line {
+  width: min(460px, 62vw); height: 1px; margin-top: 18px;
+  background: linear-gradient(90deg, transparent, #FFB13D, #FF5470, #6FF3FF, transparent);
+  animation: crt-line 1.8s ease-in-out infinite;
+}
+@keyframes crt-in { from { opacity: 0; filter: brightness(3) blur(4px); } to { opacity: 1; filter: brightness(1) blur(0); } }
+@keyframes crt-flicker { 0%,100% { opacity: 1; } 7% { opacity: .72; } 8% { opacity: 1; } 43% { opacity: .9; } 44% { opacity: .55; } 45% { opacity: 1; } 91% { opacity: .8; } }
+@keyframes crt-glitch-a { 0%,88%,100% { clip-path: inset(0 0 92% 0); } 90% { clip-path: inset(18% 0 61% 0); } 92% { clip-path: inset(54% 0 22% 0); } 94% { clip-path: inset(3% 0 83% 0); } }
+@keyframes crt-glitch-b { 0%,84%,100% { clip-path: inset(71% 0 8% 0); } 86% { clip-path: inset(12% 0 70% 0); } 88% { clip-path: inset(39% 0 41% 0); } 90% { clip-path: inset(0 0 88% 0); } }
+@keyframes crt-sub { 0%,100% { opacity: .55; } 50% { opacity: .95; } }
+@keyframes crt-line { 0%,100% { opacity: .35; transform: scaleX(.65); } 50% { opacity: 1; transform: scaleX(1); } }

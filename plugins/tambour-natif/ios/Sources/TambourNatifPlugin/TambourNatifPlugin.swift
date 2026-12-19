@@ -1,0 +1,1158 @@
+// TAMBOUR — module natif pour iPad (Capacitor 8).
+//  • Ableton Link (LinkKit) : tempo, temps et phase, lecture / arrêt partagés entre les iPad du même Wi-Fi.
+//    La page lit l'état (linkState) une trentaine de fois par seconde et cale le séquenceur dessus (www/interface/ui-link.js).
+//  • MIDI réseau : la session CoreMIDI « réseau » est ouverte au démarrage ; elle apparaît comme un appareil MIDI ordinaire
+//    (rôle TÉLÉCOMMANDE, table TAMBOUR RÉSEAU sur le canal 16).
+//  • Manettes (GameController) : essai de ce qu'iOS voit des manettes (Joy-Con…), état lu par la page à intervalles réguliers
+//    (RÉGLAGES › ESSAI MANETTES, www/interface/ui-manettes.js). Diagnostic : rien n'est affecté.
+// Licence : GPL-3.0. LinkKit : licence d'Ableton (à vérifier avant toute diffusion de l'app).
+import Foundation
+import UIKit
+import CoreMIDI
+import AVFoundation
+import AudioToolbox
+import Capacitor
+import GameController
+import LinkKit
+import MixfaderPont
+
+@objc(TambourNatifPlugin)
+public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TambourNatifPlugin"
+    public let jsName = "TambourNatif"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "linkEnable", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetTempo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetPlaying", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetEnabled", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetStartStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetwork", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkList", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkConnect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkDisconnect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "audioRoute", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tcStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tcStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tcSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "usbState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "djSession", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "devInfo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "audioBuffer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "mixfaderStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "mixfaderStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manettes", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manettesEtat", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manettesArreter", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "entreeExterne", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "entreeChoisie", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "entreeEtat", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "micStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "micStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "veille", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var link: ABLLinkRef?
+    private var quantum: Double = 4
+    private var routePending = false
+    // iOS a refusé « haut-parleur + entrée platine » (il a pris le micro) : la sortie reste sur la platine, jusqu'au prochain branchement
+    private var spkFail = false
+    // [VINYLE] lecture native du timecode
+    private var tcEngine: AVAudioEngine?
+    private var tcTimer: DispatchSourceTimer?
+    private var mfx: TBMixfader?
+    private var tcWanted = false
+    private var micExterne = false   // [FREDONNE] prise au micro externe en cours : l'entrée reste sur l'appareil externe
+    // [FREDONNE] verrou d'entrée : le port choisi par la page (nom iOS), réaffirmé tant que la prise dure.
+    // iOS remet preferredInput à zéro à chaque changement de catégorie / de route, et WebKit (getUserMedia) peut
+    // remettre le micro interne : sans ce verrou, le dongle Lightning/Bluetooth ne tient pas.
+    private var micActif = false
+    private var micNom: String?
+    private var micType: String?
+    private var micTimer: DispatchSourceTimer?
+    // [FREDONNE] repli : l'entrée choisie a disparu (lavalier débranché) → on enregistre avec le micro de l'iPad.
+    // « fige » : pendant une prise, on ne change plus d'entrée tout seul (un dongle rebranché attend la prise suivante).
+    private var micRepli = false
+    private var micFige = false
+    // [FREDONNE] enregistrement natif de la prise : WebKit ignore le dongle Lightning/Bluetooth (bug 211192),
+    // AVAudioRecorder enregistre le port verrouillé ; la page décode le WAV et l'analyse comme avant.
+    private var enregistreur: AVAudioRecorder?
+    private var enregistreurFichier: URL?
+    private var enregistreurNiveau: DispatchSourceTimer?
+    // [FREDONNE · COURBE] position de lecture du PCM déjà envoyé à la page pendant la prise native
+    private var pcmDebut = -1
+    private var pcmLu = 0
+    private var tcLastStart = Date.distantPast
+    private var wantedBuffer: Double = 0   // [TAMPON] secondes, demandé par la page (RÉGLAGES › AUDIO › LATENCE) ; 0 = laisser iOS
+    private let tcDec = TCDecoder()
+    // [MANETTES] essai : manettes dont nous avons allumé les capteurs de mouvement (éteints à l'arrêt)
+    private var manCapteurs = Set<ObjectIdentifier>()
+
+    override public func load() {
+        // MIDI réseau ouvert d'office : les autres iPad (et les Mac) peuvent s'y connecter
+        let s = MIDINetworkSession.default()
+        s.isEnabled = true
+        s.connectionPolicy = .anyone
+        // [MODULE DJ] la session iOS n'est plus touchée au lancement : la page appelle djSession() seulement si le module DJ est allumé
+        NotificationCenter.default.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(tcConfigChanged(_:)), name: .AVAudioEngineConfigurationChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        // [PAD K16-N3 NATIF] le pad remappé en touches clavier (F13–F24, Insert, Home, PageUp, Delete) est lu ici :
+        // WKWebView ne transmet pas toujours les keydown d'un clavier externe (WebKit 149054). GCKeyboard les donne.
+        NotificationCenter.default.addObserver(self, selector: #selector(clavierChange(_:)), name: .GCKeyboardDidConnect, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(clavierChange(_:)), name: .GCKeyboardDidDisconnect, object: nil)
+        configurerClavier()
+    }
+
+    @objc private func clavierChange(_ n: Notification) {
+        DispatchQueue.main.async { self.configurerClavier() }
+    }
+
+    private func configurerClavier() {
+        guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
+        input.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            DispatchQueue.main.async {
+                self?.notifyListeners("clavierNatif", data: ["code": keyCode.rawValue, "pressed": pressed])
+            }
+        }
+    }
+
+    // ============ [TAMPON] taille du tampon de sortie ============
+    // Le moteur web d'iOS 15 demande 128 échantillons (2,9 ms) quoi que dise la page : trop court pour un vieil iPad, le son
+    // décroche des dizaines de fois par seconde (on l'entend comme de la saturation). On redemande le tampon voulu, et on le
+    // redemande après chaque reprise (interruption, changement de sortie, fin du vinyle), car WebKit remet le sien en repartant.
+    @objc func audioBuffer(_ call: CAPPluginCall) {
+        let ms = call.getDouble("ms") ?? 0
+        let force = call.getBool("force") ?? false
+        DispatchQueue.main.async {
+            self.wantedBuffer = max(0, min(0.1, ms / 1000))
+            self.applyBuffer(force: force)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (force ? 0.8 : 0.4)) {
+                let av = AVAudioSession.sharedInstance()
+                call.resolve(["tamponMs": av.ioBufferDuration * 1000, "frequence": av.sampleRate])
+            }
+        }
+    }
+
+    // Sans « force » : demande simple, utile juste avant ou autour d'une reconfiguration naturelle de l'E/S (branchement,
+    // reprise, fin du vinyle). Avec « force » : iOS n'applique la préférence qu'à une (ré)configuration de l'E/S ; tant que
+    // l'unité de WebKit tourne sur le haut-parleur intégré, la demande reste lettre morte (WebKit a posé la sienne à
+    // l'ouverture du contexte : 128 échantillons). On désactive puis réactive la session : l'E/S repart et prend la dernière
+    // préférence posée (ordre d'Apple, QA1631 : préférence posée session inactive, puis activation, puis VÉRIFIER la valeur).
+    private func applyBuffer(force: Bool = false) {
+        guard wantedBuffer > 0, tcEngine == nil else { return }   // le vinyle garde son tampon court tant qu'il tourne
+        let av = AVAudioSession.sharedInstance()
+        if micActif {   // [FREDONNE] ne jamais désactiver la session pendant une prise : cela remet l'entrée à zéro
+            if wantedBuffer > 0 { try? av.setPreferredIOBufferDuration(wantedBuffer) }
+            return
+        }
+        if !force {
+            let got = av.ioBufferDuration
+            if got > wantedBuffer * 0.9 && got < wantedBuffer * 1.1 { return }   // déjà accordé : ne pas relancer WebKit
+            try? av.setPreferredIOBufferDuration(wantedBuffer)
+            return
+        }
+        try? av.setActive(false)
+        try? av.setPreferredIOBufferDuration(wantedBuffer)
+        try? av.setActive(true)
+    }
+
+    @objc private func audioInterrupted(_ n: Notification) {
+        let raw = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
+        if AVAudioSession.InterruptionType(rawValue: raw) == .ended {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.applyBuffer() }
+        }
+    }
+
+    // [FREDONNE] prise au micro externe : le verrou d'entrée est décrit plus bas. « entreeExterne » reste pour
+    // les pages d'une ancienne version de l'app : elle choisit automatiquement le meilleur appareil externe.
+    @objc func entreeExterne(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            self.micActif = on
+            self.micNom = nil
+            self.micType = nil
+            self.micExterne = on
+            self.micRepli = false
+            self.micFige = false
+            if on { self.armerMicro() } else { self.desarmMicro() }
+            let av = AVAudioSession.sharedInstance()
+            call.resolve([
+                "entrees": self.listePorts(av.availableInputs ?? []),
+                "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                "ok": self.micRouteOk()
+            ])
+        }
+    }
+
+    // [FREDONNE] choix précis de l'entrée (nom du port iOS, ou AUTO). La page appelle cette méthode AVANT
+    // getUserMedia, puis de nouveau après, et le verrou se réaffirme tout seul pendant la prise.
+    @objc func entreeChoisie(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        let auto = call.getBool("auto") ?? false
+        let nom = (call.getString("nom") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let type = (call.getString("type") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        DispatchQueue.main.async {
+            self.micActif = on
+            self.micNom = (on && !auto && !nom.isEmpty) ? nom : nil
+            self.micType = (on && !auto && !type.isEmpty) ? type : nil
+            self.micExterne = on
+            self.micRepli = false
+            self.micFige = false
+            if on { self.armerMicro() } else { self.desarmMicro() }
+            // [REPLI] l'entrée mémorisée par la page n'existe plus (lavalier débranché) : on ne la cherche pas
+            // pendant tout le reste de la session, on repasse au micro de l'iPad et on prévient la page.
+            if on && self.verifierEntree() { self.annoncerMicro(perdu: true) }
+            call.resolve(self.etatMicro(AVAudioSession.sharedInstance()))
+        }
+    }
+
+    @objc func entreeEtat(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(self.etatMicro(AVAudioSession.sharedInstance()))
+        }
+    }
+
+    private func etatMicro(_ av: AVAudioSession) -> [String: Any] {
+        [
+            "actif": micActif,
+            "ok": micRouteOk(),
+            "voulu": micNom ?? "AUTO",
+            "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+            "externe": av.currentRoute.inputs.contains { self.estExterne($0.portType) },
+            "repli": micRepli,
+            "entrees": listePorts(av.availableInputs ?? []),
+            "categorie": av.category.rawValue
+        ]
+    }
+
+    private func listePorts(_ list: [AVAudioSessionPortDescription]) -> [[String: String]] {
+        list.map { ["type": $0.portType.rawValue, "name": $0.portName] }
+    }
+
+    // ============ [FREDONNE] VERROU D'ENTRÉE ============
+    // iOS ne sait pas garder « entrée externe + haut-parleur » : dès que la sortie est le haut-parleur, l'entrée
+    // repasse au micro interne. On ne force donc JAMAIS le haut-parleur pendant une prise ; on laisse la sortie
+    // suivre l'entrée (un dongle Lightning/Bluetooth a sa propre sortie, comme le fait Voice Memos).
+    private func armerMicro() {
+        let av = AVAudioSession.sharedInstance()
+        if av.category != .playAndRecord {
+            try? av.setCategory(.playAndRecord, mode: .default,
+                                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+        }
+        try? av.setActive(true)
+        _ = appliquerMicro()
+        micTimer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        t.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(400))
+        t.setEventHandler { [weak self] in
+            guard let self = self, self.micActif else { return }
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playAndRecord {   // WebKit n'a pas (encore) posé la catégorie : on la pose
+                try? session.setCategory(.playAndRecord, mode: .default,
+                                         options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+                try? session.setActive(true)
+            }
+            guard session.category == .playAndRecord else { return }
+            if !self.micRouteOk() {
+                // [REPLI] le dongle a disparu : on lâche le verrou et on laisse le micro de l'iPad prendre la main.
+                if self.verifierEntree() { self.annoncerMicro(perdu: true) }
+                _ = self.appliquerMicro()
+            }
+        }
+        t.resume()
+        micTimer = t
+    }
+
+    private func desarmMicro() {
+        micActif = false
+        micTimer?.cancel(); micTimer = nil
+        micNom = nil; micType = nil
+        micRepli = false; micFige = false
+    }
+
+    @discardableResult
+    private func appliquerMicro() -> Bool {
+        guard micActif else { return false }
+        let av = AVAudioSession.sharedInstance()
+        guard av.category == .playAndRecord else { return false }
+        // prise en cours : l'entrée ne doit pas changer sous l'AVAudioRecorder (le dongle rebranché attend la suivante)
+        if micFige { return !av.currentRoute.inputs.isEmpty }
+        if let port = portMicro(av) {
+            if av.preferredInput?.uid != port.uid { try? av.setPreferredInput(port) }
+            // [BLUETOOTH] setPreferredInput(HFP) amène la sortie sur le casque HFP ; forcer le haut-parleur ici
+            // (overrideOutputAudioPort) ferait revenir iOS sur le micro interne.
+            return av.currentRoute.inputs.contains { $0.uid == port.uid }
+        }
+        // AUTO sans appareil externe : le micro de l'iPad est la bonne entrée. On relâche un ancien verrou
+        // (sinon iOS garde une préférence morte après le débranchement du lavalier).
+        if av.preferredInput != nil { try? av.setPreferredInput(nil) }
+        return !av.currentRoute.inputs.isEmpty
+    }
+
+    private func estExterne(_ type: AVAudioSession.Port) -> Bool {
+        type == .usbAudio || type == .bluetoothHFP || type == .bluetoothLE || type == .headsetMic || type == .lineIn
+    }
+
+    // un libellé qui désigne le micro de l'iPad : le portName iOS peut différer du libellé WebKit.
+    private func nomInterne(_ nom: String) -> Bool {
+        let bas = nom.lowercased()
+        return bas.contains("ipad") || bas.contains("iphone") || bas.contains("built-in") || bas.contains("intégr") || bas.contains("internal")
+    }
+
+    private func portMicro(_ av: AVAudioSession) -> AVAudioSessionPortDescription? {
+        let dispo = av.availableInputs ?? []
+        if let nom = micNom {
+            if let p = dispo.first(where: { $0.portName.compare(nom, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) { return p }
+            if let p = dispo.first(where: { $0.portName.range(of: nom, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { return p }
+            if let type = micType, let p = dispo.first(where: { $0.portType.rawValue == type }) { return p }
+            // le libellé WebKit peut différer du portName iOS : s'il n'y a QU'UN appareil externe, c'est forcément lui.
+            let interne = nomInterne(nom)
+            let externes = dispo.filter { $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn }
+            if interne { return dispo.first(where: { $0.portType == .builtInMic }) }
+            if externes.count == 1 { return externes[0] }
+            return nil   // choix précis : ne pas prendre un autre appareil à sa place
+        }
+        // AUTO : le dongle Lightning/Bluetooth (souvent USB, casque ou HFP) plutôt que le micro interne.
+        return dispo.first(where: { $0.portType == .usbAudio })
+            ?? dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn })
+    }
+
+    private func micRouteOk() -> Bool {
+        guard micActif else { return false }
+        let av = AVAudioSession.sharedInstance()
+        guard av.category == .playAndRecord else { return false }
+        if micNom != nil {
+            guard let p = portMicro(av) else { return false }
+            return av.currentRoute.inputs.contains { $0.uid == p.uid }
+        }
+        // AUTO : le micro externe s'il y en a un ; sinon le micro de l'iPad est une entrée valable
+        // (c'est le repli normal quand le lavalier est débranché, pas une erreur).
+        if let p = portMicro(av) { return av.currentRoute.inputs.contains { $0.uid == p.uid } }
+        return !av.currentRoute.inputs.isEmpty
+    }
+
+    // [FREDONNE] l'entrée choisie n'est plus présentée par iOS (lavalier débranché) : on repasse en AUTO, donc au
+    // micro de l'iPad. Renvoie vrai si le verrou vient d'être lâché (pour prévenir la page une seule fois).
+    @discardableResult
+    private func verifierEntree() -> Bool {
+        guard micActif else { return false }
+        guard micNom != nil || micType != nil else { return false }
+        let av = AVAudioSession.sharedInstance()
+        let dispo = av.availableInputs ?? []
+        guard !dispo.isEmpty else { return false }   // route pas encore stable : ne pas conclure
+        guard portMicro(av) == nil else { return false }
+        micNom = nil
+        micType = nil
+        micRepli = true
+        try? av.setPreferredInput(nil)
+        return true
+    }
+
+    // état « micro » poussé à la page quand la route change (débranchement, rebranchement) : elle met à jour
+    // l'étiquette de l'onglet MICRO et remet son choix sur AUTO sans attendre le prochain TESTER/ENREGISTRER.
+    private func annoncerMicro(perdu: Bool) {
+        let av = AVAudioSession.sharedInstance()
+        notifyListeners("micRoute", data: [
+            "actif": micActif,
+            "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+            "externe": av.currentRoute.inputs.contains { self.estExterne($0.portType) },
+            "voulu": micNom ?? "AUTO",
+            "repli": micRepli,
+            "perdu": perdu
+        ])
+    }
+
+    // ============ [FREDONNE] ENREGISTREMENT NATIF DE LA PRISE ============
+    // WebKit peut annoncer le bon micro et capturer celui de l'iPad (bug 211192, toujours ouvert sur iPadOS 18) :
+    // la prise est donc enregistrée par AVAudioRecorder sur le port verrouillé, puis renvoyée en WAV à la page.
+    @objc func micStart(_ call: CAPPluginCall) {
+        let nom = (call.getString("nom") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let auto = call.getBool("auto") ?? false
+        let sec = max(0.5, min(60, call.getDouble("sec") ?? 10))
+        DispatchQueue.main.async {
+            self.micActif = true
+            self.micNom = (!auto && !nom.isEmpty) ? nom : nil
+            self.micType = nil
+            self.micExterne = true
+            self.micRepli = false
+            self.micFige = false
+            self.armerMicro()
+            let session = AVAudioSession.sharedInstance()
+            // [REPLI] le lavalier a été débranché depuis le dernier choix : on enregistre avec le micro de
+            // l'iPad au lieu de refuser la prise. La page reçoit « repli » et remet son choix sur AUTO.
+            if self.verifierEntree() {
+                _ = self.appliquerMicro()
+                self.annoncerMicro(perdu: true)
+            }
+            guard session.category == .playAndRecord, !session.currentRoute.inputs.isEmpty else {
+                let dispo = (session.availableInputs ?? []).map { $0.portName + " (" + $0.portType.rawValue + ")" }.joined(separator: " · ")
+                call.reject("MICRO INDISPONIBLE · VÉRIFIEZ L’AUTORISATION (RÉGLAGES › TAMBOUR)"
+                            + (dispo.isEmpty ? "" : " · DISPO : " + dispo)); return
+            }
+            self.enregistreur?.stop()
+            self.enregistreur = nil
+            self.arreterNiveauMicro()
+            // une prise précédente abandonnée (micro retiré pendant un test) ne doit pas laisser de WAV temporaire
+            if let ancien = self.enregistreurFichier { try? FileManager.default.removeItem(at: ancien) }
+            self.enregistreurFichier = nil
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("fredonne-\(UUID().uuidString).wav")
+            guard let r = self.nouvelEnregistreur(url) else {
+                call.reject("ENREGISTREMENT NATIF IMPOSSIBLE"); return
+            }
+            self.enregistreur = r
+            self.micFige = true   // l'entrée est arrêtée pour toute la prise
+            self.enregistreurFichier = url
+            self.pcmDebut = -1
+            self.pcmLu = 0
+            self.demarrerNiveauMicro()
+            // la prise s'arrête seule à la fin ; la page lit le fichier un peu après (micStop)
+            DispatchQueue.main.asyncAfter(deadline: .now() + sec) { [weak self] in
+                guard let self = self, self.enregistreur === r else { return }
+                r.stop()
+                self.enregistreur = nil
+                self.micFige = false
+                self.arreterNiveauMicro()
+                self.notifyListeners("micFini", data: ["ok": true])
+            }
+            call.resolve(["ok": true, "sr": 24000, "sec": sec,
+                          "entree": session.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                          "externe": session.currentRoute.inputs.contains { self.estExterne($0.portType) },
+                          "repli": self.micRepli,
+                          "voulu": self.micNom ?? "AUTO"])
+        }
+    }
+
+    private func nouvelEnregistreur(_ url: URL) -> AVAudioRecorder? {
+        // 24 kHz mono 16 bits : suffisant pour la voix et les percussions, deux fois plus léger à renvoyer en base64.
+        for sr in [24000.0, 44100.0] {
+            let reglages: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                AVSampleRateKey: sr,
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ]
+            if let r = try? AVAudioRecorder(url: url, settings: reglages) {
+                r.isMeteringEnabled = true
+                if r.prepareToRecord(), r.record() { return r }
+            }
+        }
+        return nil
+    }
+
+    @objc func micStop(_ call: CAPPluginCall) {
+        let garder = call.getBool("garder") ?? true
+        DispatchQueue.main.async {
+            let session = AVAudioSession.sharedInstance()
+            self.enregistreur?.stop()
+            self.enregistreur = nil
+            self.micFige = false
+            self.arreterNiveauMicro()
+            var res: [String: Any] = [
+                "entree": session.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                "externe": session.currentRoute.inputs.contains { self.estExterne($0.portType) },
+                "repli": self.micRepli,
+                "voulu": self.micNom ?? "AUTO"
+            ]
+            guard let url = self.enregistreurFichier else {
+                res["ok"] = false; res["data"] = ""
+                call.resolve(res); return
+            }
+            self.enregistreurFichier = nil
+            let data = garder ? ((try? Data(contentsOf: url))?.base64EncodedString() ?? "") : ""
+            try? FileManager.default.removeItem(at: url)
+            res["ok"] = garder ? !data.isEmpty : true
+            res["data"] = data
+            call.resolve(res)
+        }
+    }
+
+    private func demarrerNiveauMicro() {
+        enregistreurNiveau?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        t.schedule(deadline: .now() + .milliseconds(80), repeating: .milliseconds(100))
+        t.setEventHandler { [weak self] in
+            guard let self = self, let r = self.enregistreur else { return }
+            // arrêt non demandé (lavalier retiré, interruption) : on le signale pour que la page finalise la
+            // prise ou relance le test sur le micro de l'iPad, au lieu de laisser un vumètre à zéro.
+            if !r.isRecording {
+                self.enregistreur = nil
+                self.micFige = false
+                self.arreterNiveauMicro()
+                _ = self.verifierEntree()
+                self.annoncerMicro(perdu: true)
+                self.notifyListeners("micFini", data: ["ok": true, "perdu": true])
+                return
+            }
+            r.updateMeters()
+            let n = pow(10.0, Double(r.averagePower(forChannel: 0)) / 20.0)
+            let c = pow(10.0, Double(r.peakPower(forChannel: 0)) / 20.0)
+            var data: [String: Any] = ["niveau": n, "crete": c]
+            // [COURBE] on envoie aussi les nouveaux échantillons PCM : la page trace la hauteur pendant la prise
+            // native, sans repasser par WebKit (qui capte le mauvais micro sur iPad).
+            if let pcm = self.lirePcm() {
+                data["pcm"] = pcm
+                data["sr"] = 24000
+            }
+            self.notifyListeners("micNiveau", data: data)
+        }
+        t.resume()
+        enregistreurNiveau = t
+    }
+
+    // [FREDONNE · COURBE] relit la fin du WAV en cours et rend les nouveaux échantillons PCM en base64.
+    // L'en-tête RIFF est repéré une fois (« data » + taille sur 4 octets) ; on ne renvoie que des paires d'octets.
+    private func lirePcm() -> String? {
+        guard let url = enregistreurFichier, let d = try? Data(contentsOf: url), d.count > 44 else { return nil }
+        if pcmDebut < 0 {
+            let sig = Data("data".utf8)
+            let fin = min(d.count, 65536)
+            guard fin > 16, let r = d.range(of: sig, options: [], in: 12..<fin) else { return nil }
+            pcmDebut = r.upperBound + 4            // « data », taille du chunk (4 octets), puis les échantillons
+            pcmLu = pcmDebut
+        }
+        let dispo = d.count - pcmLu
+        let n = (dispo / 2) * 2
+        guard n > 0 else { return nil }
+        let pcm = d.subdata(in: pcmLu..<(pcmLu + n))
+        pcmLu += n
+        return pcm.base64EncodedString()
+    }
+
+    private func arreterNiveauMicro() {
+        enregistreurNiveau?.cancel()
+        enregistreurNiveau = nil
+    }
+
+    // écran gardé allumé tant que l'app est ouverte (la veille de l'iPad arrête le jeu) ; RÉGLAGES › AUDIO › ÉCRAN ALLUMÉ
+    @objc func veille(_ call: CAPPluginCall) {
+        let bloquee = call.getBool("bloquee") ?? true
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = bloquee
+            call.resolve()
+        }
+    }
+
+    // [DÉVELOPPEUR] l'appareil et la session audio réelle (tampon, fréquence, sorties), pour les rapports de test
+    @objc func devInfo(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var u = utsname()
+            uname(&u)
+            let modele = Mirror(reflecting: u.machine).children.reduce("") { acc, e in
+                guard let v = e.value as? Int8, v != 0 else { return acc }
+                return acc + String(UnicodeScalar(UInt8(bitPattern: v)))
+            }
+            let av = AVAudioSession.sharedInstance(), pi = ProcessInfo.processInfo
+            call.resolve([
+                "modele": modele,
+                "systeme": UIDevice.current.systemName + " " + UIDevice.current.systemVersion,
+                "memoireMo": Int(pi.physicalMemory / 1_048_576),
+                "coeurs": pi.activeProcessorCount,
+                "thermique": ["normal", "chaud", "très chaud", "critique"][min(3, pi.thermalState.rawValue)],
+                "economieEnergie": pi.isLowPowerModeEnabled,
+                "frequenceMaterielle": av.sampleRate,
+                "tamponMs": av.ioBufferDuration * 1000,
+                "latenceSortieMs": av.outputLatency * 1000,
+                "categorie": av.category.rawValue,
+                "mode": av.mode.rawValue,
+                "sorties": av.currentRoute.outputs.map { $0.portType.rawValue + " · " + $0.portName },
+                "entrees": av.currentRoute.inputs.map { $0.portType.rawValue + " · " + $0.portName }
+            ])
+        }
+    }
+
+    // [MODULE DJ] session de départ du DJ ; la page la change ensuite : « playback » au repos, « play-and-record » quand l'entrée vinyle sert
+    // rec = false : lecture seule, micro fermé (iOS 15 : la page ne sait pas remettre « playback » ; le vinyle rouvrira l'entrée)
+    @objc func djSession(_ call: CAPPluginCall) {
+        let rec = call.getBool("rec") ?? true
+        DispatchQueue.main.async {
+            let av = AVAudioSession.sharedInstance()
+            if rec { try? av.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers]) }
+            else { try? av.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
+            try? av.setActive(true)
+            self.scheduleRoute()
+            call.resolve()
+        }
+    }
+
+    // on n'agit qu'à l'arrivée ou au départ d'un appareil ; un changement de catégorie (provoqué par la page ou par nous)
+    // ne re-annonce pas « usb » : l'état renvoyé dépendait de la route que notre override venait de changer (boucle).
+    // Le chemin vinyle garde sa réévaluation de route (scheduleRoute), et le tampon est redemandé tôt puis re-vérifié.
+    @objc private func audioRouteChanged(_ n: Notification) {
+        let raw = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+        let reason = AVAudioSession.RouteChangeReason(rawValue: raw) ?? .unknown
+        // [FREDONNE] un changement de route (branchement, catégorie, reprise) remet preferredInput à zéro :
+        // on réaffirme le verrou tout de suite, puis une fois de plus après la reconfiguration de WebKit.
+        DispatchQueue.main.async {
+            guard self.micActif else { return }
+            // [REPLI] l'appareil verrouillé vient d'être retiré (lavalier débranché) : on lâche le verrou pour que
+            // le micro de l'iPad prenne la main, et on prévient la page (étiquette + choix remis sur AUTO).
+            if reason == .oldDeviceUnavailable {
+                let perdu = self.verifierEntree()
+                self.annoncerMicro(perdu: perdu)
+            }
+            _ = self.appliquerMicro()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if self.micActif { _ = self.appliquerMicro() } }
+        }
+        if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
+            spkFail = false
+            DispatchQueue.main.async { self.notifyListeners("usb", data: ["on": self.usbPresent()]) }
+            scheduleRoute()
+        } else if reason == .categoryChange {
+            scheduleRoute()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.applyBuffer() }   // [TAMPON]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8)  { self.applyBuffer() }
+    }
+
+    // regroupé et appliqué un peu après : WebKit règle d'abord sa propre session (ouverture de l'entrée), on passe derrière lui
+    private func scheduleRoute() {
+        DispatchQueue.main.async {
+            if self.routePending { return }
+            self.routePending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.routePending = false; self.applyRoute() }
+        }
+    }
+
+    // sortie de la platine : iOS l'annonce en « USB », ou en « casque » / « sortie ligne » quand la carte son de la platine
+    // se déclare ainsi. On ne retient QUE le port dont le nom correspond à celui de l'entrée USB : un casque filaire
+    // de l'utilisateur n'est pas la platine (sinon on forçait le haut-parleur pendant qu'il écoute son casque).
+    private func deckOut() -> Bool {
+        let av = AVAudioSession.sharedInstance()
+        guard let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return false }
+        return av.currentRoute.outputs.contains { o in
+            if o.portType == .usbAudio { return true }
+            return (o.portType == .headphones || o.portType == .lineOut) && o.portName == usbIn.portName
+        }
+    }
+
+    private func usbPresent() -> Bool {
+        let av = AVAudioSession.sharedInstance()
+        // [BOUCLE] ne plus lire currentRoute.outputs : l'override de la sortie modifie cette route, ce qui faisait
+        // repartir l'événement « usb » (bascule play-and-record ↔ playback en boucle avec un DAC de sortie seule)
+        return av.currentRoute.inputs.contains { $0.portType == .usbAudio }
+            || (av.availableInputs?.contains { $0.portType == .usbAudio } ?? false)
+    }
+
+    // platine USB branchée : iOS envoie aussi le son vers elle (elle a une sortie), d'où le son coupé. En « play-and-record »
+    // (la page y passe dès qu'un appareil USB est là), on ramène la sortie sur le haut-parleur :
+    //  • platine non lue : haut-parleur forcé, SAUF si iOS engage le micro intégré (traitement « voix » sur la sortie : on revient) ;
+    //  • platine lue (vinyle) : iOS ne sait pas « entrée platine + haut-parleur » (le haut-parleur entraîne le micro de l'iPad) :
+    //    on ne force rien, l'écoute se fait par la sortie casque de la platine.
+    private func applyRoute() {
+        let av = AVAudioSession.sharedInstance()
+        if micActif { _ = appliquerMicro(); return }   // [FREDONNE] l'entrée verrouillée est prioritaire, pas de haut-parleur forcé
+        guard av.category == .playAndRecord else { return }
+        let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio })
+        let usbOut = deckOut()
+        if tcWanted || micExterne {
+            // vinyle lu (ou prise FREDONNE au micro externe) : iOS lie le haut-parleur au micro de l'iPad (forcer le haut-parleur
+            // = son pris au micro de l'iPad). L'entrée reste sur l'appareil externe, la sortie suit iOS (sa prise casque).
+            let ext = usbIn ?? (micExterne ? av.availableInputs?.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic }) : nil)
+            if let p = ext, av.preferredInput?.uid != p.uid { try? av.setPreferredInput(p) }
+            try? av.overrideOutputAudioPort(.none)
+        } else if usbOut {
+            // [VOIX] forcer le haut-parleur peut engager le micro intégré (entrée + sortie « voix » → AGC/écho sur la sortie,
+            // son pompé/craqué). On ne force que si l'entrée n'est pas le micro intégré, et on revient sinon.
+            try? av.overrideOutputAudioPort(.speaker)
+            if av.currentRoute.inputs.contains(where: { $0.portType == .builtInMic }) {
+                try? av.overrideOutputAudioPort(.none)
+            }
+        } else if !usbPresent() {
+            try? av.overrideOutputAudioPort(.none)
+        }
+    }
+
+    private func checkRoute() {
+        let av = AVAudioSession.sharedInstance()
+        guard tcWanted, !spkFail else { return }
+        if !av.currentRoute.inputs.contains(where: { $0.portType == .usbAudio }) {
+            spkFail = true
+            try? av.overrideOutputAudioPort(.none)
+            if let p = av.availableInputs?.first(where: { $0.portType == .usbAudio }) { try? av.setPreferredInput(p) }
+        }
+    }
+
+    @objc func usbState(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["on": self.usbPresent(), "speakerRefused": self.spkFail]) }
+    }
+
+    // route audio du moment, pour la fenêtre ENTRÉE (diagnostic platine USB)
+    @objc func audioRoute(_ call: CAPPluginCall) {
+        let av = AVAudioSession.sharedInstance()
+        func ports(_ list: [AVAudioSessionPortDescription]) -> [[String: String]] {
+            return list.map { p in ["type": p.portType.rawValue, "name": p.portName] }
+        }
+        call.resolve([
+            "category": av.category.rawValue,
+            "inputs": ports(av.currentRoute.inputs),
+            "outputs": ports(av.currentRoute.outputs),
+            "available": ports(av.availableInputs ?? []),
+            "speakerRefused": spkFail
+        ])
+    }
+
+    private func ensure() -> ABLLinkRef {
+        if let l = link { return l }
+        let l = ABLLinkNew(120)!
+        link = l
+        return l
+    }
+
+    // heure « maintenant » au sens de Link : hostTimeAtOutput (l'heure à laquelle le son atteint la sortie audio).
+    // La page compare la phase Link au transport À L'HEURE DE RENDU : sans ajouter la latence de sortie et le tampon
+    // d'E/S, TAMBOUR joue en retard de cette latence par rapport aux autres appareils Link.
+    private func timebase() -> mach_timebase_info_data_t { var t = mach_timebase_info_data_t(); _ = mach_timebase_info(&t); return t }
+    private func machMs(_ t: UInt64) -> Double { let b = timebase(); return Double(t) * Double(b.numer) / Double(b.denom) / 1_000_000.0 }
+    private func outputHostTime() -> UInt64 {
+        let b = timebase()
+        let av = AVAudioSession.sharedInstance()
+        let latence = max(0, min(0.25, av.outputLatency + av.ioBufferDuration))
+        let ns = Double(mach_absolute_time()) * Double(b.numer) / Double(b.denom) + latence * 1_000_000_000
+        return UInt64(max(0, ns * Double(b.denom) / Double(b.numer)))
+    }
+
+    @objc func linkEnable(_ call: CAPPluginCall) {
+        let l = ensure()
+        quantum = call.getDouble("quantum") ?? quantum
+        ABLLinkSetActive(l, call.getBool("on") ?? true)
+        call.resolve(["enabled": ABLLinkIsEnabled(l), "connected": ABLLinkIsConnected(l)])
+    }
+
+    @objc func linkState(_ call: CAPPluginCall) {
+        guard let l = link else { call.resolve(["active": false]); return }
+        // [LINK] la page envoie sa mesure (quantum) à chaque lecture : pas besoin d'un autre appel pour la changer
+        if let q = call.getDouble("quantum"), q > 0 { quantum = q }
+        let st = ABLLinkCaptureAppSessionState(l)
+        // LECTURE SEULE : surtout PAS de ABLLinkCommitAppSessionState ici. La capture est un membre réutilisé de
+        // LinkKit (aucune fuite), et la commettre 30 fois par seconde republie un état périmé dans la session :
+        // avec un autre TAMBOUR qui fait la même chose, les deux se renvoyaient leur tempo/phase et la session
+        // ne se stabilisait jamais (ça marchait avec Ableton Live, qui ne se laisse pas écraser).
+        let t = outputHostTime()
+        call.resolve([
+            "active": true,
+            "enabled": ABLLinkIsEnabled(l),
+            "connected": ABLLinkIsConnected(l),
+            "peers": ABLLinkNumPeers(l),
+            "tempo": ABLLinkGetTempo(st),
+            "beat": ABLLinkBeatAtTime(st, t, quantum),
+            "phase": ABLLinkPhaseAtTime(st, t, quantum),
+            "playing": ABLLinkIsPlaying(st),
+            "startStop": ABLLinkIsStartStopSyncEnabled(l),
+            "quantum": quantum,
+            "hostMs": machMs(t)
+        ])
+    }
+
+    @objc func linkSetTempo(_ call: CAPPluginCall) {
+        let l = ensure()
+        let st = ABLLinkCaptureAppSessionState(l)
+        ABLLinkSetTempo(st, call.getDouble("bpm") ?? 120, outputHostTime())
+        ABLLinkCommitAppSessionState(l, st)
+        call.resolve()
+    }
+
+    @objc func linkSetPlaying(_ call: CAPPluginCall) {
+        let l = ensure()
+        let st = ABLLinkCaptureAppSessionState(l)
+        ABLLinkSetIsPlaying(st, call.getBool("playing") ?? false, outputHostTime())
+        ABLLinkCommitAppSessionState(l, st)
+        call.resolve()
+    }
+
+    // [LINK] la page de TAMBOUR a exactement trois réglages : LINK (ON/OFF), SYNC START/STOP, APPAREILS CONNECTÉS.
+    // LinkKit n'expose pas ces interrupteurs en C, mais sa vue de réglages porte les méthodes qui les actionnent
+    // (enableLink:, enableStartStopSync:). On appelle CES méthodes sur SON instance : elle écrit ses propres
+    // préférences et met la session en marche — un seul état, aucune seconde page ouverte par-dessus l'app.
+    private func linkSettingsVC(_ l: ABLLinkRef) -> UIViewController? {
+        guard let vc = ABLLinkSettingsViewController.instance(l) else { return nil }
+        return vc as UIViewController
+    }
+    private func flipLinkSwitch(_ vc: UIViewController, _ nom: String, _ on: Bool) -> Bool {
+        let sel = NSSelectorFromString(nom)
+        guard vc.responds(to: sel) else { return false }
+        let sw = UISwitch()
+        sw.setOn(on, animated: false)
+        _ = vc.perform(sel, with: sw)
+        return true
+    }
+
+    @objc func linkSetEnabled(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let l = self.ensure()
+            guard let vc = self.linkSettingsVC(l) else { call.reject("Réglages Link indisponibles"); return }
+            guard self.flipLinkSwitch(vc, "enableLink:", call.getBool("on") ?? true) else { call.reject("Interrupteur Link indisponible"); return }
+            call.resolve(["enabled": ABLLinkIsEnabled(l), "connected": ABLLinkIsConnected(l), "peers": ABLLinkNumPeers(l)])
+        }
+    }
+
+    @objc func linkSetStartStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let l = self.ensure()
+            guard let vc = self.linkSettingsVC(l) else { call.reject("Réglages Link indisponibles"); return }
+            guard self.flipLinkSwitch(vc, "enableStartStopSync:", call.getBool("on") ?? true) else { call.reject("Interrupteur Link indisponible"); return }
+            call.resolve(["startStop": ABLLinkIsStartStopSyncEnabled(l)])
+        }
+    }
+
+    @objc func midiNetwork(_ call: CAPPluginCall) {
+        let s = MIDINetworkSession.default()
+        if let on = call.getBool("on") { s.isEnabled = on }
+        call.resolve(["enabled": s.isEnabled, "name": s.networkName, "connections": s.connections().count])
+    }
+
+    // ============ [RÉSEAU MIDI] sessions RTP-MIDI visibles et connexion explicite ============
+    // midimittr fait exactement cela : une session CoreMIDI par appareil, et une connexion EXPLICITE
+    // (MIDINetworkSession.addConnection) à celle que l'on veut piloter. Sans addConnection, l'iPad
+    // voit seulement sa propre session et ne rejoint jamais celle du Pi : les messages partent alors
+    // vers la dernière entrée ouverte (le SMC), d'où le mélange.
+    private var netBrowser: NetServiceBrowser?
+    private var netServices: [NetService] = []
+    private var netVus: [[String: Any]] = []
+
+    @objc func midiNetworkList(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if call.getBool("restart") == true || self.netBrowser == nil {
+                self.netBrowser?.stop()
+                self.netServices = []
+                self.netVus = []
+                let b = NetServiceBrowser()
+                b.delegate = self
+                b.searchForServices(ofType: "_apple-midi._udp.", inDomain: "local.")
+                self.netBrowser = b
+            }
+            let s = MIDINetworkSession.default()
+            call.resolve([
+                "sessions": self.netVus,
+                "enabled": s.isEnabled,
+                "name": s.networkName,
+                // [XCODE 26] une connexion MIDINetworkConnection n'a pas de nom, d'hôte ni de port : ils vivent
+                // sur son MIDINetworkHost (host.name, host.address, host.port). Lire la connexion ne compile pas.
+                "connections": s.connections().map { ["name": $0.host.name, "host": $0.host.address, "port": $0.host.port] }
+            ])
+        }
+    }
+
+    @objc func midiNetworkConnect(_ call: CAPPluginCall) {
+        guard let host = call.getString("host"), let port = call.getInt("port") else {
+            call.reject("host et port requis"); return
+        }
+        let nom = call.getString("name") ?? host
+        DispatchQueue.main.async {
+            let s = MIDINetworkSession.default()
+            s.isEnabled = true
+            // [XCODE 26] l'hôte se construit à partir du service Bonjour résolu (hostWithName:netService:),
+            // sinon à partir de l'adresse et du port. addConnection: veut une MIDINetworkConnection, pas un hôte.
+            let h: MIDINetworkHost
+            if let svc = self.netServices.first(where: { $0.name == nom && $0.hostName != nil && $0.port > 0 }) {
+                h = MIDINetworkHost(name: nom, netService: svc)
+            } else {
+                h = MIDINetworkHost(name: nom, address: host, port: port)
+            }
+            _ = s.addConnection(MIDINetworkConnection(host: h))
+            call.resolve(["connections": s.connections().count, "name": nom])
+        }
+    }
+
+    @objc func midiNetworkDisconnect(_ call: CAPPluginCall) {
+        // [XCODE 26] le corps de la fermeture est extrait dans une méthode : la fermeture d'une seule ligne
+        // évite l'ambiguïté async(execute:) / async(execute: DispatchWorkItem) qui faisait échouer la compilation.
+        DispatchQueue.main.async { self.retirerConnexions(call) }
+    }
+    private func retirerConnexions(_ call: CAPPluginCall) {
+        let s = MIDINetworkSession.default()
+        let nom = call.getString("name"), hote = call.getString("host"), port = call.getInt("port")
+        for c in s.connections() {
+            // une connexion n'a ni name ni hostName : tout est sur son hôte (MIDINetworkHost)
+            let parNom = nom.map { c.host.name == $0 } ?? false
+            let parHote = hote.map { c.host.address == $0 || c.host.name == $0 } ?? false
+            let parPort = port.map { c.host.port == $0 } ?? true
+            if (parNom || parHote) && parPort { s.removeConnection(c) }
+        }
+        call.resolve(["connections": s.connections().count])
+    }
+
+    // ============ [MIXFADER] position du fader par le SDK Bluetooth LE (pas le MIDI) ============
+    @objc func mixfaderStart(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.mfx?.stop()
+            let b = TBMixfader()
+            b.onFader = { [weak self] v in DispatchQueue.main.async { self?.notifyListeners("mixfader", data: ["value": Double(v)]) } }
+            b.onState = { [weak self] s in DispatchQueue.main.async { self?.notifyListeners("mixfaderState", data: ["state": s]) } }
+            self.mfx = b
+            b.start()
+            call.resolve()
+        }
+    }
+
+    @objc func mixfaderStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.mfx?.stop(); self.mfx = nil; call.resolve() }
+    }
+
+    // ============ [MANETTES] ESSAI : CE QUE GAMECONTROLLER VOIT DES MANETTES ============
+    // Diagnostic seulement (RÉGLAGES › ESSAI MANETTES). La page lit l'état une vingtaine de fois par seconde : aucun
+    // gestionnaire n'est posé sur les manettes, donc rien ne gêne ceux de WebKit (API Gamepad de la page).
+    private func manInfo(_ c: GCController) -> [String: Any] {
+        var d: [String: Any] = [:]
+        d["nom"] = c.vendorName ?? "?"
+        d["categorie"] = c.productCategory
+        d["profil"] = c.extendedGamepad != nil ? "etendu" : (c.microGamepad != nil ? "micro" : "autre")
+        d["elements"] = c.physicalInputProfile.allElements.count
+        d["mouvement"] = c.motion != nil
+        if let m = c.motion {
+            d["gravite"] = m.hasGravityAndUserAcceleration
+            d["rotation"] = m.hasRotationRate
+            d["attitude"] = m.hasAttitude
+            d["activationManuelle"] = m.sensorsRequireManualActivation
+        }
+        return d
+    }
+
+    @objc func manettes(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(["liste": GCController.controllers().map { self.manInfo($0) }])
+        }
+    }
+
+    // état du moment : boutons appuyés, axes hors du repos, mesures du mouvement (capteurs allumés si « mouvement » est vrai)
+    @objc func manettesEtat(_ call: CAPPluginCall) {
+        let avecMouvement = call.getBool("mouvement") ?? false
+        DispatchQueue.main.async {
+            var liste: [[String: Any]] = []
+            for c in GCController.controllers() {
+                var d = self.manInfo(c)
+                let p = c.physicalInputProfile
+                var appuyes: [String] = []
+                for (nom, b) in p.buttons where b.isPressed { appuyes.append(nom) }
+                d["appuyes"] = appuyes.sorted()
+                var axes: [String: Any] = [:]
+                for (nom, a) in p.axes where abs(a.value) > 0.05 { axes[nom] = Double(a.value) }
+                d["axes"] = axes
+                if let m = c.motion {
+                    if avecMouvement && m.sensorsRequireManualActivation && !m.sensorsActive {
+                        m.sensorsActive = true
+                        self.manCapteurs.insert(ObjectIdentifier(c))
+                    }
+                    var mes: [String: Any] = [:]
+                    if m.hasGravityAndUserAcceleration {
+                        mes["gravite"] = [m.gravity.x, m.gravity.y, m.gravity.z]
+                        mes["acceleration"] = [m.userAcceleration.x, m.userAcceleration.y, m.userAcceleration.z]
+                    } else {
+                        mes["acceleration"] = [m.acceleration.x, m.acceleration.y, m.acceleration.z]
+                    }
+                    if m.hasRotationRate { mes["rotation"] = [m.rotationRate.x, m.rotationRate.y, m.rotationRate.z] }
+                    d["mesure"] = mes
+                }
+                liste.append(d)
+            }
+            call.resolve(["liste": liste])
+        }
+    }
+
+    @objc func manettesArreter(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            for c in GCController.controllers() where self.manCapteurs.contains(ObjectIdentifier(c)) {
+                c.motion?.sensorsActive = false
+            }
+            self.manCapteurs.removeAll()
+            call.resolve()
+        }
+    }
+
+    // ============ [VINYLE] TIMECODE LU EN NATIF ============
+    // WebKit (getUserMedia) n'est pas fiable pour un timecode sur iOS : traitement de la voix, mono, micro de l'iPad gardé.
+    // Ici l'entrée USB est ouverte directement (AVAudioEngine, mode « measurement » : sans traitement), en stéréo, décodée
+    // dans le fil audio ; la page reçoit la vitesse 100 fois par seconde (événement « tc »), ou « tcerr » si l'entrée tombe.
+    @objc func tcStart(_ call: CAPPluginCall) {
+        tcDec.f0 = call.getDouble("f0") ?? tcDec.f0
+        tcDec.dir = call.getDouble("dir") ?? tcDec.dir
+        DispatchQueue.main.async {
+            self.tcWanted = true
+            do { call.resolve(try self.tcOpen()) } catch {
+                self.tcWanted = false
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func tcStop(_ call: CAPPluginCall) {
+        // [ROUTE] la fin du vinyle doit réévaluer la sortie (sinon elle restait sur la platine jusqu'au prochain événement)
+        DispatchQueue.main.async { self.tcWanted = false; self.tcClose(); self.scheduleRoute(); call.resolve() }
+    }
+
+    @objc func tcSet(_ call: CAPPluginCall) {
+        if let f = call.getDouble("f0") { tcDec.f0 = f }
+        if let d = call.getDouble("dir") { tcDec.dir = d }
+        call.resolve()
+    }
+
+    private func tcClose() {
+        tcTimer?.cancel(); tcTimer = nil
+        if let e = tcEngine { e.stop() }
+        tcEngine = nil
+        applyBuffer()   // [TAMPON] le vinyle avait demandé 5 ms : on rend le tampon voulu par la page
+    }
+
+    private func tcOpen() throws -> [String: Any] {
+        tcClose()
+        desarmMicro()   // [FREDONNE] le vinyle est prioritaire : on lâche le verrou du micro
+        micExterne = false
+        tcLastStart = Date()
+        let av = AVAudioSession.sharedInstance()
+        // la page (WebKit) est déjà passée en « play-and-record » : on n'y touche que s'il le faut (chaque changement relance WebKit).
+        // Le timecode exige « measurement » (sans traitement de voix) : si WebKit a posé play-and-record en mode « default », on repasse.
+        if av.category != .playAndRecord || av.mode != .measurement {
+            try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+        }
+        try? av.setPreferredSampleRate(48000)
+        try? av.setPreferredIOBufferDuration(0.005)
+        try av.setActive(true)
+        guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else {
+            throw NSError(domain: "TAMBOUR", code: 1, userInfo: [NSLocalizedDescriptionKey: "PLATINE USB NON TROUVÉE"])
+        }
+        try? av.overrideOutputAudioPort(.none)   // haut-parleur forcé = micro de l'iPad en entrée : on le lâche d'abord
+        try av.setPreferredInput(usb)
+        try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
+        let eng = AVAudioEngine()
+        let input = eng.inputNode
+        let fmt = input.outputFormat(forBus: 0)
+        guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
+            throw NSError(domain: "TAMBOUR", code: 2, userInfo: [NSLocalizedDescriptionKey: "ENTRÉE USB SANS FORMAT"])
+        }
+        let dec = tcDec
+        dec.sr = fmt.sampleRate
+        dec.reset()
+        // fil audio : rien d'autre que du calcul (pas d'allocation, pas de verrou)
+        let sink = AVAudioSinkNode { _, frames, abl -> OSStatus in
+            let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: abl))
+            guard list.count > 0, let p0 = list[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let n = Int(frames)
+            if list.count > 1, let p1 = list[1].mData?.assumingMemoryBound(to: Float.self) {
+                dec.process(UnsafePointer(p0), UnsafePointer(p1), n, 1)
+            } else if list[0].mNumberChannels >= 2 {
+                let st = Int(list[0].mNumberChannels)
+                dec.process(UnsafePointer(p0), UnsafePointer(p0 + 1), n, st)
+            } else {
+                dec.process(UnsafePointer(p0), UnsafePointer(p0), n, 1)
+            }
+            return noErr
+        }
+        eng.attach(sink)
+        eng.connect(input, to: sink, format: fmt)
+        try eng.start()
+        tcEngine = eng
+        scheduleRoute()   // sortie ramenée sur le haut-parleur si iOS le permet (voir applyRoute)
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        t.schedule(deadline: .now() + .milliseconds(10), repeating: .milliseconds(10))
+        t.setEventHandler { [weak self] in
+            self?.notifyListeners("tc", data: ["v": dec.v, "q": dec.q, "hz": dec.hz, "lev": dec.lev])
+        }
+        t.resume()
+        tcTimer = t
+        return ["input": usb.portName, "channels": Int(fmt.channelCount), "sr": fmt.sampleRate]
+    }
+
+    // la page change la session (WebKit), la platine est débranchée ou rebranchée : le moteur s'arrête ; on le relance
+    @objc private func tcConfigChanged(_ n: Notification) {
+        guard let e = n.object as? AVAudioEngine, e === tcEngine else { return }
+        // relance reportée (au moins 0,6 s après le démarrage précédent) plutôt qu'abandonnée : pas de boucle, pas de coupure définitive
+        let wait = max(0.25, 0.6 - Date().timeIntervalSince(tcLastStart))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            guard self.tcWanted, self.tcEngine === e else { return }
+            do { _ = try self.tcOpen() } catch {
+                self.tcWanted = false
+                self.tcClose()
+                self.notifyListeners("tcerr", data: ["err": error.localizedDescription])
+            }
+        }
+    }
+}
+
+// décodeur du timecode, même méthode que le worklet tb-deck (www/moteur/synthe-worklet.js) :
+// stéréo en quadrature (avant, arrière) ; sinon mono, vitesse par la période de la porteuse. Valeurs lues par la minuterie.
+final class TCDecoder {
+    var sr: Double = 48000, f0: Double = 1000, dir: Double = 1
+    var v: Double = 0, hz: Double = 0, lev: Double = 0, q: Int = 0
+    private var ph = 0.0, hl = 0.0, hr = 0.0, el = 1e-6, er = 1e-6, xc = 0.0, qs = 0.5, ref = 1e-6, tc = 0.0, fh = 0.0
+    private var ix = 0.0, zs = 0.0, zt = 0.0, zp = 0.0, arm = false, mv = 0.0, hold = 2048
+
+    func reset() {
+        ph = 0; hl = 0; hr = 0; el = 1e-6; er = 1e-6; xc = 0; qs = 0.5; ref = 1e-6; tc = 0; fh = 0
+        ix = 0; zs = 0; zt = 0; zp = 0; arm = false; mv = 0; hold = Int(sr * 0.04)
+        v = 0; hz = 0; lev = 0; q = 0
+    }
+
+    func process(_ pl: UnsafePointer<Float>, _ pr: UnsafePointer<Float>, _ n: Int, _ st: Int) {
+        let SR = sr, f0 = self.f0
+        let kt = 1 - exp(-1 / (SR * 0.003)), kh = 1 - exp(-2 * Double.pi * 40 / SR)
+        let ke = 1 - exp(-1 / (SR * 0.01)), kr = 1 - exp(-1 / (SR * 4)), w = 2 * Double.pi * f0 / SR
+        var qq = 0
+        for j in 0..<n {
+            var l = Double(pl[j * st]), r = Double(pr[j * st])
+            hl += kh * (l - hl); hr += kh * (r - hr); l -= hl; r -= hr
+            el += ke * (l * l - el); er += ke * (r * r - er); xc += ke * (l * r - xc)
+            let e = el + er
+            ref = max(e, ref + (e - ref) * kr)
+            let p = atan2(l / (el + 1e-12).squareRoot(), r / (er + 1e-12).squareRoot())
+            var d = p - ph
+            if d > Double.pi { d -= 2 * Double.pi } else if d < -Double.pi { d += 2 * Double.pi }
+            ph = p
+            let cr = abs(xc) / (el * er + 1e-24).squareRoot(), bl = min(el, er) / (max(el, er) + 1e-24)
+            qs += ke * ((cr < 0.5 && bl > 0.1 ? 1 : 0) - qs)
+            let stereo = qs > 0.5
+            let x = el >= er ? l : r, a = 0.25 * max(el, er).squareRoot()
+            ix += 1
+            if x < -a { arm = true }
+            if arm && zs <= 0 && x > 0 {
+                let t = ix - 1 + zs / (zs - x), per = t - zt
+                zt = t; arm = false
+                if per > 1.5 {
+                    let ok = zp > 0 && abs(per - zp) < 0.2 * zp, f = SR / per
+                    zp = per
+                    if ok { mv = (f < 3 * f0 && f > 0.05 * f0) ? f / f0 : 0 }
+                }
+            }
+            if ix - zt > SR / (0.05 * f0) { mv = 0; zp = 0 }
+            zs = x
+            if hold > 0 { hold -= 1 }
+            let on = hold == 0 && e > ref * 3e-4 && e > 2e-6
+            let vv = stereo ? d / w * dir : mv, ff = stereo ? d * SR / (2 * Double.pi) : mv * f0
+            tc += kt * ((on ? vv : 0) - tc)
+            fh += ke * ((on ? ff : 0) - fh)
+            qq = on ? (stereo ? 2 : (mv != 0 ? 1 : 0)) : 0
+        }
+        v = tc; hz = fh; lev = el + er; q = qq
+    }
+}
+
+// ============ [RÉSEAU MIDI] découverte Bonjour des sessions RTP-MIDI ============
+// Une session par appareil : le Pi annonce TAMBOUR-PI, chaque iPad annonce la sienne.
+// La page les liste (RÉGLAGES › SYNCHRO › SESSIONS RÉSEAU) et se connecte à celle que l'on choisit.
+extension TambourNatifPlugin: NetServiceBrowserDelegate, NetServiceDelegate {
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+        service.delegate = self
+        netServices.append(service)
+        service.resolve(withTimeout: 3)
+    }
+
+    public func netServiceDidResolveAddress(_ sender: NetService) {
+        let hote = sender.hostName ?? ""
+        let port = sender.port
+        if hote.isEmpty || port <= 0 { return }
+        let deja = netVus.contains { ($0["name"] as? String) == sender.name }
+        if deja { return }
+        netVus.append(["name": sender.name, "host": hote, "port": port])
+        notifyListeners("midiNetwork", data: ["sessions": netVus])
+    }
+
+    public func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {}
+
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
+        netVus.removeAll { ($0["name"] as? String) == service.name }
+        netServices.removeAll { $0 === service }
+        notifyListeners("midiNetwork", data: ["sessions": netVus])
+    }
+}

@@ -1,0 +1,100 @@
+/* TAMBOUR·5 — LISIBILITÉ GLOBALE.
+ * Désactive la police pixel et les calques de balayage qui rendent les textes
+ * illisibles, sans toucher aux commandes ni aux couleurs.
+ * Licence : GPL-3.0. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+html body,
+html button,
+html input,
+html select,
+html textarea {
+  font-family: var(--lbl);
+}
+
+/* 8 BITS : on garde les couleurs, on enlève la police pixel et les bords carrés. */
+html.e8 .ed-inner .chip,
+html.e8 .ed-inner .chip-a,
+html.e8 .ed-inner .p4m,
+html.e8 .ed-inner .p4s,
+html.e8 .ed-inner .kx,
+html.e8 .ed-inner .lcdt,
+html.e8 .ed-inner .ak-v,
+html.e8 .ed-inner .ak-lr,
+html.e8 .ed-inner .ed-info,
+html.e8 .ed-inner .p4n,
+html.e8 .ed-inner .p4s,
+html.e8 .ed-inner .kx-l {
+  font-family: var(--lbl) !important;
+  font-size: 12px !important;
+  letter-spacing: .04em !important;
+  line-height: 1.35 !important;
+  text-shadow: none !important;
+}
+html.e8 .ed-inner .chip,
+html.e8 .ed-inner .chip-a,
+html.e8 .ed-inner .p4m,
+html.e8 .ed-inner .p4s,
+html.e8 .ed-inner .kx {
+  border-radius: 5px !important;
+  border-width: 1px !important;
+}
+html.e8 .ed-inner .cd-num,
+html.e8 .ed-inner .lcdt {
+  font-family: var(--lcd) !important;
+  font-size: 13px !important;
+}
+
+/* Calques CRT : balayage, grain, verre. On les enlève partout. */
+html.crt80 .ed-inner::after,
+html.crt80 .ed-roll,
+html.crt80 .ed-verre,
+html.crt80 .scr.pistes .ed-inner::before,
+html.crt80 .scr.pistes .ed-inner::after {
+  display: none !important;
+}
+
+/* RÉGLAGES · DÉVELOPPEUR : lecture confortable. */
+.rscreen,
+.rbody {
+  text-shadow: none !important;
+}
+.rbody {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rtitle {
+  font-size: 15px;
+  letter-spacing: .1em;
+}
+.rk {
+  font-size: 13px;
+  letter-spacing: .06em;
+}
+.rnote,
+.rpara {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 228, 184, .92);
+}
+.rtxt {
+  font-size: 13px;
+}
+.rbtn,
+.rscreen .sbtn,
+.chip {
+  font-family: var(--lbl) !important;
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-shadow: none !important;
+}
+
+/* TAMBOUR·5 — le choix du rôle au démarrage vit dans RÉGLAGES › RÔLE (plus d'écran « TOUCHER POUR DÉMARRER »). */
+
+/* [CLAVIER] la mémoire n'est plus dans la barre du haut : elle est dans l'écran CLAVIER. */
+html .memk { display: none !important; }
+
+/* TAMBOUR·5 — TTS dans CLAVIER : contraste et hauteur utiles. */

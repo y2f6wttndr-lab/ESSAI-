@@ -1,0 +1,65 @@
+/* TAMBOUR·5 — barre du bas (transport, onglets de pages, navigation) : toutes les touches ont la même taille,
+ * 56 × 40 px, et reprennent le style des touches M / S / R / ■ de la tranche (lunette chromée, face sombre, anneau
+ * coloré). Images : assets/bar_{neutral,play,loop,rec,undo}_{off,on}_2x.png (gen_assets.py).
+ * Les étiquettes, flèches et icônes restent dessinées par l'app par-dessus l'image (elles changent avec SHIFT, les pages…).
+ * Ce fichier est chargé en dernier, après faders-boutons.css. Licence : GPL-3.0 (voir CREDITS.md). */
+
+/* ---------- même taille pour toutes les touches de la barre (paysage) ---------- */
+html:not(.p4) .top .r1 .key {
+  width: 56px !important; height: 40px !important; min-width: 56px !important; max-width: 56px !important;
+  flex: 0 0 56px !important; margin: 0; box-sizing: border-box;
+}
+/* en paysage, les trois groupes sont aplatis : toutes les touches deviennent des enfants directs de la barre,
+ * qui les répartit avec le même écart (space-between) ; le BPM n'a plus de marge propre */
+html:not(.p4) .top .r1 { justify-content: space-between; }
+html:not(.p4) .top .r1 > .libres,
+html:not(.p4) .top .r1 > .pgtabs,
+html:not(.p4) .top .r1 > .transport { display: contents; }
+html:not(.p4) .top .r1 .bpm { margin-left: 0; }
+
+/* ---------- corps des touches : l'image du générateur remplace l'ancien rendu ---------- */
+.top .r1 .key {
+  border: 0 !important; border-radius: 10px; background-color: transparent;
+  background-position: center; background-size: 100% 100%; background-repeat: no-repeat;
+  background-image: url(../../assets/bar_neutral_off_2x.png);
+  box-shadow: none !important; filter: none;
+  --bar-ink: #DAD7D0;
+}
+.top .r1 .key > img { display: none !important; }
+.top .r1 .key::before, .top .r1 .key::after { display: none !important; content: none !important; }
+
+/* ---------- couleur des touches de transport + états allumés ---------- */
+.top .r1 .key.m-tr_play { --bar-ink: #FFD18A; --bar-glow: 255, 176, 56; background-image: url(../../assets/bar_play_off_2x.png); filter: drop-shadow(0 0 4px rgba(var(--bar-glow), .75)) brightness(1.06); }
+.top .r1 .key.m-tr_loop { --bar-ink: #B8F5C8; --bar-glow: 88, 235, 130; background-image: url(../../assets/bar_loop_off_2x.png); filter: drop-shadow(0 0 4px rgba(var(--bar-glow), .75)) brightness(1.06); }
+.top .r1 .key.m-tr_rec { --bar-ink: #FFB6AE; --bar-glow: 255, 72, 60; background-image: url(../../assets/bar_rec_off_2x.png); filter: drop-shadow(0 0 4px rgba(var(--bar-glow), .75)) brightness(1.06); }
+.top .r1 .key.m-tr_stop { --bar-ink: #B0D6FF; --bar-glow: 88, 174, 255; background-image: url(../../assets/bar_undo_off_2x.png); filter: drop-shadow(0 0 4px rgba(var(--bar-glow), .75)) brightness(1.06); }
+.top .r1 .key.m-tr_play.lit, .top .r1 .key.m-tr_play.on { background-image: url(../../assets/bar_play_on_2x.png); }
+.top .r1 .key.m-tr_loop.lit, .top .r1 .key.m-tr_loop.on { background-image: url(../../assets/bar_loop_on_2x.png); }
+.top .r1 .key.m-tr_rec.lit, .top .r1 .key.m-tr_rec.on { background-image: url(../../assets/bar_rec_on_2x.png); }
+.top .r1 .key.m-tr_stop.lit, .top .r1 .key.m-tr_stop.on { background-image: url(../../assets/bar_undo_on_2x.png); }
+.top .r1 .key.m-tr_play.lit, .top .r1 .key.m-tr_play.on,
+.top .r1 .key.m-tr_loop.lit, .top .r1 .key.m-tr_loop.on,
+.top .r1 .key.m-tr_rec.lit, .top .r1 .key.m-tr_rec.on,
+.top .r1 .key.m-tr_stop.lit, .top .r1 .key.m-tr_stop.on {
+  filter: drop-shadow(0 0 5px rgba(var(--bar-glow), .95)) drop-shadow(0 0 13px rgba(var(--bar-glow), .62)) brightness(1.22);
+}
+.top .r1 .key.on:not(.m-tr_play):not(.m-tr_loop):not(.m-tr_rec):not(.m-tr_stop),
+.top .r1 .key.lit:not(.m-tr_play):not(.m-tr_loop):not(.m-tr_rec):not(.m-tr_stop) {
+  background-image: url(../../assets/bar_neutral_on_2x.png);
+}
+
+/* ---------- textes, icônes et repères de flèches ---------- */
+.top .r1 .key span { color: var(--bar-ink) !important; text-shadow: none !important; }
+.top .r1 .key.on span, .top .r1 .key.lit span { color: #FFE0AC !important; }
+.top .r1 .key.tr span.ico { color: var(--bar-ink) !important; text-shadow: 0 0 6px var(--bar-ink) !important; opacity: 1 !important; }
+.top .r1 .key.tr.lit span.ico, .top .r1 .key.tr.on span.ico { color: #FFF3DF !important; }
+.top .r1 .key .navg { left: 4px; top: 2px; font-size: 8px; color: rgba(255, 255, 255, .42) !important; opacity: 1; }
+.top .r1 .key.on .navg, .top .r1 .key.lit .navg { color: #FFD28E !important; }
+
+/* étiquettes compactes pour tenir dans la même largeur que les autres touches */
+html:not(.p4) .top .r1 .key span { font-size: 8.5px !important; letter-spacing: 0 !important; margin-top: 0 !important; }
+html:not(.p4) .top .r1 .key span.ico { font-size: 16px !important; line-height: 1; letter-spacing: 0 !important; }
+html:not(.p4) .top .r1 .key.pgk.fn span {
+  font-size: 7px !important; line-height: 1.05; white-space: normal; text-overflow: clip;
+  max-width: 48px; max-height: 32px; margin-top: 0 !important;
+}

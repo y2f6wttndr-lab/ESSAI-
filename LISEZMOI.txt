@@ -1,0 +1,26 @@
+﻿FICHIERS MODIFIES - TAMBOUR 5 (V2)
+
+Ces fichiers sont ceux qui ont été modifiés (ou réassemblés) dans V2.
+Ils sont fournis avec leur arborescence : copiez le contenu de ce dossier à la
+racine de V2 en acceptant le remplacement.
+
+Liste :
+- interface/ui-base.js
+- interface/ui-faceplate.js
+- interface/ui-pistes.js            (généré depuis sources/ui/ui-pistes/)
+- moteur/moteur.js                  (généré depuis sources/moteur/)
+- sources/moteur/24-sauvegarde.js
+- sources/moteur/27-bibliotheque.js
+- sources/ui/ui-pistes/01-edition.js
+- sources/ui/ui-pistes/02-matrice.js
+
+Les deux fichiers marqués « généré » sont déjà réassemblés : pas besoin de
+lancer outils/assembler.js après la copie.
+
+Résumé des corrections :
+1. Le motif/projet n'est plus effacé au démarrage.
+2. Sauvegarde immédiate à la fermeture et au passage en arrière-plan.
+3. Au démarrage, la copie la plus récente est choisie entre IndexedDB et le
+   stockage local.
+4. La matrice ne reste plus bloquée si un doigt est perdu ou si l'app passe en
+   arrière-plan pendant un geste.

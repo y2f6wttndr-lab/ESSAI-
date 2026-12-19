@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>TAMBOUR·5 — essai audio iPad</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root { color-scheme: dark; --or: #ffb13d; --papier: #16110c; --trait: #4a3a26; }
+  html, body { margin: 0; min-height: 100%; background: var(--papier); color: #f3e6cf; font: 600 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+  h1 { font-size: 22px; letter-spacing: .08em; color: var(--or); }
+  p, li { color: #d8c5a8; }
+  .bloc { border: 1px solid var(--trait); border-radius: 8px; padding: 12px; margin: 12px 0; background: #1d1711; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+  .lbl { width: 150px; color: var(--or); font-size: 12px; letter-spacing: .08em; }
+  button { border: 1px solid var(--or); background: #2a1f14; color: #ffd89b; padding: 8px 10px; border-radius: 4px; font: inherit; }
+  button.on { background: var(--or); color: #1b1208; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #0d0a07; border: 1px solid var(--trait); padding: 10px; border-radius: 6px; font-size: 12px; }
+  .note { font-size: 12px; color: #a99274; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TAMBOUR·5 — ESSAI AUDIO iPAD</h1>
+  <p>Teste le tampon et la fréquence réellement accordés par iOS, sans lancer l'interface. Ouvre cette page dans l'IPA ou dans Chrome, touche DÉMARRER, puis choisis une taille et une fréquence.</p>
+
+  <div class="bloc">
+    <div class="ligne"><span class="lbl">TAMPON</span><span id="frames"></span></div>
+    <div class="ligne"><span class="lbl">FRÉQUENCE</span><span id="srs"></span></div>
+    <div class="ligne"><button id="start">DÉMARRER</button><button id="stop">ARRÊTER</button><button id="copy">COPIER LE RAPPORT</button></div>
+    <div class="ligne"><span class="lbl">ÉTAT</span><span id="etat">ARRÊTÉ</span></div>
+  </div>
+
+  <div class="bloc">
+    <div class="ligne"><span class="lbl">DEMANDÉ</span><span id="demande">—</span></div>
+    <div class="ligne"><span class="lbl">OBTENU</span><span id="obtenu">—</span></div>
+    <div class="ligne"><span class="lbl">CONTEXTE</span><span id="contexte">—</span></div>
+    <div class="ligne"><span class="lbl">APPAREIL</span><span id="appareil">—</span></div>
+    <div class="ligne"><span class="lbl">DÉCROCHAGES</span><span id="gaps">—</span></div>
+  </div>
+
+  <pre id="rapport">AUCUN TEST</pre>
+  <p class="note">Le tampon est demandé à la session AVAudioSession ; iOS peut refuser. La fréquence se choisit à la création du contexte : ARRÊTER puis DÉMARRER. Sur PC, le module natif est absent : seuls les chiffres du navigateur sont affichés.</p>
+</main>
+<script>
+(() => {
+  'use strict';
+  const FR = [32, 64, 96, 128, 192, 256, 384, 512];
+  const SR = [22050, 24000, 32000, 44100, 48000];
+  const KEY = 'tambour5.audio.test';
+  let cfg = { frames: 128, sr: 48000 };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* rien */ }
+  const Q = new URLSearchParams(location.search);
+  if (Q.has('frames')) cfg.frames = +Q.get('frames');
+  if (Q.has('sr')) cfg.sr = +Q.get('sr');
+  if (!FR.includes(cfg.frames)) cfg.frames = 128;
+  if (!SR.includes(cfg.sr)) cfg.sr = 48000;
+  let ctx = null, osc = null, gain = null, timer = null, gaps = 0, last = 0;
+
+  const $ = (id) => document.getElementById(id);
+  const ms = (x) => (x == null ? '—' : (+x).toFixed(1).replace('.', ',') + ' ms');
+  const natif = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
+
+  function boutons(el, valeurs, courant, choisir) {
+    el.innerHTML = '';
+    for (const v of valeurs) {
+      const b = document.createElement('button');
+      b.textContent = v; b.className = v === courant ? 'on' : '';
+      b.onclick = () => { choisir(v); try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} dessiner(); };
+      el.append(b);
+    }
+  }
+  function dessiner() {
+    boutons($('frames'), FR, cfg.frames, (v) => { cfg.frames = v; });
+    boutons($('srs'), SR, cfg.sr, (v) => { cfg.sr = v; });
+    $('demande').textContent = cfg.frames + ' éch. @ ' + cfg.sr + ' Hz · ' + ms(cfg.frames / cfg.sr * 1000);
+  }
+  async function rapport() {
+    const N = natif();
+    let nat = null;
+    if (N && N.audioBuffer) { try { nat = await N.audioBuffer({ frames: cfg.frames, sampleRate: cfg.sr, force: true }); } catch (e) { nat = { erreur: e.message }; } }
+    const R = {
+      format: 'tambour5-audio-test-page', version: 1, date: new Date().toISOString(),
+      demande: Object.assign({}, cfg),
+      natif: nat,
+      contexte: ctx ? { frequence: ctx.sampleRate, etat: ctx.state, latenceBaseMs: ctx.baseLatency ? +(ctx.baseLatency * 1000).toFixed(1) : null, latenceSortieMs: ctx.outputLatency ? +(ctx.outputLatency * 1000).toFixed(1) : null } : null,
+      decrochages: gaps,
+      ua: navigator.userAgent, ecran: screen.width + '×' + screen.height
+    };
+    $('rapport').textContent = JSON.stringify(R, null, 2);
+    return R;
+  }
+  $('start').onclick = async () => {
+    if (ctx) await $('stop').onclick();
+    $('etat').textContent = 'DÉMARRAGE…';
+    try {
+      ctx = new AudioContext({ sampleRate: cfg.sr, latencyHint: 'interactive' });
+      await ctx.resume();
+      osc = ctx.createOscillator(); gain = ctx.createGain(); gain.gain.value = 0.03;
+      osc.frequency.value = 220; osc.connect(gain); gain.connect(ctx.destination); osc.start();
+      last = performance.now(); gaps = 0;
+      timer = setInterval(() => { const n = performance.now(); if (n - last > 80) gaps++; last = n; }, 20);
+      const nat = natif();
+      if (nat && nat.audioBuffer) { try { const r = await nat.audioBuffer({ frames: cfg.frames, sampleRate: cfg.sr, force: true }); $('obtenu').textContent = (r && r.tamponMs != null ? ms(r.tamponMs) : '—') + (r && r.frequence ? ' @ ' + Math.round(r.frequence) + ' Hz' : '') + (r && r.frames ? ' · ' + Math.round(r.frames) + ' éch.' : ''); } catch (e) { $('obtenu').textContent = 'ERREUR : ' + e.message; } }
+      else $('obtenu').textContent = 'NAVIGATEUR : ' + ms((ctx.baseLatency || 0) * 1000);
+      document.documentElement.dataset.ctx = ctx.sampleRate + '/' + ctx.state;
+      $('contexte').textContent = ctx.sampleRate + ' Hz · ' + ctx.state + ' · BASE ' + ms((ctx.baseLatency || 0) * 1000) + ' · SORTIE ' + ms((ctx.outputLatency || 0) * 1000);
+      $('appareil').textContent = navigator.userAgent;
+      $('etat').textContent = 'EN MARCHE';
+      await rapport();
+    } catch (e) { $('etat').textContent = 'ÉCHEC : ' + e.message; }
+  };
+  $('stop').onclick = async () => {
+    clearInterval(timer); timer = null;
+    try { if (osc) osc.stop(); } catch (e) {}
+    try { if (gain) gain.disconnect(); } catch (e) {}
+    try { if (ctx) await ctx.close(); } catch (e) {}
+    ctx = null; osc = null; gain = null; $('etat').textContent = 'ARRÊTÉ';
+  };
+  $('copy').onclick = async () => { const R = await rapport(); try { await navigator.clipboard.writeText(JSON.stringify(R, null, 2)); $('etat').textContent = 'RAPPORT COPIÉ'; } catch (e) { $('etat').textContent = 'COPIE IMPOSSIBLE'; } };
+  dessiner();
+  if (Q.get('auto') === '1') setTimeout(() => $('start').click(), 150);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+/* TAMBOUR·5 — moteur · Sauvegarde : JSON, localStorage.
+ * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
+ */
+/* ============================ SAUVEGARDE ============================ */
+const KEY='tambour5.v1';
+function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
+function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
+ if(j.dj&&typeof j.dj==='object'){if(isFinite(+j.dj.xf))DJ.xf=clamp(+j.dj.xf);if(isFinite(+j.dj.cut)){DJ.cut=Math.max(0,Math.min(1,+j.dj.cut));DJ.curve=DJ.cut>0?1:0;}if(j.dj.curve!=null)DJ.curve=j.dj.curve?1:0;if(j.dj.ham!=null)DJ.ham=j.dj.ham?1:0;djXf();}
+ // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
+ PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
+ bankFix();
+ // [MÉMOIRE] un song importé peut viser un emplacement inexistant ou contenir un slot corrompu :
+ // on borne S.slot et on retire les emplacements invalides plutôt que de laisser un état intermédiaire.
+ const corr=[];const si=Number.isFinite(+S.slot)?Math.trunc(+S.slot):-1,sok=clamp(si,-1,63);
+ if(sok!==S.slot){corr.push('slot '+S.slot+' → '+sok);S.slot=sok;}
+ for(let k=0;k<64;k++){const e=S.bank[k];if(e!=null&&(typeof e!=='object'||!Array.isArray(e.t))){corr.push('séquence '+(k+1)+' invalide retirée');S.bank[k]=null;}}
+ if(corr.length&&typeof console!=='undefined')console.warn('[TAMBOUR] chargement corrigé : '+corr.join(', '));
+ pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);if(typeof TB_REPETITION!=='undefined')TB_REPETITION.importer(j.repetition);pushAllParams();applyParams();commit();}
+// [STOCKAGE] le projet est sauvé dans IndexedDB (store « projet ») : plus de limite de ~5 Mo du localStorage.
+// Le localStorage reste écrit en secours (et lu pour reprendre les anciennes sauvegardes) ; les écritures
+// IndexedDB sont regroupées : une seule copie en attente, la plus récente.
+let saveWarnAt=0,projetDernier=null,projetEnCours=false;
+function warnSave(msg){const n=Date.now();if(n-saveWarnAt<8000)return;saveWarnAt=n;emit({type:'saveerr',msg:msg||'ÉCHEC SAUVEGARDE — EXPORTEZ LE PROJET'});}
+function queueProjet(txt,date){projetDernier={txt:txt,date:+date||Date.now()};if(projetEnCours)return;projetEnCours=true;
+ (async()=>{while(projetDernier!=null){const p=projetDernier;projetDernier=null;try{await projetPut(p.txt,p.date);}catch(e){warnSave();}}projetEnCours=false;})();}
+// La date enregistrée avec le projet permet de choisir, au lancement, la copie la plus récente entre IndexedDB
+// (écriture asynchrone) et le stockage local (écriture synchrone) : une app tuée en pleine écriture ne perd plus l'édition.
+function dateProjet(txt,repli){try{const d=+JSON.parse(txt).savedAt;if(isFinite(d)&&d>0)return d;}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }return +repli||0;}
+function save(){let txt;const date=Date.now();try{txt=toJSON(date);}catch(e){warnSave('EXPORT IMPOSSIBLE : '+e.message);return false;}
+ const local=STORE.ecrireTexte(KEY,txt);
+ if(typeof indexedDB==='undefined'){if(!local)warnSave();return local;}
+ queueProjet(txt,date);return true;}
+async function restoreLocal(){let txt=null,date=0,migrer=false;
+ try{const rec=await projetGetRec();if(rec&&typeof rec.txt==='string'){txt=rec.txt;date=dateProjet(txt,rec.date);}}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }
+ const local=STORE.lireTexte(KEY);
+ if(local){const ld=dateProjet(local,0);if(!txt||ld>date){txt=local;date=ld;migrer=true;}}
+ if(!txt)return false;
+ load(txt);if(migrer)try{queueProjet(txt,date||Date.now());}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }
+ return true;}

@@ -1,0 +1,310 @@
+Voici la copie texte intégrale des trois fichiers. Créez-les à la racine de votre dépôt PROTOPORTRAIT (via github.com → Add file → Create new file, ou localement), collez le contenu correspondant, et ils rejoindront votre PR #1 comme les autres documents.
+=====================================================================
+FICHIER 1 : GENERATION-SONS-ALEATOIRES-PLAN.md
+PLAN — GÉNÉRATION DE SONS ALÉATOIRES : COHÉRENCE & PRÉCISION
+Document de référence pour l'agent codeur — TAMBOUR BATTERIE
+Objectif : rendre la sortie du générateur aléatoire fiable, audible et musicalement cohérente, sur tous les modules et moteurs.
+Règle d'or : aucune modification des fichiers générés (moteur/moteur.js, moteur/engine/tambour-audio.js) sans l'assembleur bit-exact (Phase A0 du PLAN-REFACTO-TOTAL.md). Gates : npm run verifier + npm test à chaque lot.
+1. CARTOGRAPHIE DU SYSTÈME ACTUEL
+Couche
+Fichiers
+Rôle
+RNG & tirage
+moteur/aleatoire.js
+Générateur pseudo-aléatoire seedé + tirage paramétrique par famille (kick, caisse, cymbales, toms, percus, basses…)
+Synthèse (DSP)
+moteur/synthe-worklet.js
+Consomme les paramètres tirés ; oscillateurs, enveloppes, filtres, bruit
+Orchestration
+moteur/batterie.js, presets, moteur/modules/
+Affecte les sons aux pads/pistes, regénère à la demande
+UI
+interface/* (boutons « aléatoire », presets)
+Déclenche les régénérations, affiche certains paramètres
+Constat positif : le système est déterministe (RNG seedé), biaisé vers des familles percussionnistes réalistes, et le hasard ne touche pas le fil audio en temps réel. C'est la bonne base — il faut la durcir, pas la remplacer.
+2. FAIBLESSES MESURÉES (8 constats)
+#
+Faiblesse
+Symptôme audible
+F1
+Aucune porte de qualité sur les paramètres tirés
+Sons possibles silencieux (enveloppe sous le seuil audible) ou aliasés (fréquences > Nyquist utile des harmoniques)
+F2
+Combinaisons contradictoires autorisées
+decay très court + release long ; filtre coupé sous le fondamental → timbre mort ou étouffé
+F3
+Dérive timbrale non bornée entre deux tirages successifs
+La série de sons « aléatoires » passe du coq à l'âne sans continuité stylistique
+F4
+Fallbacks silencieux quand une famille est inconnue
+Un son invalide est produit ou rien ne se passe, sans journal ni diagnostic
+F5
+Incohérences sémantiques des données
+Unités et plages divergentes entre familles pour un même paramètre nommés (ex. « brillance » tantôt 0–1, tantôt 0–100)
+F6
+Constantes dupliquées moteur ↔ UI
+L'UI affiche/amende des valeurs que le moteur interprète différemment
+F7
+Styles musicaux ignorés
+Le tirage ne s'adapte pas au style actif (jazz vs trap vs rock)
+F8
+Pas d'audit offline
+Impossible de prouver la cohérence statistique du générateur
+3. CORRECTIFS — R1 à R8 (un commit par action)
+R1 — Fonction validerParams(famille, p) (prioritaire)
+Nouvelle fonction dans moteur/aleatoire.js (source, pas le fichier généré) :
+text
+valider =
+  f0 × nbHarmoniquesUtile < 0.45 × sampleRate        // marge Nyquist
+  ET dureeTotale ≥ 3 ms                              // enveloppe non triviale
+  ET picEnveloppe ≥ -60 dBFS                          // audible
+  ET ordreCroissant attack < decay < sustain < release (si applicable)
+Paramètre invalide → re-tirage (max N=8 tentatives), sinon retour au nominal de famille + journal (voir R4).
+Appelée à la création uniquement (jamais dans process() du worklet — contrainte d'allocation).
+R2 — Table de contraintes inter-paramètres
+Par famille, déclarer les incompatibilités (ex. si decay < 40ms alors release ≤ decay). Tirage conditionné : échantillonnage borné dynamique plutôt que redraw complet — moins de gaspillage, distribution plus propre.
+R3 — Ancres héritées avec variation bornée
+Pour les régénérations successives d'un même pad/famille : garder les paramètres « ancres » (accordage, corps spectral) et ne varier que ± bande définie par famille. Supprime la dérive F3 tout en conservant la surprise.
+R4 — Fallback explicite + journal
+Remplacer tout fallback muet par : journal.warn('aleatoire', famille, raison) + retour au preset nominal documenté. Interdiction absolue d'un catch {} ici.
+R5 — PARAM_SCHEMA unique
+Schéma central { param: { unite, min, max, defaut, sensPerceptif } } par famille. Source de vérité partagée moteur ↔ UI. Les données existantes divergentes (F5) sont migrées via table de conversion écrite dans le PR.
+R6 — Module partagé moteur/schema-params.js
+Contient PARAM_SCHEMA + constantes DSP↔UI ; chargé avant aleatoire.js et les modules UI concernés (mettre à jour l'ordre dans index.html + outils/verifier.js).
+R7 — Génération aware du style
+Les plages de tirage et les gâchettes de variation (R3) dépendent du style actif : ex. style trap → kick grave + clicks courts ; jazz → cymbales plus brillantes, attaques douces. Implémenter comme surcouche de bornes sur le schéma, pas comme fork du générateur.
+R8 — Script d'audit offline outils/audit-coherence.js
+10 000 tirages par famille (RNG seedé → reproductible).
+Sorties : histogrammes par paramètre, taux de rejet R1/R2, zones mortes (valeurs jamais atteignables), signalement des combinaisons invalidables.
+Intégration CI : budget temps < 30 s, seuils : taux de rejet < 20 %, 0 paramètre hors PARAM_SCHEMA.
+4. INTERFACE AVEC LES AUTRES PLANS
+Anti-répétition : voir ANTI-REPETITION-GENERATION-ALEATOIRE.md (empreinte 6 dimensions + mémoire glissante). Le candidat proposé à l'anneau mémoire doit passer validerParams (R1) avant calcul de distance.
+Glitch/clicks : R1 garantit des enveloppes propres ; tout changement de paramètre appliqué à chaud passe par rampe (cf. PLAN-REFACTO-TOTAL.md §8-C1/C3).
+Latence : R1/R2 s'exécutent hors chemin critique (à la génération, pas à la frappe).
+5. DÉPENDANCES & ORDRE
+A0 (assembleur) ─► R5/R6 (schéma) ─► R1 (validation) ─► R2 (contraintes)
+                                        ├─► R3 (ancres) ─► R7 (styles)
+                                        └─► R4 (journal) ─► R8 (audit CI)
+6. DEFINITION OF DONE
+validerParams branchée sur tous les points de tirage inventoriés (matrice de couverture du doc anti-répétition §5.3).
+Audit R8 vert en CI sur 10 000 tirages × toutes familles.
+Zéro fallback muet restant dans le chemin de génération.
+UI et moteur lisant le même PARAM_SCHEMA (grep : 0 constante dupliquée).
+Écoute subjective validée : 50 tirages par famille, 0 son silencieux/injouable, continuité stylistique confirmée.
+— Fin du plan —
+=====================================================================
+FICHIER 2 : ANTI-REPETITION-GENERATION-ALEATOIRE.md
+SYSTÈME ANTI-RÉTÉTITION — GÉNÉRATION ALÉATOIRE DE SONS
+Document de référence pour l'agent codeur — TAMBOUR BATTERIE
+Objectif : garantir que les sons produits par le générateur ne se répètent pas perceptuellement, sur tous les modules et types de moteur, en ajoutant des paramètres au processus de création.
+Prérequis : GENERATION-SONS-ALEATOIRES-PLAN.md (R1 validation) et Phase A0 (outils/assembler.js bit-exact). Gates : npm run verifier + npm test.
+1. SOURCES DE MONOTONIE CONSTATÉES
+#
+Constat
+Effet perceptif
+M1
+Aucun calcul d'empreinte sonore : deux tirages « différents » numériquement peuvent sonner identiques (paramètres hors zone audible)
+Variations invisibles à l'oreille → impression de répétition
+M2
+Aucune mémoire entre tirages : chaque redraw est indépendant (uniforme dans les bornes)
+Tirages groupés dans les mêmes zones de l'espace paramétrique ; probabilité de collision élevée sur 20–50 sons
+M3
+Plusieurs dimensions timbrales sont fixes ou négligées dans le tirage (détaccord harmonique, grain, asymétrie d'enveloppe…)
+Tous les sons partagent la même « signature » de synthèse
+M4
+Le chemin de régénération diffère selon les modules (pads, fredonne, DJ/modes) sans politique commune
+Certains contextes régénèrent plus souvent les mêmes zones
+2. CONCEPT : EMPREINTE + MÉMOIRE GLISSANTE + MAX-MIN
+2.1 Empreinte normalisée (6 dimensions)
+Chaque son généré produit une empreinte réduite [0..1] calculée à la création (pas dans le fil audio) :
+EMPREINTE = {
+  centreSpectral,   // moyenne pondérée du spectre (barycentre)
+  brillance,        // énergie > 2 kHz / énergie totale
+  attaque,          // temps monte × raideur (perception "sec/mou")
+  duree,            // durée perçue (decay+release effectifs)
+  tonalite,         // saillance du fondamental vs bruit (0=noiseux, 1=sinus)
+  grain             // rugosité/transitoires internes (modulations courtes)
+}
+Calcul analytique depuis les paramètres (formules closes) — pas de rendu complet ni FFT, coût < 0,1 ms.
+2.2 Distance & mémoire
+distance(a,b) = euclidienne pondérée dans l'espace 6D, poids ajustés par famille (ex. la tonalité pèse plus pour un tom, le grain pour une caisse claire).
+Anneau circulaire MEMOIRE[contexte] de 24 empreintes, contexte = (projet, piste/pad, famille), persisté avec le projet (via STORE, plan général B2).
+2.3 Algorithme de tirage (remplace le redraw brut)
+pour i in 1..N(=8):
+    c = tirer()                       // RNG seedé existant
+    si !validerParams(famille, c): continuer     // R1 d'abord
+    d = min(distance(empreinte(c), m) pour m in MEMOIRE)
+    si d >= SEUIL_MIN: retenir c; sortir
+sinon: retenir le candidat maximisant d   // max-min
+MEMOIRE.push(empreinte(retenu))
+SEUIL_MIN initial = 0,18 (à calibrer par audit §5). Re-tirage limité à N → jamais de boucle infinie, jamais de blocage de la frappe.
+3. PARAMÈTRES AJOUTÉS AU PROCESSUS DE CRÉATION (M3)
+Nouvelles dimensions de tirage, chacune avec borne par famille dans PARAM_SCHEMA (R5) :
+Paramètre
+Rôle anti-répétition
+Familles concernées
+micro-detaccordHarmonique
+battements spectraux uniques à chaque son
+toms, basses, cymbales
+bruitDeFrottement
+couche transitoire variable (peau/bois/métal)
+toutes percus
+courbureAttaque
+linéaire ↔ exponentielle ↔ claquée
+kick, caisse
+asymetrieDecay
+décroissance rapide-lente vs lente-rapide
+toutes
+positionSpectraleDuCorps
+décale le résonateur principal ± bande
+toms, congas, basses
+variabiliteVelocity→timbre
+deux frappes velocity égale sonnent légèrement différemment
+tous moteurs synthé
+Ces paramètres sont optionnels par défaut (valeur nominale = comportement actuel) pour la non-régression, activés par famille via le schéma.
+4. COUVERTURE — TOUS MODULES / TYPES DE MOTEUR (exigence utilisateur)
+Matrice obligatoire de branchement. Un script outils/inventaire-generateurs.js (grep AST léger sur gener|random|RNG|tirage) liste tous les points de tirage ; la revue exige 100 % « branché » ou « exempt motivé ».
+Module / type de moteur
+Point d'entrée
+Branchement empreinte
+Exception admise
+Synthé Worklet (synthe-worklet.js via aleatoire.js)
+generer()
+✅ OUI — cœur du système
+—
+Moteur batterie (moteur.js / batterie.js)
+générateurs par famille
+✅ OUI — même anneau par contexte
+—
+Échantillons / one-shots
+chargement + variation playback
+✅ OUI via empreinte proxy (playbackRate, filtre, enveloppe appliqués)
+si aucun paramètre variable → exempt motivé
+Fredonnement → MIDI (fredonne-midi.js)
+paramètres dérivés de la hauteur mélodique
+⚠️ PARTIEL — hauteur contrainte par la mélodie ; empreinte limitée aux dims timbre/attaque/grain
+tonalité/durée exclues de la distance
+Modules (moteur/modules/, tb-synth-module.js)
+générateurs propres éventuels
+✅ OUI après inventaire grep
+chaque exemption documentée
+DJ / modes auto (dj-sync.js, moteur/modes/)
+variations automatiques
+✅ OUI — mémoire partagée par projet (le DJ ne rejoue pas ce que les pads viennent de produire)
+—
+Presets manuels (humain)
+pose directe
+❌ NON — ne passe pas par le tirage
+décision : les presets humains entrent dans MEMOIRE (un son aléatoire ne doit pas dupliquer un son choisi)
+Tests / offline
+outils/*
+n/a
+exempt
+Point d'intégration unique : exposer aleatoire.tirerAvecMemoire(contexte, famille) comme SEUL chemin de production de nouveaux sons ; déprécier les appels directs à tirer() (grep de contrôle : 0 appel hors validateur/tests).
+5. CALIBRAGE & VALIDATION
+Audit offline outils/audit-repetition.js : 500 tirages successifs par famille ; métriques :
+distance minimale observée dans chaque fenêtre glissante de 24 → doit ≥ SEUIL_MIN dans ≥ 95 % des cas ;
+taux de repli max-min (si > 30 %, l'espace est trop petit → ajouter des dims §3 plutôt qu'augmenter N) ;
+coût CPU du tirage < 2 ms (budget hors chemin critique).
+Test perceptif croisé : écouter 3 séries de 30 sons (avant/après) — objectif : 0 paire jugée « identique » par le panel.
+Non-régression : avec tous les nouveaux paramètres à leur nominal, l'empreinte et la mémoire doivent être neutres (mêmes seeds → mêmes sons qu'aujourd'hui). Consigner dans docs/mesures-repetition.csv.
+6. DÉPENDANCES & ORDRE D'EXÉCUTION
+A0 ─► R5/R6 (schema) ─► R1 (validerParams) ─► E1 (empreinte)
+                                               ├─► E2 (MEMOIRE + STORE)
+                                               ├─► E3 (nouveaux params §3)
+                                               └─► E4 (inventaire + matrice §4) ─► E5 (audits §5)
+7. INTERDITS
+Pas de calcul d'empreinte ou de distance dans process() du worklet (allocation interdite).
+Pas de Math.random() : uniquement le RNG seedé (aleatoire.js).
+Ne jamais bloquer/re-tarder une frappe pour cause d'anti-répétition : le tirage se fait à la conception du kit, pas à la performance.
+MEMOIRE bornée (24) : pas de stockage infini dans localStorage (quota).
+— Fin du document —
+=====================================================================
+FICHIER 3 : GLITCH-CLICK-ANALYSE.md
+ANALYSE DES RISQUES CLICK / CRACK / GLITCH — SORTIE AUDIO
+Document de référence pour l'agent codeur — TAMBOUR BATTERIE
+Objectif : éliminer les artefacts transitoires (clics, pops, craquements, dropout) dans le son de sortie, sans dégrader la latence ni le CPU.
+Prérequis : Phase A0 (assembleur bit-exact). Gates : npm run verifier + npm test. Liens : ROUTING-SONORE-AUDIT.md (RT2), EFFETS-QUALITE-STRAWBERRY-VANILLA.md (V1/V6/V9/S4), PLAN-REFACTO-TOTAL.md §8.
+1. POINTS FORTS DÉJÀ EN PLACE (à ne pas casser)
+Ramps exponentielles sur les enveloppes au lieu de sauts bruts de .value.
+Continuité d'état des filtres lors des bypass (mémoire interne conservée).
+Look-ahead de planification (currentScriptProcessorTime) : les notes sont programmées en avance, absorbant le jitter JS.
+AudioWorklet : rendu hors thread principal → moins de GC pauses dans le chemin audio.
+Ces garde-fous expliquent pourquoi le système n'est pas cliquant par défaut ; les vecteurs ci-dessous sont des trous résiduels mesurés.
+2. VECTEURS DE RISQUE RÉSIDUELS (C1–C8)
+ID
+Vecteur
+Où
+Mécanisme du click
+C1
+Changement brutal de paramètre depuis l'UI ou l'automation (filtre, gain, pitch)
+interface/params.js, ui-effets.js → AudioParams
+Saut discontinu du signal filtré (~ = step → large bande)
+C2
+Bascule d'effet (bypass) qui reconnecte à chaud
+chaîne FX TBPfx
+Dé/reconnexion franche en pleine trame = discontinuité immédiate
+C3
+Rampe vers 0 exact
+enveloppes, fades
+exponentialRampToValueAtTime(0) est illégal / produit un crash de valeur
+C4
+Effets à feedback divergents (COMB fb 0,82 pic ×5,6 ; DUB fb 0,92 ; ROLL)
+synthe-worklet.js TBPfx
+Saturation/clipping numérique → crackle persistant
+C5
+Découpes STUTTER/ROLL sur échantillons non mutés aux bords
+buffers this.sh (partagé V9)
+Jointure avec déséquilibre DC/amplitude → pop à chaque tranche
+C6
+Ré-échantillonnage PITCH/REVERSE sans interpolation ni fenêtre
+TBPfx
+Marches d'échantillon = micro-clicks périodiques
+C7
+Underruns si buffer réduit (ou pic CPU)
+couche iOS / AudioContext
+Gap de rendu → claquement audible, pire en charge multi-voix
+C8
+Sommation de voix simultanées → clipping master
+bus/master sans headroom géré
+Écrêtage dur → distortion/crac
+3. CORRECTIFS PROPOSÉS
+C1 — Généraliser le lissage des paramètres audio
+Tout paramètre destiné à varier passe par setTargetAtTime(cible, t, tau) avec tau ≥ 1 ms, ou rampe linéaire ≥ 1 ms ; jamais .value = direct sur un AudioParam actif.
+Audit grep \.value\s*= dans tout le chemin UI→DSP ; chaque occurrence : convertie ou justifiée par commentaire (// statique, jamais changé à chaud).
+Pour le DSP worklet (paramètres envoyés par port) : lissage intra-block (interpolation par échantillon entre valeurs de bloc).
+C2 — Crossfade de bascule d'effet (dépend RT2)
+Bypass = crossfade dry/wet 5–10 ms via deux GainNodes, puis déconnexion différée. Jamais disconnect()/connect() sec pendant le playback.
+C3 — Plancher de rampe
+Helper TBX.rampExpo(param, cible, t, tau) (cf. plan général B1) : rampe vers max(cible, 1e-4) puis coupure linéaire 1 ms. Interdiction de ramper exponentiellement vers 0.
+C4 — Stabilité des boucles de feedback
+Plafond de gain par boucle (fb ≤ 0,9 + limiteur soft interne), dérivé des corrections V1/V6/V7 ; test offline de réponse impulsionnelle : décroissance garantie < 6 s, pic < 1,0.
+C5 — Micro-fondu aux jointures
+Fenêtre 2–5 ms (cos²) appliquée aux tranches STUTTER/ROLL + remise à zéro DC par tranche ; buffers séparés (V9) pour éviter l'interférence ROLL↔STUTTER.
+C6 — Interpolation & fenêtre
+PITCH/REVERSE : interpolation cubique (min.) + fenêtre dépendante du contenu (S2) avant re-lecture ; jamais de lecture index brut arrondie.
+C7 — Surveillance underrun
+Compteur de gaps via getOutputTimestamp() / delta des callbacks worklet, exposé dans le debug. Seuil rollback : > 0,1 % de quanta manqués → revenir au buffer précédent. À vérifier impérativement après toute action L3 du plan latence.
+C8 — Headroom & limiteur master
+Sommeur avec marge cible −6 dBFS crête typique + limiteur soft final (T6 du doc effets) uniquement sur le master. Les voix individuelles restent sans limiteur (transitoires préservés).
+4. PROTOCOLE DE VALIDATION — outils/audit-glitch.js
+Batch offline « torture » (shim worklet Node, rendu déterministe seedé) :
+Scène 32 voix simultanées + automation rapide de tous paramètres (C1/C8).
+Séquence aléatoire de 500 bascules FX pendant playback (C2, seed consigné).
+Chaîne complète Strawberry+Vanilla activées avec feedback max autorisé (C4).
+STUTTER/ROLL/PITCH sur matériel varié (C5/C6).
+Simulation de charge CPU (threads parasites) pour provoquer C7.
+Détecteur : sur signal censé être continu, diff inter-échantillons > seuil adaptatif (fonction du niveau local) → discontinuité comptée. Critère : 0 discontinuité détectée hors attaques légitimes (blacklist des instants de note connus du scheduler).
+Mesures complémentaires : THD/N, crest factor master, taux d'underrun (§C7), consignées dans docs/mesures-glitch.csv.
+5. ORDRE D'EXÉCUTION & DÉPENDANCES
+
+123
+Lot recommandé : C3+C1 (faible risque) → C5+C6 → C4+C8 → C2 (après routage) → C7 (avec banc iPad réel).
+6. INTERDITS
+Pas d'allocation dans process() pour implémenter ces correctifs (pré-allouer les buffers de fondu).
+Ne pas masquer les clicks par un limiteur agressif global (détruirait la dynamique — C8 est un filet, pas une correction de C1–C6).
+Pas de Math.random() dans le batch torture : seed fixe, résultats reproductibles en CI.
+Toute rampe ajoutée doit rester ≤ 10 ms pour ne pas empiéter sur la sensation de latence (arbitrage avec LATENCE-ANALYSE.md).
+— Fin du document —
+=====================================================================
+💡 Astuce pour GitHub sans desktop : allez sur https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/new (branche du PR), nommez le fichier (ex. GLITCH-CLICK-ANALYSE.md), collez le contenu ci-dessus, « Commit changes ». Répétez pour les 3 fichiers — ils apparaîtront dans l'onglet Files du PR #1.

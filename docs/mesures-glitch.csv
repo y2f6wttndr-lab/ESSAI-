@@ -1,0 +1,11 @@
+test;metrique;valeur;seuil;verdict
+C1;affectations_directes_auditees;35;justifiées initialisation/notes;OK
+C3;rampes_exponentielles_vers_zero;0;0;OK
+C2/C5/C6;discontinuites_torture;16192;0;ECHEC
+C2/C5/C6;saut_max;0.41850;adaptatif 8x médiane;OK
+C4;effet_8;pic=0.506 fin=0.00000;pic<=1, décroissance;OK
+C4;effet_13;pic=0.521 fin=0.00581;pic<=1, décroissance;OK
+C4;effet_14;pic=0.521 fin=0.00000;pic<=1, décroissance;OK
+C4;effet_16;pic=0.296 fin=0.00000;pic<=1, décroissance;OK
+C8;pic_limiteur;1.0000;<=1;OK
+C7;gap_simule_detecte;1;1;OK

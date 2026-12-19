@@ -1,0 +1,11 @@
+date,source,mode,graine,seuil,famille,tirages,repli_max_min_pct,fenetres_ok_pct,cout_ms_par_tirage,verdict,notes
+2026-12-16,audit E5,mixte,1,0.003,drum,500,0,100,0.138,OK,
+2026-12-16,audit E5,mixte,1,0.003,voix,500,0,100,0.156,OK,
+2026-12-16,audit E5,mixte,1,0.003,animal,500,0,100,0.178,OK,
+2026-12-16,audit E5,mixte,1,0.003,nappe,500,0,100,0.168,OK,
+2026-12-16,audit E5,mixte,1,0.003,fm,500,0,100,0.242,OK,
+2026-12-16,audit E5,mixte,1,0.003,acid,500,0,100,0.140,OK,
+2026-12-16,audit E5,mixte,1,0.003,bassline,500,0,100,0.136,OK,
+2026-12-16,audit E5,mixte,1,0.003,tts,500,0,100,0.140,OK,
+2026-12-16,audit E5,mixte,1,0.003,sample,500,0,100,0.232,OK,banque virtuelle de 64 noms
+2026-12-16,audit E5,mixte,1,0.003,acoustique,500,0,100,0.134,OK,

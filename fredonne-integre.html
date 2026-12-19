@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b09">
+<title>TAMBOUR·5 — FREDONNE en plein écran</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --amber: #F2C27A;
+    --amber-hi: #FFE7BE;
+    --amber-rgb: 242, 194, 122;
+    --cream: #F2E7D5;
+    --ink: #FFE7BE;
+    --ink-soft: rgba(255, 231, 190, .7);
+    --line: rgba(var(--amber-rgb), .48);
+    --line-soft: rgba(var(--amber-rgb), .22);
+    --bg: #080706;
+    --sans: 'Barlow Semi Condensed', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Share Tech Mono', 'Doto', Consolas, 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1100px 620px at 50% -10%, rgba(var(--amber-rgb), .1), transparent 62%),
+      radial-gradient(900px 700px at 100% 100%, rgba(126, 75, 28, .16), transparent 68%),
+      linear-gradient(160deg, #17130e 0%, #0c0a08 62%, #080706 100%);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    padding: 26px 18px 30px;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid #fff3d4; outline-offset: 2px; }
+
+  .page { width: min(1180px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 0 4px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 7px; color: var(--amber); font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; }
+  .eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  h1 { margin: 0; font-size: clamp(24px, 3.4vw, 38px); line-height: 1; letter-spacing: -.015em; font-weight: 800; color: #FFF0D4; }
+  .page-head p { margin: 8px 0 0; max-width: 760px; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 330px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line-soft); border-radius: 999px; color: var(--ink-soft); font: 700 10px var(--mono); letter-spacing: .06em; white-space: nowrap; background: rgba(var(--amber-rgb), .035); }
+  .legend i { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
+
+  /* ---------- l'écran : un seul cadre, pleine largeur, sans colonne de droite ---------- */
+  .device {
+    position: relative; padding: 12px; border-radius: 30px;
+    background: linear-gradient(145deg, #50473a 0%, #26211b 22%, #110f0c 58%, #2e2820 100%);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .68), 0 8px 22px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 246, 225, .28), 0 0 0 1px rgba(255, 224, 164, .06);
+  }
+  .device::before { content: ''; position: absolute; inset: 5px; border-radius: 25px; pointer-events: none; border: 1px solid rgba(255, 226, 174, .08); }
+  .screen {
+    position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 700px; padding: 14px 16px 14px;
+    border-radius: 20px; overflow: hidden; background: radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+    box-shadow: inset 0 0 0 1px rgba(var(--amber-rgb), .14), inset 0 0 70px rgba(0, 0, 0, .92), 0 2px 0 rgba(0, 0, 0, .8);
+  }
+  .screen > * { position: relative; z-index: 1; }
+
+  .pad-band {
+    flex: none; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 12px; border-radius: 6px;
+    background: linear-gradient(180deg, #2b2b29, #161615); color: #c4c4bd; font: 800 13px var(--sans); letter-spacing: .08em; white-space: nowrap; overflow: hidden;
+  }
+  .pad-band .piece { flex: none; padding: 2px 12px; background: rgba(var(--amber-rgb), .55); color: #2A1C0C; font: 800 13px var(--mono); letter-spacing: .04em; }
+  .pad-band .mode { flex: none; padding: 1px 10px; border: 1px dashed rgba(var(--amber-rgb), .6); color: var(--ink); }
+  .pad-band .grow { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pad-band .right { margin-left: auto; flex: none; color: var(--amber); font-family: var(--mono); font-weight: 400; letter-spacing: .04em; }
+
+  .topline { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 2px 2px 0; }
+  .screen-title { color: var(--amber); font: 800 13px var(--sans); letter-spacing: .12em; text-shadow: 0 0 7px rgba(var(--amber-rgb), .35); white-space: nowrap; }
+  .views { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .view-btn {
+    flex: none; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .25);
+    color: var(--amber); font: 700 11.5px var(--sans); letter-spacing: .07em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+  }
+  .view-btn:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); color: #FFF0D2; }
+  .view-btn.active { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 14px rgba(var(--amber-rgb), .38), inset 0 1px 0 #fff; }
+
+  .actions { flex: none; display: flex; flex-wrap: wrap; gap: 5px; }
+  .abtn {
+    flex: 1 1 auto; min-height: 38px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 800 14px var(--sans); letter-spacing: .04em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+  }
+  .abtn:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .09); }
+  .abtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38), inset 0 1px 0 #fff; }
+  .abtn.rec { color: #FFE7BE; }
+  .abtn.rec.on { color: #2a0c08; background: linear-gradient(180deg, #ffd0c6, #f08a78); border-color: #ffd2c9; }
+
+  .state-line { flex: none; display: flex; align-items: center; gap: 12px; min-height: 22px; padding: 0 2px; }
+  .state-line .state { flex: 1; min-width: 0; color: var(--ink); font: 700 15px var(--sans); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vu { flex: none; width: 150px; height: 13px; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: #0E0E0D; }
+  .vu i { display: block; width: 18%; height: 100%; background: var(--amber); transition: width .2s ease; }
+
+  .subtabs { flex: none; display: flex; flex-wrap: wrap; gap: 5px; }
+  .stab {
+    flex: none; min-height: 38px; min-width: 88px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--ink); font: 800 15px var(--sans); letter-spacing: .05em; cursor: pointer; touch-action: manipulation;
+  }
+  .stab:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .09); }
+  .stab.active { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38); }
+
+  .fre-panes { flex: 1 1 auto; min-height: 0; display: flex; }
+  .pane { display: none; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; gap: 8px; }
+  .pane.active { display: flex; }
+
+  /* ---------- BRIEF : les rangées se partagent la largeur et la hauteur ---------- */
+  .brief-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(48px, 76px); align-content: space-evenly; gap: 6px; }
+  .brow { display: flex; align-items: stretch; gap: 8px; min-width: 0; min-height: 0; height: 100%; }
+  .lab { flex: none; width: 92px; align-self: center; color: var(--amber); font: 800 15px var(--sans); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .lab.inline { width: auto; margin-left: 14px; }
+  .grp { flex: 1 1 0; min-width: 0; display: flex; align-items: stretch; gap: 8px; }
+  .grp.tracks { flex: 0 1 400px; }
+  .bbtn {
+    flex: 1 1 0; min-width: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 800 18px var(--sans); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .bbtn:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .09); }
+  .bbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38), inset 0 1px 0 #fff; }
+  .brow .grp[data-group="scale"] .bbtn { padding: 0 7px; font-size: 17px; }
+  .val { flex: none; align-self: center; padding: 0 2px; color: var(--ink); font: 700 16px var(--sans); letter-spacing: .03em; white-space: nowrap; }
+  .son-btn { flex: 1 1 0; }
+  .brow .grp.oct-grp { flex: 0 1 300px; }
+
+  /* ---------- NOTES ---------- */
+  .roll { flex: 1 1 90px; min-height: 90px; display: flex; align-items: center; padding: 0 14px; border: 1px solid rgba(var(--amber-rgb), .28); border-radius: 5px;
+    color: var(--ink); font: 700 16px var(--sans); letter-spacing: .04em; background: repeating-linear-gradient(90deg, rgba(var(--amber-rgb), .1) 0 1px, transparent 1px calc(100% / 8)); }
+  .nrow { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .nrow .bbtn, .nrow .stab { flex: 0 1 auto; min-height: 38px; padding: 0 12px; font-size: 15px; }
+  #pane-notes .nrow .bbtn, #pane-notes .nrow .stab { min-height: 34px; padding: 3px 9px; font-size: 14px; }
+  .nrow .grp { flex: 1 1 280px; flex-wrap: wrap; }
+  .nlab { flex: none; color: var(--amber); font: 800 14px var(--sans); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+  .aide { margin: 0; color: rgba(var(--amber-rgb), .74); font: 400 14px/1.4 var(--sans); letter-spacing: .01em; }
+  #pane-notes .aide { font-size: 12.5px; line-height: 1.3; }
+  .mini-keys { position: relative; flex: none; height: 190px; border: 1px solid rgba(var(--amber-rgb), .2); border-radius: 5px; overflow: hidden; background: #080706; touch-action: none; }
+  .mk { position: absolute; top: 0; border-radius: 0 0 4px 4px; cursor: pointer; padding: 0; }
+  .mk.white { bottom: 0; background: linear-gradient(180deg, #F4F1EA, #D8D1C4); border: 1px solid #8b8b86; border-top: 0; z-index: 1; }
+  .mk.black { height: 62%; background: linear-gradient(180deg, #3c3c3c, #111); border: 1px solid #000; border-top: 0; z-index: 2; }
+  .mk.on { background: linear-gradient(180deg, #FFF0C8, #E6AC46); }
+  .mk.black.on { background: linear-gradient(180deg, #b77a28, #7a4d13); }
+  .mk span { position: absolute; left: 0; right: 0; bottom: 7px; color: #4a4a45; font: 700 10px var(--sans); text-align: center; pointer-events: none; }
+  .mk.black span { color: #f0e7d5; bottom: 5px; font-size: 8px; }
+
+  /* ---------- MICRO ---------- */
+  .micro { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+  .mline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .mline .val { align-self: center; white-space: normal; }
+  .micro .nrow .bbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0 4px; list-style: none; color: var(--ink-soft); font-size: 12.5px; }
+  .checks li { display: flex; align-items: center; gap: 8px; }
+  .checks li::before { content: '✓'; color: var(--amber); font-weight: 800; }
+
+  @media (max-width: 980px) {
+    body { padding: 18px 12px 24px; }
+    .page-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .legend { justify-content: flex-start; max-width: none; }
+    .screen { min-height: 0; }
+    .brief-grid { grid-auto-rows: auto; }
+    .brow { flex-wrap: wrap; height: auto; align-items: center; }
+    .lab { flex: 1 1 100%; width: auto; }
+    .lab.inline { flex: none; width: auto; }
+    .grp, .grp.tracks, .brow .grp.oct-grp { flex: 1 1 100%; width: auto; }
+    .bbtn { min-height: 48px; }
+    .val { align-self: center; }
+    .son-btn { flex: 1 1 100%; }
+  }
+  @media (max-width: 700px) {
+    .device { padding: 7px; border-radius: 22px; }
+    .screen { padding: 11px 10px; border-radius: 16px; }
+    .pad-band { gap: 6px; font-size: 11px; padding: 0 8px; overflow-x: auto; }
+    .pad-band .right { margin-left: 6px; }
+    .view-btn { font-size: 10.5px; padding: 0 8px; }
+    .abtn { font-size: 13px; min-height: 44px; padding: 4px 8px; }
+    .subtabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stab { min-width: 0; padding: 4px 6px; text-align: center; }
+    .bbtn { font-size: 16px; min-height: 48px; }
+    .roll { font-size: 14px; min-height: 90px; }
+    .mini-keys { height: 90px; }
+    .vu { width: 100px; }
+    .state-line .state { font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">TAMBOUR·5 · PADS · vue 7</span>
+      <h1>FREDONNE en plein écran.</h1>
+      <p>La page FREDONNE reprend la présentation de l’écran CLAVIER : même largeur, même hauteur utile, mêmes boutons cernés à actif clair, accents ambre et texte agrandi. Le panneau de réglages du pad à droite, la bande PAD A1 et la ligne de vues ont disparu.</p>
+    </div>
+    <div class="legend" aria-label="Points clés">
+      <span><i></i>Pleine largeur</span>
+      <span><i></i>Sans panneau droit</span>
+      <span><i></i>Sans menu déroulant</span>
+    </div>
+  </header>
+
+  <section class="device" aria-label="Écran FREDONNE TAMBOUR·5">
+    <div class="screen">
+      <div class="actions" role="group" aria-label="Actions FREDONNE">
+        <button type="button" class="abtn rec" id="recBtn">● ENREGISTRER</button>
+        <button type="button" class="abtn" id="playBtn">▶ ÉCOUTER</button>
+        <button type="button" class="abtn" data-act="undo" aria-label="Annuler">↶</button>
+        <button type="button" class="abtn" data-act="redo" aria-label="Rétablir">↷</button>
+        <button type="button" class="abtn" data-act="motif">→ MOTIF</button>
+        <button type="button" class="abtn" data-act="mid">EXPORTER .MID</button>
+        <button type="button" class="abtn" data-act="json">EXPORTER .JSON</button>
+        <button type="button" class="abtn" data-act="open">OUVRIR .JSON</button>
+      </div>
+
+      <div class="state-line">
+        <span class="state" id="stateText">BRIEF, PUIS ● ENREGISTRER · 120 BPM</span>
+        <span class="vu" aria-hidden="true"><i id="vuFill"></i></span>
+      </div>
+
+      <div class="subtabs" role="tablist" aria-label="Sections FREDONNE">
+        <button type="button" class="stab active" data-sub="brief" role="tab" aria-selected="true">BRIEF</button>
+        <button type="button" class="stab" data-sub="notes" role="tab" aria-selected="false">NOTES</button>
+        <button type="button" class="stab" data-sub="micro" role="tab" aria-selected="false">MICRO</button>
+      </div>
+
+      <div class="fre-panes">
+        <section class="pane active" id="pane-brief" role="tabpanel" aria-label="Brief">
+          <div class="brief-grid">
+            <div class="brow">
+              <span class="lab">Rôle</span>
+              <div class="grp" data-group="role">
+                <button type="button" class="bbtn on">MÉLODIE</button>
+                <button type="button" class="bbtn">BASSE</button>
+                <button type="button" class="bbtn">BATTERIE</button>
+              </div>
+            </div>
+            <div class="brow">
+              <span class="lab">Piste</span>
+              <div class="grp tracks" data-group="track">
+                <button type="button" class="bbtn" data-label="NAPPES">T5</button>
+                <button type="button" class="bbtn on" data-label="ANIMAUX">T6</button>
+                <button type="button" class="bbtn" data-label="TTS">T7</button>
+                <button type="button" class="bbtn" data-label="FM">T8</button>
+              </div>
+              <span class="val" id="trackVal">ANIMAUX</span>
+              <button type="button" class="bbtn son-btn" id="sonBtn" aria-label="Son suivant de la piste">SON ↻</button>
+            </div>
+            <div class="brow">
+              <span class="lab">Racine</span>
+              <span class="val" id="rootVal">AUTO</span>
+              <div class="grp" data-group="root">
+                <button type="button" class="bbtn" aria-label="Racine précédente">◀</button>
+                <button type="button" class="bbtn" aria-label="Racine suivante">▶</button>
+                <button type="button" class="bbtn on">AUTO</button>
+              </div>
+              <span class="lab inline">Octave</span>
+              <span class="val" id="octVal">0</span>
+              <div class="grp oct-grp" data-group="oct">
+                <button type="button" class="bbtn" aria-label="Octave moins">−</button>
+                <button type="button" class="bbtn" aria-label="Octave plus">+</button>
+              </div>
+            </div>
+            <div class="brow">
+              <span class="lab">Gamme</span>
+              <div class="grp" data-group="scale">
+                <button type="button" class="bbtn on">AUTO</button>
+                <button type="button" class="bbtn">MAJEUR</button>
+                <button type="button" class="bbtn">MINEUR</button>
+                <button type="button" class="bbtn">PENTA MAJ</button>
+                <button type="button" class="bbtn">PENTA MIN</button>
+                <button type="button" class="bbtn">BLUES</button>
+                <button type="button" class="bbtn">CHROMA</button>
+              </div>
+            </div>
+            <div class="brow">
+              <span class="lab">Mesures</span>
+              <div class="grp" data-group="bars">
+                <button type="button" class="bbtn">1</button>
+                <button type="button" class="bbtn on">2</button>
+                <button type="button" class="bbtn">4</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="pane" id="pane-notes" role="tabpanel" aria-label="Notes">
+          <div class="roll">● ENREGISTRER : DÉCOMPTE D’UNE MESURE, PUIS CHANTEZ</div>
+          <div class="nrow">
+            <span class="nlab">Jeu</span>
+            <div class="grp" data-group="jeu">
+              <button type="button" class="stab active">NORMAL</button>
+              <button type="button" class="stab">LEGATO</button>
+              <button type="button" class="stab">STACCATO</button>
+            </div>
+            <span class="nlab">Vélocité</span>
+            <button type="button" class="stab" aria-label="Baisser la vélocité">−</button>
+            <button type="button" class="stab" aria-label="Monter la vélocité">+</button>
+            <button type="button" class="stab">BOUCLE</button>
+            <span class="nlab">Transpo</span>
+            <button type="button" class="stab">−12</button>
+            <button type="button" class="stab">−1</button>
+            <button type="button" class="stab">+1</button>
+            <button type="button" class="stab">+12</button>
+            <button type="button" class="stab">0</button>
+          </div>
+          <p class="aide">JEU · NORMAL : garde la durée mesurée. LEGATO : chaque note tient jusqu’au début de la suivante. STACCATO : note piquée, environ un tiers de la durée (45 ms minimum). LE JEU NE MODIFIE PAS LA PRISE, IL S’APPLIQUE À LA PRÉ-ÉCOUTE, AU MOTIF ET AU .MID.</p>
+          <div class="nrow">
+            <button type="button" class="stab">◀</button>
+            <button type="button" class="stab">▶</button>
+            <button type="button" class="stab">DOUTE →</button>
+            <button type="button" class="stab">−1</button>
+            <button type="button" class="stab">+1</button>
+            <button type="button" class="stab">−12</button>
+            <button type="button" class="stab">+12</button>
+            <button type="button" class="stab">TONIQUE</button>
+            <button type="button" class="stab">SUPPR.</button>
+          </div>
+          <div class="nrow">
+            <span class="nlab">T6 · LA TOUCHE JOUÉE CORRIGE LA NOTE CHOISIE</span>
+            <button type="button" class="stab">COUL. NOTE</button>
+            <button type="button" class="stab">OCT −</button>
+            <span class="val">DO3–DO5</span>
+            <button type="button" class="stab">OCT +</button>
+          </div>
+          <div class="mini-keys" id="miniKeys" role="group" aria-label="Clavier de correction"></div>
+        </section>
+
+        <section class="pane" id="pane-micro" role="tabpanel" aria-label="Micro">
+          <div class="micro">
+            <div class="mline">
+              <span class="lab">Entrée</span>
+              <span class="val" id="inputVal">AUTO (MICRO EXTERNE D’ABORD · SINON iPAD)</span>
+            </div>
+            <div class="nrow">
+              <button type="button" class="stab" id="inputBtn">ENTRÉE ↻</button>
+              <button type="button" class="stab" id="testBtn">TESTER</button>
+            </div>
+            <div class="mline">
+              <span class="lab">Gain</span>
+              <div class="grp" data-group="gain">
+                <button type="button" class="bbtn on">×1</button>
+                <button type="button" class="bbtn">×2</button>
+                <button type="button" class="bbtn">×4</button>
+                <button type="button" class="bbtn">×8</button>
+                <button type="button" class="bbtn">×16</button>
+              </div>
+            </div>
+            <p class="aide">AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN, SINON LE MICRO DE L’IPAD. SI LE LAVALIER EST DÉBRANCHÉ, LE MICRO DE L’IPAD PREND LE RELAIS (LE CHOIX REVIENT À AUTO) ; REBRANCHÉ, IL REPREND À LA PRISE SUIVANTE. PENDANT LA PRISE AU MICRO EXTERNE, iOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <ul class="checks" aria-label="Ce qui a changé">
+    <li>Le panneau de réglages du pad à droite est supprimé</li>
+    <li>La bande PAD A1, la ligne de vues 1–8 et la rangée de pads sont retirées</li>
+    <li>Même palette, mêmes boutons cernés et même texte agrandi que l’écran clavier</li>
+    <li>BRIEF remplit toute la hauteur ; NOTES et MICRO restent accessibles par les onglets</li>
+    <li>Clavier de correction agrandi, cadres ENREGISTRER et LEGATO réduits</li>
+    <li>Fichier et transposition sont des boutons directs, sans menu déroulant</li>
+  </ul>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const state = { sub: 'brief', rec: false, play: false, track: 'ANIMAUX', root: 'AUTO', oct: 0, gain: '×1', vu: 18 };
+  let stateTimer = 0;
+
+  function flash(message) {
+    const el = $('#stateText');
+    clearTimeout(stateTimer);
+    el.textContent = message;
+    stateTimer = setTimeout(() => { el.textContent = 'BRIEF, PUIS ● ENREGISTRER · 120 BPM'; }, 2800);
+  }
+
+  function selectInGroup(group, chosen) {
+    group.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle(b.classList.contains('stab') ? 'active' : 'on', b === chosen);
+    });
+  }
+
+  // onglets de section
+  $$('.stab[data-sub]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.sub = b.dataset.sub;
+      $$('.stab[data-sub]').forEach((x) => {
+        const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      $$('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + state.sub));
+    });
+  });
+
+  // groupes de boutons
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.grp[data-group] > button');
+    if (btn) {
+      const group = btn.parentElement;
+      selectInGroup(group, btn);
+      const name = group.dataset.group;
+      const label = btn.textContent.trim();
+      if (name === 'track') { state.track = btn.dataset.label || label; $('#trackVal').textContent = state.track; flash('PISTE ' + label + ' · ' + state.track); }
+      else if (name === 'root') { state.root = label === 'AUTO' ? 'AUTO' : label === '◀' ? '−1' : label === '▶' ? '+1' : label; $('#rootVal').textContent = state.root; flash('RACINE · ' + state.root); }
+      else if (name === 'oct') { state.oct = Math.max(-2, Math.min(2, state.oct + (label === '+' ? 1 : -1))); $('#octVal').textContent = String(state.oct); flash('OCTAVE · ' + (state.oct > 0 ? '+' : '') + state.oct); }
+      else if (name === 'role') { flash('RÔLE · ' + label); }
+      else if (name === 'scale') { flash('GAMME · ' + label); }
+      else if (name === 'bars') { flash('MESURES · ' + label); }
+      else if (name === 'gain') { state.gain = label; flash('GAIN MICRO · ' + label); }
+      return;
+    }
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      const labels = { undo: 'ANNULER', redo: 'RÉTABLIR', motif: 'VERS LE MOTIF DE LA PISTE', mid: 'EXPORT .MID — PRÊT', json: 'EXPORT .JSON — PRÊT', open: 'OUVRIR UN FICHIER .JSON' };
+      flash(labels[act.dataset.act] || 'ACTION');
+      return;
+    }
+    const view = e.target.closest('.view-btn');
+    if (view && view.dataset.view !== '7') { flash('VUE ' + view.dataset.view + ' — CET APERÇU MONTRE FREDONNE'); return; }
+    const stab = e.target.closest('.stab[data-sub]');
+    if (stab) return;
+  });
+
+  $('#recBtn').addEventListener('click', (e) => {
+    state.rec = !state.rec; e.currentTarget.classList.toggle('on', state.rec);
+    e.currentTarget.textContent = state.rec ? '■ ARRÊTER' : '● ENREGISTRER';
+    flash(state.rec ? 'ENREGISTREMENT · DÉCOMPTE D’UNE MESURE, PUIS CHANTEZ' : 'ENREGISTREMENT · ARRÊTÉ');
+  });
+  $('#playBtn').addEventListener('click', (e) => {
+    state.play = !state.play; e.currentTarget.classList.toggle('on', state.play);
+    flash(state.play ? 'ÉCOUTE · LA PRISE EST RELUE' : 'ÉCOUTE · ARRÊTÉE');
+  });
+  $('#sonBtn').addEventListener('click', () => flash('SON SUIVANT DE LA PISTE T6'));
+  $('#inputBtn').addEventListener('click', () => {
+    $('#inputVal').textContent = 'MICRO DE L’IPAD (AUTO → iPAD)'; flash('ENTRÉE SUIVANTE · MICRO DE L’IPAD');
+  });
+  $('#testBtn').addEventListener('click', (e) => { e.currentTarget.classList.toggle('on'); flash('TEST DU MICRO · SOUFFLEZ DANS LE MICRO'); });
+
+  // lien direct vers un onglet : fredonne-integre.html#notes ou #micro
+  const vue = location.hash.replace('#', '');
+  if (['brief', 'notes', 'micro'].includes(vue)) {
+    const b = $('.stab[data-sub="' + vue + '"]');
+    if (b) b.click();
+  }
+
+  // petit clavier de correction
+  const keys = $('#miniKeys');
+  const whites = [0, 2, 4, 5, 7, 9, 11], blacks = [1, 3, 6, 8, 10];
+  const names = ['DO', 'DO♯', 'RÉ', 'MI♭', 'MI', 'FA', 'FA♯', 'SOL', 'LA♭', 'LA', 'SI♭', 'SI'];
+  let nWhite = 0;
+  for (let i = 0; i < 25; i++) {
+    const pc = i % 12, white = whites.includes(pc), b = document.createElement('button');
+    b.type = 'button'; b.className = 'mk ' + (white ? 'white' : 'black'); b.setAttribute('aria-label', 'Note ' + names[pc]);
+    if (white) {
+      b.style.left = (nWhite * 100 / 15) + '%'; b.style.width = (100 / 15) + '%';
+      if (pc === 0) { const s = document.createElement('span'); s.textContent = names[pc] + (3 + Math.floor(i / 12)); b.append(s); }
+      nWhite++;
+    } else {
+      b.style.left = (nWhite * 100 / 15 - 100 / 15 * 0.31) + '%'; b.style.width = (100 / 15 * 0.62) + '%';
+    }
+    b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); b.classList.add('on'); try { b.setPointerCapture(ev.pointerId); } catch (err) {} });
+    const off = () => b.classList.remove('on');
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+    keys.append(b);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Sorties fabriquées par outils/assembler.js (sources/assemblage.json) dont le manifeste impose des fins de ligne CRLF.
+# Dans le dépôt elles restent en LF (normalisation de « text=auto ») ; à l'extraction, elles reviennent en CRLF,
+# sur tous les systèmes (poste, Actions Linux, runner macOS) : sinon « node outils/assembler.js --check »
+# et « node outils/verifier.js » échouent sur un checkout propre, et l'IPA ne se construit pas.
+# Garder cette liste identique aux cibles « crlf » de sources/assemblage.json.
+moteur/engine/tambour-audio.js text eol=crlf
+moteur/engine/worklet.js text eol=crlf
+moteur/tb-synth-module.js text eol=crlf
+moteur/synthe-worklet.js text eol=crlf
+moteur/modules/module-echantillons.js text eol=crlf

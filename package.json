@@ -1,0 +1,33 @@
+{
+  "name": "tambour-batterie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TAMBOUR BATTERIE — synthétiseur 8 pistes assignables pour iPad, interface TAMBOUR·5, compilé en IPA par GitHub Actions",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "assembler": "node outils/assembler.js",
+    "assembler:verifier": "node outils/assembler.js --check",
+    "lint": "eslint .",
+    "verifier": "node outils/verifier.js",
+    "test": "node outils/tester.js",
+    "test:memoire": "node outils/tester-memoire.js",
+    "audit:effets": "node scripts/audit-pfx.js",
+    "ipa": "bash scripts/build-ipa.sh",
+    "servir": "node scripts/servir.js 8080",
+    "unique": "python3 outils/fichier-unique.py"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@eugabrielsilva/capacitor-midi-device": "^8.0.1",
+    "tambour-natif": "file:plugins/tambour-natif"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "eslint": "^9.39.5"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

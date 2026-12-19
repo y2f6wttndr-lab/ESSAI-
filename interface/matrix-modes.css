@@ -1,0 +1,28 @@
+/* TAMBOUR·5 — changement de mode de la matrice : une couleur par mode. Licence : GPL-3.0. */
+.ed-grid { position: relative; }
+/* [MIXEUR] l'animation suit la matrice carrée (canvas .pat), plus le grand conteneur .ed-grid */
+.ed-grid.gm-flash .pat {
+  animation: gm-pulse .7s linear infinite;
+  transition: box-shadow .25s ease-out, filter .15s;
+  box-shadow: inset 0 0 0 2px var(--gm-c, #FFB13D), 0 0 26px color-mix(in srgb, var(--gm-c, #FFB13D) 55%, transparent);
+  filter: brightness(1.18) drop-shadow(0 0 10px var(--gm-c, #FFB13D));
+}
+.ed-grid.gm-flash .chip.solid,
+.ed-grid.gm-flash .p4m.on {
+  color: #170F06 !important;
+  background: var(--gm-c, #FFB13D) !important;
+  box-shadow: 0 0 18px var(--gm-c, #FFB13D) !important;
+  transition: background .15s, box-shadow .15s;
+}
+/* [COUCHES] tant qu'une couche est armée, le bouton LAYERS clignote jusqu'au prochain appui sur la case */
+.ed-grid.lay-arm .chip.solid { animation: layblink .5s steps(2, start) infinite; }
+@keyframes layblink { 50% { opacity: .25; } }
+@keyframes gm-out { to { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; } }
+@keyframes gm-pulse {
+  0% { opacity: .2; transform: scale(.97); }
+  16% { opacity: 1; transform: scale(1); }
+  62% { opacity: .9; }
+  100% { opacity: 1; box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+}
+
+

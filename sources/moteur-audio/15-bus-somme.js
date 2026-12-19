@@ -1,0 +1,28 @@
+/* ===================== briques/bus/somme.js ===================== */
+/* TAMBOUR — moteur audio isolé · BRIQUE : SOMME (bus)
+ * Un point de regroupement : autant d'entrées que de liens, une sortie.
+ * Licence : GPL-3.0 (voir CREDITS.md).
+ */
+(function (G) {
+  'use strict';
+  const TA = G.TB_AUDIO = G.TB_AUDIO || {};
+  const { lisser } = TA.parametres;
+  TA.definir({
+    id: 'bus.somme',
+    nom: 'Somme',
+    famille: 'bus',
+    entree: { canaux: 2 },
+    sorties: ['out'],
+    params: { gain: { defaut: 1, min: 0, max: 4 } },
+    creer(ctx, options) {
+      const g = ctx.createGain();
+      g.gain.value = options.params.gain;
+      return {
+        entree: g,
+        sorties: { out: g },
+        regler(nom, valeur, t) { if (nom === 'gain') lisser(g.gain, +valeur, 0.012, t == null ? ctx.currentTime : t); },
+        liberer() { try { g.disconnect(); } catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('audio-15-bus-somme', e); } },
+      };
+    },
+  });
+})(globalThis);

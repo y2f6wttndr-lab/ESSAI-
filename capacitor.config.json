@@ -1,0 +1,11 @@
+{
+  "appId": "com.symphonikla.tambourbatterie",
+  "appName": "TAMBOUR BATTERIE",
+  "webDir": "web",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#16110C",
+    "preferredContentMode": "mobile"
+  }
+}

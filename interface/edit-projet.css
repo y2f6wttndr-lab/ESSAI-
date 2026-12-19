@@ -1,0 +1,33 @@
+/* TAMBOUR·5 — écran d'édition : la barre FX · pages · GLOBAL est au-dessus du graphe, répartie sur sa largeur ;
+ * MOTIF et le compteur de mesures restent alignés sur la matrice.
+ * Un compteur de mesures (MES. 1, 2, …) est posé à droite de MOTIF.
+ * Licence : GPL-3.0 (voir CREDITS.md). */
+
+/* en paysage, le graphe ne porte plus la ligne d'infos */
+html:not(.p4) .scr.pistes .ed-info { display: none !important; }
+html:not(.p4) .scr.pistes .edit.sans-onde .ed-head .ed-proj { display: none !important; }
+
+/* ligne d'en-tête de la matrice : [FX · ◀ page ▶ · GLOBAL] [MOTIF] [MES. 1] … [×2] [16 PAS] */
+.ed-ghrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 20px; min-width: 0; flex: none; width: 100%; }
+.ed-gh-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html:not(.p4) .scr.pistes .ed-grid .ed-ghrow > .ed-gh { flex: none; align-self: center; }
+
+.ed-projline {
+  flex: 0 0 auto; min-width: 0; height: 20px; overflow: hidden; white-space: nowrap; text-align: left;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.ed-pg { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.ed-pg > .lcdt { flex: 1 1 auto; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+
+/* [EFFETS] l'état actif de FX / GLOBAL change la couleur et la lueur, pas la taille du bouton */
+.ed-projline .chip.solid { font-size: 11px; padding: 1px 8px; letter-spacing: .1em; }
+.p4fb .chip.solid { font-size: 13px; padding: 1px 8px; letter-spacing: .1em; }
+
+.ed-meas {
+  display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; padding: 0 6px;
+  border: 1px solid rgba(var(--amb-rgb), .45); border-radius: 2px; white-space: nowrap;
+  font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(var(--amb-rgb), .7);
+}
+
+/* en portrait 4 PISTES, la matrice et sa ligne de tête sont cachées : rien à déplacer */
+html.p4 .ed-ghrow, html.p4 .ed-projline { display: none !important; }

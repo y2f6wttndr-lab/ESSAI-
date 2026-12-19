@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<script src="interface/journal.js"></script>
+<script src="interface/store.js"></script>
+<script src="interface/outils-communs.js"></script>
+<script src="interface/etat.js"></script>
+<script src="midi-ios.js"></script>
+<title>TAMBOUR BATTERIE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16110C">
+<link rel="icon" href="data:,">
+<!-- polices en local : l'app marche sans Internet -->
+<link rel="stylesheet" href="fonts/polices.css">
+<link rel="stylesheet" href="interface/style.css">
+<link rel="stylesheet" href="interface/duo.css">
+<link rel="stylesheet" href="interface/learnlock.css">
+<link rel="stylesheet" href="interface/fxdev.css">
+<link rel="stylesheet" href="interface/emp16.css">
+<link rel="stylesheet" href="interface/faceplate.css">
+<!-- charte matières : jetons puis une feuille par matière (rien que de l'apparence) -->
+<link rel="stylesheet" href="interface/matieres/jetons.css">
+<link rel="stylesheet" href="interface/matieres/plastique.css">
+<link rel="stylesheet" href="interface/matieres/bois.css">
+<link rel="stylesheet" href="interface/matieres/caoutchouc.css">
+<link rel="stylesheet" href="interface/matieres/verre.css">
+<link rel="stylesheet" href="interface/matieres/metal.css">
+<!-- rendus 3D photoréalistes (lancer de rayons) : en dernier, ils remplacent les dégradés -->
+<link rel="stylesheet" href="interface/matieres/photo.css">
+<link rel="stylesheet" href="interface/matieres/skins.css">
+<!-- nouvelle interface : composants du kit (couleurs : variables --tb-* de jetons.css) -->
+<link rel="stylesheet" href="interface/composants/kit.css">
+<link rel="stylesheet" href="interface/lisibilite.css">
+<link rel="stylesheet" href="interface/fonts.css">
+<link rel="stylesheet" href="interface/colors.css">
+<link rel="stylesheet" href="interface/crt-boot.css">
+<link rel="stylesheet" href="interface/fullscreen.css">
+<link rel="stylesheet" href="interface/matrix-modes.css">
+<link rel="stylesheet" href="interface/modes-jeu.css">
+<link rel="stylesheet" href="interface/matieres/faders-boutons.css">
+<link rel="stylesheet" href="interface/matieres/barre-boutons.css">
+<link rel="stylesheet" href="interface/edit-projet.css">
+</head>
+<body>
+<div id="app">
+<div class="vignette" aria-hidden="true"></div>
+<div id="learn" role="status"><span></span><small>TOUCHER ICI POUR ANNULER</small></div>
+<div id="toast" role="status" aria-live="polite"></div>
+</div>
+<!-- [CINÉMATIQUE] écran noir jusqu'à l'écran d'accueil TAMBOUR ; celui-ci reste affiché pendant le
+     chargement et le son signature, puis laisse place au MIXEUR une fois que tout est prêt.
+     Hors de #app (qui est mis à l'échelle et forme son propre plan) pour passer AU-DESSUS de tout,
+     y compris du bouton PAD ajouté au <body> par pad-k16.js. -->
+<div id="ecran-noir" aria-hidden="true"></div>
+<div id="crt-boot" aria-hidden="true"><div class="crt-scan"></div><div class="crt-boot-word" data-text="TAMBOUR">TAMBOUR</div><div class="crt-boot-line"></div><div class="crt-boot-sub">CHARGEMENT…</div><div class="crt-boot-err" id="crt-boot-err"></div></div>
+<!-- moteur (sans interface) -->
+<script src="moteur/schema-params.js"></script>
+<script src="moteur/anti-repetition.js"></script>
+<script src="moteur/batterie.js"></script>
+<script src="moteur/synthe-worklet.js"></script>
+<script src="moteur/aleatoire.js"></script>
+<script src="moteur/dnb-presets.js"></script>
+<script src="moteur/instruments.js"></script>
+<!-- modules sonores : chacun se déclare (TB_MODULE) ; le moteur et l'interface les trouvent tout seuls -->
+<script src="moteur/modules.js"></script>
+<script src="moteur/modules/module-303.js"></script>
+<script src="moteur/modules/module-bassline.js"></script>
+<script src="moteur/modules/module-tts.js"></script>
+<script src="moteur/modules/module-echantillons.js"></script>
+<script src="moteur/modules/module-voix.js"></script>
+<script src="moteur/modules/module-acoustique.js"></script>
+<!-- grille DJ, quantisation et détection de tempo : calculs purs, chargés AVANT le moteur (TB_SYNC) -->
+<script src="moteur/dj-sync.js"></script>
+<script src="moteur/engine/tambour-audio.js"></script>
+<script src="moteur/moteur.js"></script>
+<script src="moteur/fredonne-midi.js"></script>
+<script src="moteur/modes/smartMode.js"></script>
+<!-- interface -->
+<script src="interface/params.js"></script>
+<script src="interface/controle.js"></script>
+<script src="interface/automation.js"></script>
+<script src="interface/modes.js"></script>
+<script src="interface/pages.js"></script>
+<script src="interface/midi.js"></script>
+<script src="interface/entrees.js"></script>
+<script src="interface/modules.js"></script>
+<script src="interface/skins/packs.js"></script>
+<!-- cinématique de démarrage : voile noir, écran d'accueil TAMBOUR, son signature, MIXEUR -->
+<script src="interface/cinematique.js"></script>
+<script src="interface/ui-base.js"></script>
+<!-- rotation automatique : portrait debout (mode 4 PISTES), façade paysage quand l'iPad est tourné -->
+<script src="interface/ui-rotation.js"></script>
+<!-- nouvelle interface : composants du kit (après ui-base.js, avant les écrans) -->
+<script src="interface/composants/kit.js"></script>
+<script src="interface/composants/bandeau-piste.js"></script>
+<script src="interface/composants/tiers-onde.js"></script>
+<script src="interface/composants/matrice.js"></script>
+<script src="interface/composants/rangee-boutons.js"></script>
+<script src="interface/composants/potard.js"></script>
+<script src="interface/composants/fader.js"></script>
+<script src="interface/composants/clavier.js"></script>
+<script src="interface/composants/jeu-grille.js"></script>
+<script src="interface/ui-memoire.js"></script>
+<script src="interface/ui-sons.js"></script>
+<script src="interface/ui-pistes.js"></script>
+<script src="interface/ui-quatre.js"></script>
+<script src="interface/ui-crt.js"></script>
+<script src="interface/ui-clavier.js"></script>
+<script src="interface/presets-fx.js"></script>
+<script src="interface/presets-demasquage.js"></script>
+<script src="interface/ui-effets.js"></script>
+<script src="interface/ui-colors.js"></script>
+<script src="interface/ui-mapping.js"></script>
+<script src="interface/ui-reglages.js"></script>
+<script src="interface/ui-dj.js"></script>
+<script src="interface/ui-duo.js"></script>
+<script src="interface/ui-faceplate.js"></script>
+<script src="interface/ui-pads.js"></script>
+<script src="interface/ui-fredonne.js"></script>
+<script src="interface/ui-parole.js"></script>
+<script src="interface/ui-sampler.js"></script>
+<script src="interface/ui-roles.js"></script>
+<script src="interface/ui-controleurs.js"></script>
+<script src="interface/ui-skins.js"></script>
+<script src="interface/ui-perso.js"></script>
+<script src="interface/ui-reseau.js"></script>
+<script src="interface/ui-link.js"></script>
+<script src="interface/audio-test.js"></script>
+<script src="interface/ui-learnlock.js"></script>
+<script src="interface/ui-fonts.js"></script>
+<script src="interface/ui-fullscreen.js"></script>
+<script src="interface/ui-fxdev.js"></script>
+<script src="interface/ui-dev.js"></script>
+<script src="interface/ui-manettes.js"></script>
+<!-- surface EMP-16 : la façade du contrôleur et la table des pads (RÉGLAGES › EMP-16) -->
+<script src="interface/ui-emp16.js"></script>
+<script src="interface/ui-dossier.js"></script>
+<!-- pad K16-N3 (WebHID) : contrôleur USB à part entière + miroir des LED, bouton PAD en bas à droite, sur PC -->
+<script src="interface/pad-k16.js"></script>
+<script src="interface/apparence-metal.js"></script>
+<script>UI.boot();</script>
+</body>
+</html>

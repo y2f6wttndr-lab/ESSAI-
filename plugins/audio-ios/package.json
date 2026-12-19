@@ -1,0 +1,12 @@
+{
+  "name": "audio-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Réglages AVAudioSession de TAMBOUR MIXER : tampon d'E/S et fréquence",
+  "main": "index.js",
+  "license": "GPL-3.0",
+  "capacitor": {
+    "ios": { "src": "ios" }
+  },
+  "peerDependencies": { "@capacitor/core": "^8.0.0" }
+}

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b09">
+<title>TAMBOUR·5 — MÉMOIRE et TTS dans le même écran</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --amber: #F2C27A;
+    --amber-rgb: 242, 194, 122;
+    --ink: #FFE7BE;
+    --ink-soft: rgba(255, 231, 190, .7);
+    --line: rgba(var(--amber-rgb), .48);
+    --line-soft: rgba(var(--amber-rgb), .22);
+    --cream: #F0E7D5;
+    --sans: 'Barlow Semi Condensed', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Share Tech Mono', 'Doto', Consolas, 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  [hidden] { display: none !important; }
+  body {
+    padding: 26px 18px 30px;
+    color: var(--ink);
+    font-family: var(--sans);
+    background:
+      radial-gradient(1100px 620px at 50% -10%, rgba(var(--amber-rgb), .1), transparent 62%),
+      radial-gradient(900px 700px at 100% 100%, rgba(126, 75, 28, .16), transparent 68%),
+      linear-gradient(160deg, #17130e 0%, #0c0a08 62%, #080706 100%);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid #fff3d4; outline-offset: 2px; }
+  .page { width: min(1180px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 0 4px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 7px; color: var(--amber); font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; }
+  .eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  h1 { margin: 0; color: #FFF0D4; font-size: clamp(24px, 3.4vw, 38px); line-height: 1; letter-spacing: -.015em; font-weight: 800; }
+  .page-head p { max-width: 790px; margin: 8px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 330px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line-soft); border-radius: 999px; color: var(--ink-soft); font: 700 10px var(--mono); letter-spacing: .06em; white-space: nowrap; background: rgba(var(--amber-rgb), .035); }
+  .legend i { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
+  .mode-bar { display: flex; justify-content: center; gap: 6px; }
+  .mode-tab {
+    min-height: 38px; padding: 4px 18px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 800 14px var(--sans); letter-spacing: .08em; cursor: pointer; touch-action: manipulation;
+  }
+  .mode-tab:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
+  .mode-tab.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 14px rgba(var(--amber-rgb), .38); }
+
+  .device {
+    position: relative; padding: 12px; border-radius: 30px;
+    background: linear-gradient(145deg, #50473a 0%, #26211b 22%, #110f0c 58%, #2e2820 100%);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .68), 0 8px 22px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 246, 225, .28), 0 0 0 1px rgba(255, 224, 164, .06);
+  }
+  .device::before { content: ''; position: absolute; inset: 5px; border-radius: 25px; pointer-events: none; border: 1px solid rgba(255, 226, 174, .08); }
+  .screen {
+    position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 700px; padding: 14px 16px 14px; overflow: hidden;
+    border-radius: 20px; background: radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+    box-shadow: inset 0 0 0 1px rgba(var(--amber-rgb), .14), inset 0 0 70px rgba(0, 0, 0, .92), 0 2px 0 rgba(0, 0, 0, .8);
+  }
+  .screen > * { position: relative; z-index: 1; }
+  .closed-msg { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--ink-soft); }
+  .closed-msg b { color: var(--amber); font: 800 18px var(--sans); letter-spacing: .12em; }
+  .closed-msg p { margin: 0; font-size: 14px; }
+  .screen.closed .menu { display: none; }
+  .screen.closed .closed-msg { display: flex; }
+
+  .menu { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; }
+  .menu.on { display: flex; }
+  .menu-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; }
+  .menu-title { flex: 1; margin: 0; color: var(--amber); font: 800 19px var(--sans); letter-spacing: .1em; text-shadow: 0 0 8px rgba(var(--amber-rgb), .28); }
+  .menu-x {
+    flex: none; width: 40px; height: 40px; border: 1px solid rgba(var(--amber-rgb), .5); border-radius: 5px; background: rgba(0, 0, 0, .28);
+    color: var(--amber); font: 700 18px var(--sans); line-height: 1; cursor: pointer;
+  }
+  .menu-x:hover { background: var(--amber); color: #170F06; }
+
+  .mtabs { flex: none; display: flex; flex-wrap: wrap; gap: 5px; }
+  .mtab {
+    min-height: 36px; padding: 4px 13px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 800 13.5px var(--sans); letter-spacing: .05em; cursor: pointer; touch-action: manipulation;
+  }
+  .mtab:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
+  .mtab.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38); }
+
+  .mbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 2px 2px 2px 0; }
+  .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .lbl { flex: none; width: 92px; color: var(--amber); font: 800 13px var(--sans); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .grp { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; min-width: 0; }
+  .grp.tracks { flex-wrap: nowrap; width: min(100%, 470px); }
+  .mbtn {
+    flex: 0 1 auto; min-height: 38px; padding: 4px 13px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 700 14px var(--sans); letter-spacing: .02em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+  }
+  .mbtn:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
+  .mbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38); }
+  .cap { color: var(--amber); font: 800 12.5px var(--sans); letter-spacing: .09em; text-transform: uppercase; margin-top: 4px; }
+  .msg { color: var(--ink); font: 600 14.5px/1.35 var(--sans); }
+  .fine { color: rgba(var(--amber-rgb), .68); font: 500 12.5px/1.4 var(--sans); }
+  .save-row { display: flex; align-items: center; gap: 8px; }
+  .min {
+    flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid rgba(var(--amber-rgb), .45); border-radius: 4px;
+    background: #0C0A08; color: var(--ink); font: 700 15px var(--sans); letter-spacing: .04em; text-transform: uppercase;
+  }
+  .min:focus { outline: 1px solid rgba(var(--amber-rgb), .75); outline-offset: 1px; }
+  .slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+  .slot {
+    height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 1px solid rgba(var(--amber-rgb), .38); border-radius: 4px; background: linear-gradient(180deg, #16130F, #0D0B09); color: var(--amber);
+    cursor: pointer;
+  }
+  .slot b { font: 700 19px var(--sans); line-height: 1; }
+  .slot span { color: rgba(var(--amber-rgb), .68); font: 400 9px var(--mono); letter-spacing: .02em; }
+  .slot.full { background: linear-gradient(180deg, #382B18, #1F180E); color: var(--ink); }
+  .slot.on { background: linear-gradient(180deg, #FFF0C8, #E6BE7C); color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .45); }
+  .slot.on span { color: #4B3415; }
+  .amb-group { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* ---------- TTS ---------- */
+  .actions { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tbtn {
+    flex: 1 1 auto; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 800 15px var(--sans); letter-spacing: .03em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+  }
+  .tbtn:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
+  .tbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amber-rgb), .38); }
+  .etat { flex: none; min-height: 22px; color: var(--ink); font: 700 14.5px var(--sans); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .voixv { color: var(--ink); font: 700 14px var(--sans); letter-spacing: .02em; white-space: nowrap; }
+  .tts-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
+  .tts-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(240px, 37%) minmax(0, 1fr); gap: 10px; }
+  .tts-voices { min-height: 0; overflow-y: auto; padding-right: 8px; border-right: 1px solid rgba(var(--amber-rgb), .28); }
+  .tts-work { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .voix-titre { color: var(--amber); font: 800 12px var(--sans); letter-spacing: .09em; margin: 8px 0 4px; }
+  .tts-voices .voix-titre:first-child { margin-top: 0; }
+  .voix-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; padding: 0 0 6px; }
+  .voix-grille .vbtn { min-height: 28px; padding: 2px 5px; font-size: 11.5px; }
+  .txin {
+    flex: none; width: 100%; height: 46px; padding: 0 12px; border: 1px solid rgba(var(--amber-rgb), .45); border-radius: 8px;
+    background: #0B0907; color: var(--ink); font: 700 20px var(--sans); letter-spacing: .02em; text-transform: uppercase;
+  }
+  .txin:focus { outline: 1px solid rgba(var(--amber-rgb), .7); outline-offset: 1px; }
+  .help { flex: none; color: rgba(var(--amber-rgb), .72); font: 600 12.5px var(--sans); letter-spacing: .03em; }
+  .az { flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  .azrow { flex: 0 0 auto; display: flex; justify-content: center; align-items: stretch; gap: 4px; min-height: 32px; }
+  .azkey {
+    flex: 0 1 40px; min-width: 32px; min-height: 32px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 700 14px var(--sans); cursor: pointer; touch-action: manipulation;
+  }
+  .azkey:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
+  .azkey.wide { flex: 0 1 150px; font-size: 12px; }
+  .regl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; align-content: space-evenly; flex: 1; }
+  .reg { display: grid; grid-template-columns: 86px minmax(0, 1fr) 62px; align-items: center; gap: 8px; min-height: 38px; border-bottom: 1px dotted rgba(var(--amber-rgb), .28); }
+  .reg label { color: var(--amber); font: 800 12px var(--sans); letter-spacing: .06em; }
+  .reg output { color: var(--ink); font: 700 13px var(--sans); text-align: right; white-space: nowrap; }
+  .reg input[type=range] { width: 100%; accent-color: var(--amber); }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0 4px; list-style: none; color: var(--ink-soft); font-size: 12.5px; }
+  .checks li { display: flex; align-items: center; gap: 8px; }
+  .checks li::before { content: '✓'; color: var(--amber); font-weight: 800; }
+
+  @media (max-width: 900px) {
+    body { padding: 18px 12px 24px; }
+    .page-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .legend { justify-content: flex-start; max-width: none; }
+    .screen { min-height: 0; }
+    .lbl { flex: 1 1 100%; width: auto; }
+    .grp, .grp.tracks { width: 100%; flex-wrap: wrap; }
+    .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .regl-grid { grid-template-columns: 1fr; }
+    .tts-cols { grid-template-columns: minmax(0, 1fr); }
+    .tts-voices { max-height: 44%; border-right: 0; border-bottom: 1px solid rgba(var(--amber-rgb), .28); padding: 0 0 6px; }
+  }
+  @media (max-width: 650px) {
+    .device { padding: 7px; border-radius: 22px; }
+    .screen { padding: 11px 10px; border-radius: 16px; }
+    .mtabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mtab { min-height: 36px; padding: 3px 5px; font-size: 12px; text-align: center; }
+    .menu-title { font-size: 16px; }
+    .tbtn, .mbtn { font-size: 13px; min-height: 38px; }
+    .azrow { gap: 3px; min-height: 30px; }
+    .azkey { min-width: 28px; min-height: 30px; font-size: 13px; }
+    .azkey.wide { flex-basis: 110px; font-size: 11px; }
+    .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">TAMBOUR·5 · CLAVIER · MÉMOIRE + TTS</span>
+      <h1>Mémoire et TTS dans le même écran.</h1>
+      <p>Les deux menus du clavier rejoignent la présentation sombre : plus de fond papier millimétré, plein écran, libellés ambre, boutons cernés et actif crème. Le TTS réunit ses voix françaises, anglaises, espagnoles et japonaises sur la même page que la saisie, avec un clavier AZERTY réduit ; la langue lue suit la voix choisie.</p>
+    </div>
+    <div class="legend" aria-label="Points clés">
+      <span><i></i>Plein écran</span>
+      <span><i></i>Sans papier</span>
+      <span><i></i>Thème uniforme</span>
+    </div>
+  </header>
+
+  <div class="mode-bar" role="tablist" aria-label="Menu à montrer">
+    <button type="button" class="mode-tab on" data-mode="memoire" role="tab" aria-selected="true">MÉMOIRE</button>
+    <button type="button" class="mode-tab" data-mode="tts" role="tab" aria-selected="false">TTS</button>
+  </div>
+
+  <section class="device" aria-label="Menus MÉMOIRE et TTS">
+    <div class="screen" id="screen">
+      <div class="closed-msg" role="status">
+        <b>MENU FERMÉ</b>
+        <p>Choisis MÉMOIRE ou TTS au-dessus.</p>
+      </div>
+
+      <article class="menu on" id="menu-memoire" data-menu="memoire" aria-label="Menu mémoire">
+        <div class="menu-head">
+          <h2 class="menu-title">MÉMOIRE</h2>
+          <button type="button" class="menu-x" data-close aria-label="Fermer le menu">✕</button>
+        </div>
+        <div class="mtabs" id="memTabs" role="tablist" aria-label="Sections MÉMOIRE">
+          <button type="button" class="mtab on" data-memtab="sons" role="tab" aria-selected="true">SONS</button>
+          <button type="button" class="mtab" data-memtab="kits" role="tab" aria-selected="false">KITS</button>
+          <button type="button" class="mtab" data-memtab="patterns" role="tab" aria-selected="false">PATTERNS</button>
+          <button type="button" class="mtab" data-memtab="songs" role="tab" aria-selected="false">SONGS</button>
+          <button type="button" class="mtab" data-memtab="boucles" role="tab" aria-selected="false">BOUCLES</button>
+          <button type="button" class="mtab" data-memtab="ambiances" role="tab" aria-selected="false">AMBIANCES</button>
+        </div>
+        <div class="mbody" id="memBody"></div>
+      </article>
+
+      <article class="menu" id="menu-tts" data-menu="tts" aria-label="Menu texte-parole TTS">
+        <div class="menu-head">
+          <h2 class="menu-title">TEXTE-PAROLE · TTS</h2>
+          <button type="button" class="menu-x" data-close aria-label="Fermer le menu">✕</button>
+        </div>
+        <div class="actions" role="group" aria-label="Actions TTS">
+          <button type="button" class="tbtn" data-ttsact="ecoute">▶ ÉCOUTER</button>
+          <button type="button" class="tbtn" data-ttsact="pad">● ENREGISTRER SUR LE PAD</button>
+          <button type="button" class="tbtn" data-ttsact="naturelle">▶ NATURELLE</button>
+        </div>
+        <div class="etat" id="ttsEtat">T7 PARLE · LA PHRASE IRA SUR LE PAD A1</div>
+        <div class="mrow">
+          <span class="lbl">Piste</span>
+          <div class="grp tracks" data-ttsgroup="track" role="tablist" aria-label="Piste TTS">
+            <button type="button" class="mbtn" data-track="5">T5</button>
+            <button type="button" class="mbtn" data-track="6">T6</button>
+            <button type="button" class="mbtn on" data-track="7">T7</button>
+            <button type="button" class="mbtn" data-track="8">T8</button>
+          </div>
+        </div>
+        <div class="mrow">
+          <span class="lbl">Voix</span>
+          <span class="voixv" id="ttsVoix">NATURELLE · FR</span>
+          <div class="grp" data-ttsgroup="lang" role="tablist" aria-label="Langue TTS">
+            <button type="button" class="mbtn on" data-lang="0">FR</button>
+            <button type="button" class="mbtn" data-lang="1">EN US</button>
+            <button type="button" class="mbtn" data-lang="2">ES</button>
+            <button type="button" class="mbtn" data-lang="3">JA</button>
+          </div>
+          <button type="button" class="mbtn" data-ttsact="garder">GARDER</button>
+          <button type="button" class="mbtn" data-ttsact="suppr">SUPPR.</button>
+        </div>
+        <div class="tts-cols">
+          <div class="tts-voices" id="ttsVoices" aria-label="Voix du moteur"></div>
+          <div class="tts-work">
+            <div class="mtabs" role="tablist" aria-label="Sections TTS">
+              <button type="button" class="mtab on" data-ttstab="texte" role="tab" aria-selected="true">TEXTE</button>
+              <button type="button" class="mtab" data-ttstab="regl" role="tab" aria-selected="false">RÉGLAGES</button>
+            </div>
+            <div class="tts-pane" id="ttsTexte" role="tabpanel">
+              <input class="txin" id="ttsInput" type="text" value="JE PARLES LE FRANCAIS" maxlength="120" aria-label="Phrase à dire" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <div class="help">CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI</div>
+              <div class="az" id="ttsKeys" role="group" aria-label="Clavier AZERTY de l'écran"></div>
+            </div>
+            <div class="tts-pane" id="ttsRegl" role="tabpanel" hidden>
+              <div class="regl-grid">
+                <div class="reg"><label for="r-debit">DÉBIT</label><input id="r-debit" type="range" min="0" max="100" value="42"><output>214 ms</output></div>
+                <div class="reg"><label for="r-souffle">SOUFFLE</label><input id="r-souffle" type="range" min="0" max="100" value="17"><output>17 %</output></div>
+                <div class="reg"><label for="r-reso">RÉSONANCE</label><input id="r-reso" type="range" min="0" max="100" value="55"><output>55 %</output></div>
+                <div class="reg"><label for="r-voix">VOIX</label><input id="r-voix" type="range" min="0" max="100" value="70"><output>70 %</output></div>
+                <div class="reg"><label for="r-cons">CONSONNES</label><input id="r-cons" type="range" min="0" max="100" value="68"><output>68 %</output></div>
+                <div class="reg"><label for="r-dist">DISTORSION</label><input id="r-dist" type="range" min="0" max="100" value="2"><output>2 %</output></div>
+              </div>
+              <div class="fine">Les mêmes réglages que l’écran RÉGLAGES du TTS : le débit, le souffle, la résonance, la voix, les consonnes et la distorsion.</div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <ul class="checks" aria-label="Ce qui change">
+    <li>Fond papier millimétré supprimé de MÉMOIRE et de TTS</li>
+    <li>Les deux menus occupent le même écran sombre que les menus du clavier</li>
+    <li>Même palette : libellés ambre, boutons cernés, actif crème</li>
+    <li>Voix FR, EN US, ES et JA réunies sur la même page que le TTS</li>
+    <li>Clavier AZERTY réduit</li>
+    <li>La voix choisie fixe la langue lue : FR, EN US, ES ou JA</li>
+  </ul>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const screen = $('#screen');
+  const memBody = $('#memBody');
+  const tracks = ['FM', 'VOIX', '303', 'BLN', 'NAPPES', 'ANIMAUX', 'TTS', 'FM'];
+  const TRACK_LABEL = ['T1 FM', 'T2 VOIX', 'T3 303', 'T4 BLN', 'T5 NAPPES', 'T6 ANIMAUX', 'T7 TTS', 'T8 FM'];
+
+  // la page montre les deux menus : le choix se fait au-dessus de l'écran
+  const modeTabs = $$('.mode-tab');
+  function showMode(mode) {
+    screen.classList.remove('closed');
+    $$('.menu').forEach((m) => m.classList.toggle('on', m.dataset.menu === mode));
+    modeTabs.forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  }
+  modeTabs.forEach((b) => b.addEventListener('click', () => showMode(b.dataset.mode)));
+  $$('[data-close]').forEach((b) => b.addEventListener('click', () => screen.classList.add('closed')));
+
+  // ---------- MÉMOIRE ----------
+  const memTabs = $$('.mtab[data-memtab]');
+  const memLabel = { sons: 'SONS', kits: 'KITS', patterns: 'PATTERNS', songs: 'SONGS', boucles: 'BOUCLES', ambiances: 'AMBIANCES' };
+  const tabBtn = (label, on) => '<button type="button" class="mbtn' + (on ? ' on' : '') + '">' + label + '</button>';
+  const trackRow = (active) => '<div class="mrow"><span class="lbl">Piste</span><div class="grp tracks">' + TRACK_LABEL.map((n, k) => {
+    const b = n.split(' ')[0] + ' ' + n.split(' ')[1];
+    return '<button type="button" class="mbtn' + (k === active ? ' on' : '') + '">' + b + '</button>';
+  }).join('') + '</div></div>';
+  const saveRow = (value) => '<div class="save-row"><input class="min" type="text" value="' + value + '" aria-label="Nom"><button type="button" class="mbtn">ENREGISTRER</button></div>';
+  const slots = () => '<div class="slots">' + Array.from({ length: 64 }, (_, k) => '<button type="button" class="slot' + (k === 0 ? ' on' : '') + '"><b>' + (k + 1) + '</b><span>VIDE</span></button>').join('') + '</div>';
+
+  function memContent(tab) {
+    if (tab === 'sons') return [
+      '<div class="mrow"><span class="lbl">Piste</span><div class="grp tracks">' + TRACK_LABEL.map((n, k) => '<button type="button" class="mbtn' + (k === 7 ? ' on' : '') + '">' + n + '</button>').join('') + '</div></div>',
+      '<div class="cap">Enregistrer le son de T8 FM (FM)</div>',
+      saveRow('FM 1'),
+      '<div class="cap">Mes sons FM (0)</div>',
+      '<div class="msg">Aucun son enregistré pour ce type de piste. Les sons enregistrés se rechargent sur toutes les pistes du même type (BATTERIE : T1 à T4).</div>',
+      '<div class="fine">Les sons sont gardés dans le grand stockage de ce navigateur pour tous les projets. MÉMOIRE › SONGS › EXPORTER (bibliothèque) et RÉGLAGES → MÉMOIRE → EXPORTER (projet) les emportent aussi.</div>'
+    ].join('');
+    if (tab === 'kits' || tab === 'songs') {
+      const isKit = tab === 'kits';
+      return [
+        '<div class="cap">' + (isKit ? 'Enregistrer les 8 sons' : 'Enregistrer le projet entier') + '</div>',
+        saveRow(isKit ? 'KIT 19-12 15H43' : 'SONG 19-12 15H43'),
+        '<div class="cap">' + (isKit ? 'Mes kits' : 'Mes songs') + ' · touchez pour charger</div>',
+        '<div class="msg">' + (isKit ? 'Rien d’enregistré pour l’instant.' : 'Aucun song enregistré pour l’instant.') + '</div>',
+        '<div class="mrow"><button type="button" class="mbtn">SUPPRIMER…</button>' + (isKit ? '' : '<button type="button" class="mbtn">EXPORTER</button><button type="button" class="mbtn">IMPORTER</button>') + '</div>',
+        '<div class="fine">' + (isKit ? 'KITS range les 8 sons du projet, avec leurs presets et leurs réglages.' : 'Charger un song remplace le projet en cours (↶ pour revenir). Les boucles audio restent dans BOUCLES.') + '</div>'
+      ].join('');
+    }
+    if (tab === 'patterns') return [
+      '<div class="mrow"><span class="lbl">Toucher</span><div class="grp"><button type="button" class="mbtn on">JOUER</button><button type="button" class="mbtn">ENREGISTRER ICI</button><button type="button" class="mbtn">VIDER</button></div></div>',
+      slots(),
+      '<div class="mrow"><span class="lbl">Options</span><div class="grp"><span class="fine">LES SONS SUIVENT LE PATTERN</span><button type="button" class="mbtn">NON</button><button type="button" class="mbtn on">OUI</button></div></div>',
+      '<div class="mrow"><span class="lbl">Vide</span><div class="grp"><button type="button" class="mbtn on">UNE COPIE DE LA SÉQUENCE EN COURS</button><button type="button" class="mbtn">UNE SÉQUENCE VIDE</button></div></div>',
+      saveRow('PATTERN 19-12 15H43'),
+      '<div class="fine">Pendant la lecture, la séquence change à la mesure suivante. Les 16 touches les plus graves du CLAVIER jouent les séquences 1 à 16.</div>'
+    ].join('');
+    if (tab === 'boucles') return [
+      '<div class="cap">Enregistrer le son du live · départ une mesure avant la fin de la phrase de 4</div>',
+      '<div class="mrow"><span class="lbl">Mesures</span><div class="grp"><button type="button" class="mbtn">1</button><button type="button" class="mbtn">2</button><button type="button" class="mbtn on">4</button></div></div>',
+      '<div class="mrow"><button type="button" class="mbtn">ENREGISTRER LA BOUCLE</button><button type="button" class="mbtn">ANNULER</button></div>',
+      '<div class="cap">Banque de boucles</div>',
+      '<div class="msg">Aucune boucle pour l’instant.</div>',
+      '<div class="fine">Une boucle s’enregistre pendant la lecture, puis se charge dans les platines DJ (CHARGER).</div>'
+    ].join('');
+    return [
+      '<div class="cap">Une ambiance règle le tempo, le shuffle et les sons du kit</div>',
+      '<div class="amb-group">' + ['HIP-HOP · 90 BPM', 'CLUB / ÉLECTRO · 124 BPM', 'ROCK · 110 BPM', 'ATMOSPHÈRE · 70 BPM'].map((n) => '<button type="button" class="mbtn">' + n + '</button>').join('') + '</div>',
+      '<div class="cap">Au hasard</div>',
+      '<div class="mrow"><button type="button" class="mbtn">UNE AMBIANCE AU HASARD</button></div>',
+      '<div class="fine">Les pas du motif ne changent pas. ↶ revient aux sons d’avant. L’arpège de la piste 6 est préparé pour chaque ambiance.</div>'
+    ].join('');
+  }
+  function renderMem(tab) {
+    memTabs.forEach((b) => { const on = b.dataset.memtab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    memBody.innerHTML = memContent(tab);
+    memBody.dataset.tab = tab;
+  }
+  memTabs.forEach((b) => b.addEventListener('click', () => renderMem(b.dataset.memtab)));
+  renderMem('sons');
+
+  // ---------- TTS ----------
+  const ttsTabs = $$('.mtab[data-ttstab]');
+  const ttsInput = $('#ttsInput');
+  const ttsEtat = $('#ttsEtat');
+  const ttsVoix = $('#ttsVoix');
+  const ttsVoices = $('#ttsVoices');
+  const ttsText = $('#ttsTexte');
+  const ttsRegl = $('#ttsRegl');
+  const az = $('#ttsKeys');
+  const state = { track: 7, lang: 0, voice: 'NATURELLE', text: 'JE PARLES LE FRANCAIS' };
+  const LANGUES = ['FR', 'EN US', 'ES', 'JA'];
+  const VOIX_DEF = ['NATURELLE', 'US NATURELLE', 'ES NATURELLE', 'JA NATURELLE'];
+  const SYSLG = ['fr', 'en', 'es', 'ja'];
+  const VOIX_GROUPES = [
+    ['VOIX DU MOTEUR · FRANÇAIS', 0, ['NATURELLE', 'HOMME', 'FEMME', 'ENFANT', 'GRAVE', 'DOUCE', 'NARRATEUR', 'PAROLE', 'ROBOT', 'FANTÔME', 'ALERTE', 'RADIO', 'CHANTEUR', 'MACHINE', 'SOUFFLE', 'PRÉDICATEUR', 'SECRET', 'ONDE COURTE', 'SPECTRE']],
+    ['VOIX DU MOTEUR · EN US', 1, ['US NATURELLE', 'US HOMME', 'US FEMME', 'US NARRATEUR', 'US ENFANT']],
+    ['VOIX DU MOTEUR · ESPAGNOL', 2, ['ES NATURELLE', 'ES HOMME', 'ES FEMME', 'ES NARRATEUR', 'ES ENFANT']],
+    ['VOIX DU MOTEUR · JAPONAIS', 3, ['JA NATURELLE', 'JA HOMME', 'JA FEMME', 'JA NARRATEUR', 'JA ENFANT']]
+  ];
+
+  function renderVoix() {
+    if (!ttsVoices) return;
+    ttsVoices.textContent = '';
+    for (const [titre, lang, noms] of VOIX_GROUPES) {
+      const t = document.createElement('div'); t.className = 'voix-titre'; t.textContent = titre; ttsVoices.append(t);
+      const grid = document.createElement('div'); grid.className = 'voix-grille';
+      for (const nom of noms) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'mbtn vbtn' + (nom === state.voice ? ' on' : ''); b.textContent = nom; b.dataset.lang = String(lang);
+        grid.append(b);
+      }
+      ttsVoices.append(grid);
+    }
+    const t = document.createElement('div'); t.className = 'voix-titre';
+    t.textContent = 'VOIX NATURELLES · SYSTÈME · ' + LANGUES[state.lang]; ttsVoices.append(t);
+    const sys = window.speechSynthesis ? (window.speechSynthesis.getVoices() || []).filter((v) => String(v.lang || '').toLowerCase().indexOf(SYSLG[state.lang]) === 0) : [];
+    if (!sys.length) {
+      const n = document.createElement('div'); n.className = 'fine';
+      n.textContent = 'AUCUNE VOIX SYSTÈME ' + LANGUES[state.lang] + ' DANS CET APERÇU.';
+      ttsVoices.append(n);
+    } else {
+      const grid = document.createElement('div'); grid.className = 'voix-grille';
+      for (const v of sys.slice(0, 16)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mbtn vbtn'; b.textContent = String(v.name);
+        b.addEventListener('click', () => {
+          if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+          const u = new SpeechSynthesisUtterance(state.text || VOIX_DEF[state.lang]);
+          u.voice = v; u.lang = v.lang || ['fr-FR', 'en-US', 'es-ES', 'ja-JP'][state.lang]; u.rate = .95;
+          try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) {}
+          flashTts('VOIX NATURELLE · ' + String(v.name).toUpperCase());
+        });
+        grid.append(b);
+      }
+      ttsVoices.append(grid);
+    }
+  }
+
+  window.speechSynthesis && window.speechSynthesis.addEventListener && window.speechSynthesis.addEventListener('voiceschanged', () => renderVoix());
+
+  function renderTts() {
+    ttsVoix.textContent = state.voice + ' · ' + LANGUES[state.lang];
+    $$('[data-ttsgroup="track"] .mbtn').forEach((b) => b.classList.toggle('on', +b.dataset.track === state.track));
+    $$('[data-ttsgroup="lang"] .mbtn').forEach((b) => b.classList.toggle('on', +b.dataset.lang === state.lang));
+    ttsInput.value = state.text;
+    ttsEtat.textContent = 'T' + state.track + ' PARLE · LA PHRASE IRA SUR LE PAD A1';
+  }
+  function flashTts(message) { ttsEtat.textContent = message; }
+
+  ttsTabs.forEach((b) => b.addEventListener('click', () => {
+    const regl = b.dataset.ttstab === 'regl';
+    ttsTabs.forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    ttsText.hidden = regl; ttsRegl.hidden = !regl;
+  }));
+
+  document.addEventListener('click', (e) => {
+    const piste = e.target.closest('[data-ttsgroup="track"] .mbtn');
+    if (piste) { state.track = +piste.dataset.track; renderTts(); flashTts('T' + state.track + ' PARLE · LA PHRASE IRA SUR LE PAD A1'); return; }
+    const langue = e.target.closest('[data-ttsgroup="lang"] .mbtn');
+    if (langue) { state.lang = +langue.dataset.lang; state.voice = VOIX_DEF[state.lang]; renderVoix(); renderTts(); flashTts('LANGUE ' + LANGUES[state.lang] + ' · VOIX ' + state.voice); return; }
+    const voix = e.target.closest('.vbtn');
+    if (voix && voix.dataset.lang) {
+      state.voice = voix.textContent; state.lang = +voix.dataset.lang; renderVoix(); renderTts();
+      flashTts('VOIX ' + state.voice + ' · ' + LANGUES[state.lang]); return;
+    }
+    const act = e.target.closest('[data-ttsact]');
+    if (act) {
+      const labels = { ecoute: 'ÉCOUTE · LA PHRASE EST LUE', pad: 'LA PHRASE DEVIENDRA L’ÉCHANTILLON DU PAD A1', naturelle: 'VOIX NATURELLE · ' + LANGUES[state.lang], garder: 'VOIX GARDÉE', suppr: 'VOIX À VOUS SUPPRIMÉE' };
+      flashTts(labels[act.dataset.ttsact] || 'ACTION');
+    }
+  });
+  ttsInput.addEventListener('input', () => { state.text = ttsInput.value.toUpperCase(); });
+  ttsRegl.addEventListener('input', (e) => {
+    const out = e.target.parentElement && e.target.parentElement.querySelector('output');
+    if (out) out.textContent = e.target.value + (e.target.id === 'r-debit' ? ' ms' : ' %');
+  });
+
+  const ROWS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN', 'ÉÈÀÇ\'?!'];
+  function buildAz() {
+    az.textContent = '';
+    ROWS.forEach((row) => {
+      const r = document.createElement('div'); r.className = 'azrow';
+      [...row].forEach((ch) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'azkey'; b.textContent = ch; b.setAttribute('aria-label', 'Lettre ' + ch);
+        b.addEventListener('click', () => { state.text = (state.text + ch).slice(0, 120); renderTts(); ttsInput.focus({ preventScroll: true }); });
+        r.append(b);
+      });
+      az.append(r);
+    });
+    const last = document.createElement('div'); last.className = 'azrow';
+    const mk = (label, wide, fn) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'azkey' + (wide ? ' wide' : ''); b.textContent = label; b.addEventListener('click', fn); last.append(b);
+    };
+    mk('ESPACE', true, () => { state.text = (state.text + ' ').slice(0, 120); renderTts(); ttsInput.focus({ preventScroll: true }); });
+    mk('⌫', false, () => { state.text = state.text.slice(0, -1); renderTts(); ttsInput.focus({ preventScroll: true }); });
+    mk('TOUT EFFACER', true, () => { state.text = ''; renderTts(); ttsInput.focus({ preventScroll: true }); });
+    az.append(last);
+  }
+  buildAz();
+  renderVoix();
+  renderTts();
+  // lien direct : menus-integre.html#tts ou #memoire
+  if (location.hash === '#tts') showMode('tts');
+})();
+</script>
+</body>
+</html>

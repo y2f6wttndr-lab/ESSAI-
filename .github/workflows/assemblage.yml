@@ -1,0 +1,47 @@
+
+name: Assemblage moteur
+
+# Régénère les sorties de moteur/ et interface/ depuis sources/ (manifeste sources/assemblage.json)
+# et commite le résultat, pour que les fichiers fabriqués ne se désynchronisent plus.
+
+on:
+  push:
+    paths:
+      - 'sources/**'
+      - 'outils/assembler.js'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  assembler:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Assembler les sorties depuis sources/
+        run: node outils/assembler.js --ecrire
+
+      - name: Contrôler la conformité
+        run: node outils/assembler.js --check
+
+      - name: Commiter si des sorties ont changé
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add moteur interface
+          if git diff --cached --quiet; then
+            echo "Aucune sortie modifiée."
+          else
+            git commit -m "chore: régénérer les sorties depuis sources/"
+            git push
+          fi

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TAMBOUR·5 — aperçu direct</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0806; }
+  #app { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0b0806; }
+  #bar { position: fixed; right: 10px; bottom: 10px; z-index: 9; display: flex; gap: 7px; align-items: center;
+    font: 700 10px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; color: #F2C27A;
+    background: rgba(8,6,4,.78); border: 1px solid rgba(255,177,61,.45); border-radius: 4px; padding: 5px 7px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.45); user-select: none; }
+  #bar b { color: #7CF59A; font-size: 9px; letter-spacing: .12em; }
+  #bar #etat { color: #F2C27A; min-width: 72px; }
+  #bar button { border: 1px solid rgba(255,177,61,.55); background: rgba(255,177,61,.08); color: #F2C27A;
+    font: 700 10px ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; border-radius: 3px;
+    padding: 4px 7px; cursor: pointer; }
+  #bar button:active { background: #FFB13D; color: #170F06; }
+</style>
+</head>
+<body>
+<iframe id="app" src="/" title="TAMBOUR·5" allow="hid; midi"></iframe>
+<div id="bar"><b>● DIRECT</b><span id="etat">CHARGEMENT…</span><button id="re" type="button">RECHARGER</button></div>
+<script>
+(() => {
+  'use strict';
+  const f = document.getElementById('app'), etat = document.getElementById('etat'), re = document.getElementById('re');
+  let v = null, reloading = false;
+  const charger = () => {
+    reloading = true;
+    etat.textContent = 'MISE À JOUR…';
+    f.src = '/?v=' + Date.now();
+  };
+  f.addEventListener('load', () => { reloading = false; etat.textContent = 'EN LIGNE'; });
+  re.addEventListener('click', charger);
+  async function tick() {
+    try {
+      const r = await fetch('/__version', { cache: 'no-store' });
+      const j = await r.json();
+      if (v == null) v = j.v;
+      else if (j.v !== v && !reloading) { v = j.v; setTimeout(() => { if (!reloading) charger(); }, 250); }
+    } catch (e) { /* serveur arrêté : on réessaie */ }
+    setTimeout(tick, 700);
+  }
+  tick();
+})();
+</script>
+</body>
+</html>

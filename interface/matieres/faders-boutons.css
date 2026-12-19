@@ -1,0 +1,112 @@
+/* TAMBOUR·5 — tranches : nouveau design du FADER et des BOUTONS M / S / R / ■ (réf. « BTN OFF » / « BTN ON »).
+ * Géométrie : assets/layout.json (platine 122×186, fente centrée x=42, chapeau 22×30, 4 boutons 30×30 centrés x=86,
+ * y = 34 / 70 / 106 / 142). Images : assets/<métal>/… (outils/gen_assets.py).
+ * Cinq apparences : argent (défaut), or, laiton, cuivre, anodisé — classe data-metal posée par apparence-metal.js.
+ * Ce fichier est chargé en dernier pour remplacer le rendu précédent sans toucher aux autres feuilles.
+ * Licence : GPL-3.0 (voir CREDITS.md). */
+
+/* ---------- apparences métalliques (outils/gen_assets.py) ---------- */
+html, html[data-metal="argent"] {
+  --metal-plate: url(../../assets/argent/plate_2x.png); --metal-cap: url(../../assets/argent/cap_2x.png);
+  --smc-m-off: url(../../assets/argent/btn_M_off_2x.png); --smc-m-on: url(../../assets/argent/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/argent/btn_S_off_2x.png); --smc-s-on: url(../../assets/argent/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/argent/btn_R_off_2x.png); --smc-r-on: url(../../assets/argent/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/argent/btn_sq_off_2x.png); --smc-e-on: url(../../assets/argent/btn_sq_on_2x.png);
+}
+html[data-metal="or"] {
+  --metal-plate: url(../../assets/or/plate_2x.png); --metal-cap: url(../../assets/or/cap_2x.png);
+  --smc-m-off: url(../../assets/or/btn_M_off_2x.png); --smc-m-on: url(../../assets/or/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/or/btn_S_off_2x.png); --smc-s-on: url(../../assets/or/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/or/btn_R_off_2x.png); --smc-r-on: url(../../assets/or/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/or/btn_sq_off_2x.png); --smc-e-on: url(../../assets/or/btn_sq_on_2x.png);
+}
+html[data-metal="laiton"] {
+  --metal-plate: url(../../assets/laiton/plate_2x.png); --metal-cap: url(../../assets/laiton/cap_2x.png);
+  --smc-m-off: url(../../assets/laiton/btn_M_off_2x.png); --smc-m-on: url(../../assets/laiton/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/laiton/btn_S_off_2x.png); --smc-s-on: url(../../assets/laiton/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/laiton/btn_R_off_2x.png); --smc-r-on: url(../../assets/laiton/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/laiton/btn_sq_off_2x.png); --smc-e-on: url(../../assets/laiton/btn_sq_on_2x.png);
+}
+html[data-metal="cuivre"] {
+  --metal-plate: url(../../assets/cuivre/plate_2x.png); --metal-cap: url(../../assets/cuivre/cap_2x.png);
+  --smc-m-off: url(../../assets/cuivre/btn_M_off_2x.png); --smc-m-on: url(../../assets/cuivre/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/cuivre/btn_S_off_2x.png); --smc-s-on: url(../../assets/cuivre/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/cuivre/btn_R_off_2x.png); --smc-r-on: url(../../assets/cuivre/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/cuivre/btn_sq_off_2x.png); --smc-e-on: url(../../assets/cuivre/btn_sq_on_2x.png);
+}
+html[data-metal="anodise"] {
+  --metal-plate: url(../../assets/anodise/plate_2x.png); --metal-cap: url(../../assets/anodise/cap_2x.png);
+  --smc-m-off: url(../../assets/anodise/btn_M_off_2x.png); --smc-m-on: url(../../assets/anodise/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/anodise/btn_S_off_2x.png); --smc-s-on: url(../../assets/anodise/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/anodise/btn_R_off_2x.png); --smc-r-on: url(../../assets/anodise/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/anodise/btn_sq_off_2x.png); --smc-e-on: url(../../assets/anodise/btn_sq_on_2x.png);
+}
+
+/* ---------- panneau de la tranche ---------- */
+.scr.pistes .strip .sfader {
+  position: relative; width: 122px; height: 186px; flex: none; overflow: hidden; border-radius: 6px;
+  background: #060607; box-shadow: 0 0 0 1px #0b0b0d, 0 3px 7px rgba(0, 0, 0, .55);
+}
+
+/* ---------- fader : la platine (fente, graduations, renfoncements des touches) est l'image du générateur ---------- */
+.scr.pistes .strip .sfader .fzone {
+  position: absolute; left: 0; top: 0; width: 122px; height: 186px; background: var(--metal-plate) center / 100% 100% no-repeat !important;
+  border-radius: 0 !important; box-shadow: none !important;
+}
+.scr.pistes .strip .sfader .fzone .fplate { display: none !important; }
+/* la fente garde en fond le démasquage de la piste : couleur = FREQ. ciblée (var --led), intensité = GAIN (var --ledk,
+   presque éteinte en atténuation, vive en boost) ; par-dessus, le VU-mètre (.fvu) monte dans la couleur de la piste */
+.scr.pistes .strip .sfader .fled {
+  display: block !important; position: absolute; left: 38px; top: 26px; width: 8px; height: 134px; border-radius: 4px;
+  pointer-events: none; z-index: 1;
+  background: linear-gradient(90deg, #070605 0, var(--led) 30%, rgba(255, 250, 240, .95) 50%, var(--led) 70%, #070605 100%), #070605;
+  opacity: calc(.14 + .86 * var(--ledk, .5));
+}
+.scr.pistes .strip .sfader .fspill {
+  display: block !important; position: absolute; left: 24px; top: 14px; width: 36px; height: 158px; border-radius: 18px;
+  pointer-events: none; z-index: 1; mix-blend-mode: screen;
+  background: radial-gradient(closest-side, var(--led), rgba(0, 0, 0, 0));
+  opacity: calc(.03 + .32 * var(--ledk, .5));
+}
+.scr.pistes .strip.sel .sfader .fspill { opacity: calc(.05 + .36 * var(--ledk, .5)); }
+/* [VUE MÈTRE] le VU-mètre reprend la géométrie exacte de la fente de cette planche (x 38, largeur 8, bas 26, hauteur 134) */
+.scr.pistes .strip .sfader .fvu { left: 38px; bottom: 26px; width: 8px; --vu-h: 134px; border-radius: 4px; }
+/* chapeau aluminium : 22 × 30 px, centré sur la fente (x = 42 px) */
+.scr.pistes .strip .sfader .fcap {
+  left: 31px; width: 22px; height: 30px; max-width: none; padding: 0 !important; pointer-events: none;
+  object-position: -9999px 0 !important; background: var(--metal-cap) center / 100% 100% no-repeat !important;
+  box-shadow: none !important; border-radius: 0 !important;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); z-index: 2;
+}
+.scr.pistes .strip .sfader .fzone.touch .fcap { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)) brightness(1.08); }
+.scr.pistes .strip .sfader .fghost { left: 13px; width: 58px; z-index: 3; }
+
+/* ---------- colonne des quatre touches M / S / R / ■ ---------- */
+.scr.pistes .strip .sfader .ksmc {
+  left: 71px; right: auto; top: 0; width: 30px; height: 186px; box-sizing: border-box;
+  padding-top: 19px; justify-content: flex-start; gap: 6px;
+}
+.scr.pistes .strip .sfader .ksmc .key.smck {
+  width: 30px !important; height: 30px !important; overflow: visible; border: 0 !important; border-radius: 0;
+  background: transparent center / 100% 100% no-repeat; box-shadow: none !important; filter: none;
+  transform: none; transition: filter .08s;
+}
+.scr.pistes .strip .sfader .ksmc .key.smck::before { display: none !important; content: none !important; }
+.scr.pistes .strip .sfader .ksmc .key.smck img { display: none !important; }
+/* la lettre est peinte dans l'image (M / S / R / ■) : le texte du DOM reste accessible mais ne se voit pas */
+.scr.pistes .strip .sfader .ksmc .key.smck span {
+  font-size: 0 !important; line-height: 0; color: transparent !important; text-shadow: none !important; letter-spacing: 0;
+}
+
+/* état éteint / allumé : chaque touche a sa couleur de lumière */
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(1) { --smc-glow: 255, 152, 28; background-image: var(--smc-m-off); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(2) { --smc-glow: 70, 150, 255; background-image: var(--smc-s-off); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(3) { --smc-glow: 255, 70, 40; background-image: var(--smc-r-off); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(4) { --smc-glow: 255, 255, 255; background-image: var(--smc-e-off); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(1).on { background-image: var(--smc-m-on); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(2).on { background-image: var(--smc-s-on); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(3).on { background-image: var(--smc-r-on); }
+.scr.pistes .strip .sfader .ksmc .key.smck:nth-child(4).on { background-image: var(--smc-e-on); }
+.scr.pistes .strip .sfader .ksmc .key.smck.on { filter: none; }
+.scr.pistes .strip .sfader .ksmc .key.smck.down { transform: translateY(1px); filter: brightness(.94); }
+.scr.pistes .strip .sfader .ksmc .key.smck.on.down { filter: brightness(.98); }

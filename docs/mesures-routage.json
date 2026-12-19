@@ -1,0 +1,2632 @@
+{
+  "plans": {
+    "standard": {
+      "noeuds": 35,
+      "liens": 52
+    },
+    "dj": {
+      "noeuds": 43,
+      "liens": 63
+    }
+  },
+  "couverture": {
+    "standard": {
+      "sources": 8,
+      "noeuds": 35,
+      "liens": 52,
+      "types": {
+        "source.batterie": 4,
+        "source.synthe": 4
+      }
+    },
+    "dj": {
+      "sources": 10,
+      "noeuds": 43,
+      "liens": 63,
+      "types": {
+        "source.batterie": 4,
+        "source.synthe": 4,
+        "source.platine": 2
+      }
+    }
+  },
+  "etapes": [
+    {
+      "nom": "montage",
+      "reel": {
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "voix"
+            },
+            "params": {}
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "fm"
+            },
+            "params": {}
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "animal"
+            },
+            "params": {}
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "nappe"
+            },
+            "params": {}
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.2,
+              "send": 0,
+              "level": 0.85,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.1,
+              "send": 0.3,
+              "level": 0.7,
+              "pan": -0.22,
+              "cutoff": 10000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.15,
+              "send": 0.15,
+              "level": 0.75,
+              "pan": 0.06,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.1,
+              "level": 0.6,
+              "pan": 0.28,
+              "cutoff": 900,
+              "filtre": 2,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.3,
+              "level": 0.65,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0.25,
+              "send": 0.05,
+              "level": 0.7,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.35,
+              "level": 0.55,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.4,
+              "level": 0.5,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "opts": {},
+            "params": {
+              "mix": 0.8,
+              "att": 0.35,
+              "hum": 0.5,
+              "sw": 1
+            }
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "opts": {},
+            "params": {
+              "time": 0.45,
+              "fb": 0.4,
+              "tone": 0.5,
+              "ret": 0.6,
+              "mrate": 0.3,
+              "mdepth": 0.2,
+              "sync": 1,
+              "bpm": 120
+            }
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "opts": {},
+            "params": {
+              "size": 0.45,
+              "damp": 0.5,
+              "pre": 0.15,
+              "ret": 0.35
+            }
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "fx": 1
+            }
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -12,
+              "knee": 8,
+              "ratio": 4.85,
+              "attack": 0.015,
+              "release": 0.35,
+              "makeup": 1.64
+            }
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "opts": {},
+            "params": {
+              "drive": 0.1
+            }
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "opts": {},
+            "params": {
+              "on": 1,
+              "pre": 0,
+              "m0": 0.5,
+              "m1": 0.5,
+              "m2": 0.5,
+              "m3": 0.5
+            }
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 0.704
+            }
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "opts": {},
+            "params": {
+              "fft": 1024
+            }
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          }
+        ],
+        "liens": [
+          [
+            "s1.out",
+            "t1.entree"
+          ],
+          [
+            "s2.out",
+            "t2.entree"
+          ],
+          [
+            "s3.out",
+            "t3.entree"
+          ],
+          [
+            "s4.out",
+            "t4.entree"
+          ],
+          [
+            "s5.out",
+            "t5.entree"
+          ],
+          [
+            "s6.out",
+            "t6.entree"
+          ],
+          [
+            "s7.out",
+            "t7.entree"
+          ],
+          [
+            "s8.out",
+            "t8.entree"
+          ],
+          [
+            "t1.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t1.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t2.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t2.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t3.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t3.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t4.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t4.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t5.out",
+            "somme.entree"
+          ],
+          [
+            "t5.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t6.out",
+            "somme.entree"
+          ],
+          [
+            "t6.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t7.out",
+            "somme.entree"
+          ],
+          [
+            "t7.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t8.out",
+            "somme.entree"
+          ],
+          [
+            "t8.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t1.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t2.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t3.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t4.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t5.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t6.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t7.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t8.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "bus.batterie.out",
+            "comp.batterie.entree"
+          ],
+          [
+            "comp.batterie.out",
+            "somme.entree"
+          ],
+          [
+            "bus.batterie.fx.out",
+            "comp.batterie.fx.entree"
+          ],
+          [
+            "comp.batterie.fx.out",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "bbd.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "reverb.entree"
+          ],
+          [
+            "bbd.out",
+            "retours.entree"
+          ],
+          [
+            "reverb.out",
+            "retours.entree"
+          ],
+          [
+            "retours.out",
+            "somme.entree"
+          ],
+          [
+            "retours.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.fx.out",
+            "fx.jeu.entree"
+          ],
+          [
+            "fx.jeu.out",
+            "master.mk.entree"
+          ],
+          [
+            "somme.out",
+            "comp.master.entree"
+          ],
+          [
+            "comp.master.out",
+            "master.mk.entree"
+          ],
+          [
+            "master.mk.out",
+            "master.drive.entree"
+          ],
+          [
+            "master.drive.out",
+            "master.mst.entree"
+          ],
+          [
+            "master.mst.out",
+            "master.vol.entree"
+          ],
+          [
+            "master.vol.out",
+            "master.lim.entree"
+          ],
+          [
+            "master.lim.out",
+            "master.vu.entree"
+          ],
+          [
+            "master.vu.out",
+            "sortie.entree"
+          ]
+        ]
+      },
+      "etat": {
+        "monte": true,
+        "libere": false,
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "sorties": [
+              "out",
+              "fx"
+            ]
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "sorties": [
+              "out"
+            ]
+          }
+        ],
+        "liens": 52,
+        "crees": 35,
+        "detruits": 0,
+        "remplacements": 0,
+        "vivants": 35
+      }
+    },
+    {
+      "nom": "remplacement 1",
+      "reel": {
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "voix"
+            },
+            "params": {}
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "fm"
+            },
+            "params": {}
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "animal"
+            },
+            "params": {}
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "nappe"
+            },
+            "params": {}
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.2,
+              "send": 0,
+              "level": 0.8,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.1,
+              "send": 0.3,
+              "level": 0.7,
+              "pan": -0.22,
+              "cutoff": 10000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.15,
+              "send": 0.15,
+              "level": 0.75,
+              "pan": 0.06,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.1,
+              "level": 0.6,
+              "pan": 0.28,
+              "cutoff": 900,
+              "filtre": 2,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.3,
+              "level": 0.65,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0.25,
+              "send": 0.05,
+              "level": 0.7,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.35,
+              "level": 0.55,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.4,
+              "level": 0.5,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "opts": {},
+            "params": {
+              "mix": 0.8,
+              "att": 0.35,
+              "hum": 0.5,
+              "sw": 1
+            }
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "opts": {},
+            "params": {
+              "time": 0.45,
+              "fb": 0.4,
+              "tone": 0.5,
+              "ret": 0.6,
+              "mrate": 0.3,
+              "mdepth": 0.2,
+              "sync": 1,
+              "bpm": 120
+            }
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "opts": {},
+            "params": {
+              "size": 0.45,
+              "damp": 0.5,
+              "pre": 0.15,
+              "ret": 0.35
+            }
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "fx": 1
+            }
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -12,
+              "knee": 8,
+              "ratio": 4.85,
+              "attack": 0.015,
+              "release": 0.35,
+              "makeup": 1.64
+            }
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "opts": {},
+            "params": {
+              "drive": 0.1
+            }
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "opts": {},
+            "params": {
+              "on": 1,
+              "pre": 0,
+              "m0": 0.5,
+              "m1": 0.5,
+              "m2": 0.5,
+              "m3": 0.5
+            }
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 0.704
+            }
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "opts": {},
+            "params": {
+              "fft": 1024
+            }
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          }
+        ],
+        "liens": [
+          [
+            "s1.out",
+            "t1.entree"
+          ],
+          [
+            "s2.out",
+            "t2.entree"
+          ],
+          [
+            "s3.out",
+            "t3.entree"
+          ],
+          [
+            "s4.out",
+            "t4.entree"
+          ],
+          [
+            "s5.out",
+            "t5.entree"
+          ],
+          [
+            "s6.out",
+            "t6.entree"
+          ],
+          [
+            "s7.out",
+            "t7.entree"
+          ],
+          [
+            "s8.out",
+            "t8.entree"
+          ],
+          [
+            "t1.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t1.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t2.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t2.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t3.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t3.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t4.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t4.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t5.out",
+            "somme.entree"
+          ],
+          [
+            "t5.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t6.out",
+            "somme.entree"
+          ],
+          [
+            "t6.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t7.out",
+            "somme.entree"
+          ],
+          [
+            "t7.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t8.out",
+            "somme.entree"
+          ],
+          [
+            "t8.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t1.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t2.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t3.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t4.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t5.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t6.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t7.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t8.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "bus.batterie.out",
+            "comp.batterie.entree"
+          ],
+          [
+            "comp.batterie.out",
+            "somme.entree"
+          ],
+          [
+            "bus.batterie.fx.out",
+            "comp.batterie.fx.entree"
+          ],
+          [
+            "comp.batterie.fx.out",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "bbd.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "reverb.entree"
+          ],
+          [
+            "bbd.out",
+            "retours.entree"
+          ],
+          [
+            "reverb.out",
+            "retours.entree"
+          ],
+          [
+            "retours.out",
+            "somme.entree"
+          ],
+          [
+            "retours.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.fx.out",
+            "fx.jeu.entree"
+          ],
+          [
+            "fx.jeu.out",
+            "master.mk.entree"
+          ],
+          [
+            "somme.out",
+            "comp.master.entree"
+          ],
+          [
+            "comp.master.out",
+            "master.mk.entree"
+          ],
+          [
+            "master.mk.out",
+            "master.drive.entree"
+          ],
+          [
+            "master.drive.out",
+            "master.mst.entree"
+          ],
+          [
+            "master.mst.out",
+            "master.vol.entree"
+          ],
+          [
+            "master.vol.out",
+            "master.lim.entree"
+          ],
+          [
+            "master.lim.out",
+            "master.vu.entree"
+          ],
+          [
+            "master.vu.out",
+            "sortie.entree"
+          ]
+        ]
+      },
+      "etat": {
+        "monte": true,
+        "libere": false,
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "sorties": [
+              "out",
+              "fx"
+            ]
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "sorties": [
+              "out"
+            ]
+          }
+        ],
+        "liens": 52,
+        "crees": 36,
+        "detruits": 1,
+        "remplacements": 1,
+        "vivants": 35
+      }
+    },
+    {
+      "nom": "rollback",
+      "reel": {
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "pan": 0
+            }
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "voix"
+            },
+            "params": {}
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "fm"
+            },
+            "params": {}
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "animal"
+            },
+            "params": {}
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "opts": {
+              "kind": "nappe"
+            },
+            "params": {}
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.2,
+              "send": 0,
+              "level": 0.7,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.1,
+              "send": 0.3,
+              "level": 0.7,
+              "pan": -0.22,
+              "cutoff": 10000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0.15,
+              "send": 0.15,
+              "level": 0.75,
+              "pan": 0.06,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "drum"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.1,
+              "level": 0.6,
+              "pan": 0.28,
+              "cutoff": 900,
+              "filtre": 2,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.3,
+              "level": 0.65,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0.25,
+              "send": 0.05,
+              "level": 0.7,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.35,
+              "level": 0.55,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "opts": {
+              "kind": "synthe"
+            },
+            "params": {
+              "drive": 0,
+              "send": 0.4,
+              "level": 0.5,
+              "pan": 0,
+              "cutoff": 20000,
+              "filtre": 0,
+              "pfx": 1
+            }
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -9,
+              "knee": 4,
+              "ratio": 3.1,
+              "attack": 0.006,
+              "release": 0.12,
+              "makeup": 1.32
+            }
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "opts": {},
+            "params": {
+              "mix": 0.8,
+              "att": 0.35,
+              "hum": 0.5,
+              "sw": 1
+            }
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "opts": {},
+            "params": {
+              "time": 0.45,
+              "fb": 0.4,
+              "tone": 0.5,
+              "ret": 0.6,
+              "mrate": 0.3,
+              "mdepth": 0.2,
+              "sync": 1,
+              "bpm": 120
+            }
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "opts": {},
+            "params": {
+              "size": 0.45,
+              "damp": 0.5,
+              "pre": 0.15,
+              "ret": 0.35
+            }
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "opts": {},
+            "params": {
+              "gain": 1,
+              "fx": 1
+            }
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "opts": {},
+            "params": {
+              "threshold": -12,
+              "knee": 8,
+              "ratio": 4.85,
+              "attack": 0.015,
+              "release": 0.35,
+              "makeup": 1.64
+            }
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "opts": {},
+            "params": {
+              "drive": 0.1
+            }
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "opts": {},
+            "params": {
+              "on": 1,
+              "pre": 0,
+              "m0": 0.5,
+              "m1": 0.5,
+              "m2": 0.5,
+              "m3": 0.5
+            }
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "opts": {},
+            "params": {
+              "gain": 0.704
+            }
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "opts": {},
+            "params": {}
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "opts": {},
+            "params": {
+              "fft": 1024
+            }
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "opts": {},
+            "params": {
+              "gain": 1
+            }
+          }
+        ],
+        "liens": [
+          [
+            "s1.out",
+            "t1.entree"
+          ],
+          [
+            "s2.out",
+            "t2.entree"
+          ],
+          [
+            "s3.out",
+            "t3.entree"
+          ],
+          [
+            "s4.out",
+            "t4.entree"
+          ],
+          [
+            "s5.out",
+            "t5.entree"
+          ],
+          [
+            "s6.out",
+            "t6.entree"
+          ],
+          [
+            "s7.out",
+            "t7.entree"
+          ],
+          [
+            "s8.out",
+            "t8.entree"
+          ],
+          [
+            "t1.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t1.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t2.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t2.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t3.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t3.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t4.out",
+            "bus.batterie.entree"
+          ],
+          [
+            "t4.fx",
+            "bus.batterie.fx.entree"
+          ],
+          [
+            "t5.out",
+            "somme.entree"
+          ],
+          [
+            "t5.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t6.out",
+            "somme.entree"
+          ],
+          [
+            "t6.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t7.out",
+            "somme.entree"
+          ],
+          [
+            "t7.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t8.out",
+            "somme.entree"
+          ],
+          [
+            "t8.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "t1.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t2.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t3.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t4.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t5.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t6.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t7.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "t8.envoi",
+            "bus.envoi.entree"
+          ],
+          [
+            "bus.batterie.out",
+            "comp.batterie.entree"
+          ],
+          [
+            "comp.batterie.out",
+            "somme.entree"
+          ],
+          [
+            "bus.batterie.fx.out",
+            "comp.batterie.fx.entree"
+          ],
+          [
+            "comp.batterie.fx.out",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "bbd.entree"
+          ],
+          [
+            "bus.envoi.out",
+            "reverb.entree"
+          ],
+          [
+            "bbd.out",
+            "retours.entree"
+          ],
+          [
+            "reverb.out",
+            "retours.entree"
+          ],
+          [
+            "retours.out",
+            "somme.entree"
+          ],
+          [
+            "retours.fx",
+            "bus.fx.entree"
+          ],
+          [
+            "bus.fx.out",
+            "fx.jeu.entree"
+          ],
+          [
+            "fx.jeu.out",
+            "master.mk.entree"
+          ],
+          [
+            "somme.out",
+            "comp.master.entree"
+          ],
+          [
+            "comp.master.out",
+            "master.mk.entree"
+          ],
+          [
+            "master.mk.out",
+            "master.drive.entree"
+          ],
+          [
+            "master.drive.out",
+            "master.mst.entree"
+          ],
+          [
+            "master.mst.out",
+            "master.vol.entree"
+          ],
+          [
+            "master.vol.out",
+            "master.lim.entree"
+          ],
+          [
+            "master.lim.out",
+            "master.vu.entree"
+          ],
+          [
+            "master.vu.out",
+            "sortie.entree"
+          ]
+        ]
+      },
+      "etat": {
+        "monte": true,
+        "libere": false,
+        "noeuds": [
+          {
+            "id": "s1",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s2",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s3",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s4",
+            "brique": "source.batterie",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s5",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s6",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s7",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "s8",
+            "brique": "source.synthe",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "t1",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t2",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t3",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t4",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t5",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t6",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t7",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "t8",
+            "brique": "traitement.tranche",
+            "sorties": [
+              "out",
+              "fx",
+              "envoi"
+            ]
+          },
+          {
+            "id": "bus.batterie",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.batterie.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.batterie.fx",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.fx",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "fx.jeu",
+            "brique": "traitement.effets-jeu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bus.envoi",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "bbd",
+            "brique": "traitement.bbd",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "reverb",
+            "brique": "traitement.reverb",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "retours",
+            "brique": "bus.retours",
+            "sorties": [
+              "out",
+              "fx"
+            ]
+          },
+          {
+            "id": "somme",
+            "brique": "bus.somme",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "comp.master",
+            "brique": "traitement.compresseur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mk",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.drive",
+            "brique": "traitement.drive",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.mst",
+            "brique": "traitement.mastering",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vol",
+            "brique": "bus.gain",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.lim",
+            "brique": "traitement.limiteur",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "master.vu",
+            "brique": "analyse.vu",
+            "sorties": [
+              "out"
+            ]
+          },
+          {
+            "id": "sortie",
+            "brique": "bus.sortie",
+            "sorties": [
+              "out"
+            ]
+          }
+        ],
+        "liens": 52,
+        "crees": 38,
+        "detruits": 3,
+        "remplacements": 2,
+        "vivants": 35
+      }
+    },
+    {
+      "nom": "libération",
+      "reel": {
+        "noeuds": [],
+        "liens": []
+      },
+      "etat": {
+        "monte": false,
+        "libere": true,
+        "noeuds": [],
+        "liens": 0,
+        "crees": 38,
+        "detruits": 38,
+        "remplacements": 2,
+        "vivants": 0
+      }
+    }
+  ]
+}

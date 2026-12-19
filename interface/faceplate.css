@@ -1,0 +1,151 @@
+/* TAMBOUR·5 — écran FACEPLATE : quatre fenêtres éditables dans l'écran du boîtier.
+ * Positionnées en unités de 20 px du kit (écran 686 × 666), sur la façade portrait.
+ * Licence : GPL-3.0 (voir CREDITS.md). */
+.fp-screen {
+  position: absolute; left: 9.67%; top: 12.74%; width: 80.9%; height: 52.7%;
+  z-index: 30; pointer-events: none; border-radius: 12px; overflow: hidden;
+  background: #070d0a; box-shadow: inset 0 0 0 1px #2b453b, inset 0 0 30px #000;
+}
+.fp-screen.fp-hidden { display: none; }
+.fp-cadres { position: absolute; inset: 0; pointer-events: none; }
+.fp-card {
+  position: absolute; pointer-events: auto; display: flex; flex-direction: column;
+  min-width: 0; min-height: 0; overflow: hidden; border: 1px solid #34584a;
+  border-radius: 5px; background: linear-gradient(#0c1712,#08110d);
+  box-shadow: 0 0 0 1px #050807, 0 2px 8px #000;
+  font-family: 'Share Tech Mono', monospace; color: #cfe7dc;
+}
+.fp-card.fp-edit { border-style: dashed; border-color: #e8a33d; }
+.fp-head {
+  flex: 0 0 26px; display: flex; align-items: center; gap: 5px; padding: 0 6px;
+  background: linear-gradient(#1d3028,#101b16); border-bottom: 1px solid #000;
+  font-size: 10px; letter-spacing: .08em; color: #f4dba8; cursor: pointer;
+  touch-action: none; user-select: none;
+}
+.fp-head .fp-n { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-head .fp-t { margin-left: auto; color: #8fd8c2; font-size: 8px; white-space: nowrap; }
+.fp-head .fp-swap {
+  width: 18px; height: 18px; padding: 0; border: 1px solid #5d4932; border-radius: 3px;
+  background: linear-gradient(#efdfbd,#c7ad82); color: #2a1c10; font-size: 10px;
+  display: none; flex: none;
+}
+.fp-card.fp-edit .fp-swap { display: block; }
+.fp-body {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 5px 6px 6px;
+}
+.fp-sub { display: flex; justify-content: space-between; gap: 6px; font-size: 7px; letter-spacing: .05em; color: #7fa797; }
+.fp-sub b { color: #e8a33d; font-weight: 400; }
+.fp-meter { height: 6px; flex: none; border: 1px solid #000; border-radius: 2px; background: #050807; overflow: hidden; }
+.fp-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#2d6e5a,#8fd8c2); }
+.fp-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8,1fr); grid-template-rows: repeat(4,1fr); gap: 2px; }
+.fp-step { border-radius: 2px; background: #10201a; border: 1px solid #1b3028; min-height: 0; }
+.fp-step.on { background: #e8a33d; border-color: #7a4c12; box-shadow: 0 0 4px rgba(232,163,61,.35); }
+.fp-step.now { outline: 1px solid #8fd8c2; outline-offset: -1px; }
+.fp-foot { flex: 0 0 10px; font-size: 6px; color: #5f8375; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-resize {
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize;
+  display: none; background: linear-gradient(135deg, transparent 45%, #e8a33d 46% 55%, transparent 56%);
+}
+.fp-card.fp-edit .fp-resize { display: block; }
+.fp-edit-btn {
+  position: absolute; right: 5px; top: 5px; z-index: 5; pointer-events: auto;
+  height: 24px; padding: 0 8px; border: 1px solid #6b4f2d; border-radius: 3px;
+  background: linear-gradient(#efdfbd,#c7ad82); color: #2a1c10;
+  font: 700 9px 'Share Tech Mono', monospace; letter-spacing: .06em;
+  box-shadow: 0 2px 0 #4d3722;
+}
+.fp-edit .fp-edit-btn { background: linear-gradient(#ffcf7c,#d69134); border-color: #7a4c12; }
+.fp-hint {
+  position: absolute; left: 6px; bottom: 5px; z-index: 5; pointer-events: none;
+  font: 6px 'Share Tech Mono', monospace; letter-spacing: .05em; color: #6f8f82;
+}
+
+/* intégration dans l'écran CRT existant : pas de surcouche au-dessus de la façade */
+.p4e.fp-p4 { position: relative; }
+.p4e.fp-p4 > *:not(.fp-shell) { display: none !important; }
+.p4e.fp-p4 .fp-cadres { position: absolute; inset: 0; z-index: 6; display: block; pointer-events: none; }
+.p4e.fp-p4 .fp-shell { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; }
+.p4e.fp-p4 .fp-card { pointer-events: auto; }
+.p4e.fp-p4 .fp-edit-btn { position: absolute; right: 5px; top: 5px; z-index: 50; display: block; }
+.p4e.fp-p4 .fp-hint { position: absolute; left: 6px; bottom: 4px; z-index: 50; display: block; }
+
+.fp-shell.fp-hidden, .fp-view.fp-hidden { display: none !important; }
+.fp-modebar { flex: 0 0 28px; display: flex; gap: 4px; align-items: center; padding: 3px 5px; background: rgba(4,10,7,.74); border-bottom: 1px solid #193329; }
+.fp-modebar button { flex: 1; height: 21px; border: 1px solid #34584a; border-radius: 3px; background: rgba(5,15,10,.92); color: #cfe7dc; font: 10px 'Share Tech Mono', monospace; letter-spacing: .03em; padding: 0; text-shadow: 0 1px 2px #000; }
+.fp-modebar button.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; box-shadow: 0 0 10px rgba(232,163,61,.55); text-shadow: 0 0 4px #fff; }
+.fp-view { position: relative; flex: 1; min-height: 0; }
+.fp-pads { display: grid; grid-template-columns: repeat(4,1fr); grid-template-rows: repeat(4,1fr); gap: 6px; padding: 8px 8px 24px; }
+.fp-pad { border: 1px solid #34584a; border-radius: 5px; background: linear-gradient(#10221a,#08120d); color: #8fc9b5; font: 18px 'Share Tech Mono', monospace; box-shadow: inset 0 0 14px #000, 0 1px 0 #000; padding: 0; }
+.fp-pad.on { background: linear-gradient(#ffcf7c,#c47b24); color: #241405; border-color: #7a4c12; box-shadow: 0 0 16px rgba(232,163,61,.4); }
+.fp-view-lab { position: absolute; left: 8px; right: 8px; bottom: 5px; font: 7px 'Share Tech Mono', monospace; color: #6f9b8a; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-mat { padding: 6px 8px 10px; display: flex; flex-direction: column; }
+/* la matrice complète : 8 × 8 = les 64 pas de la piste choisie, comme la matrice du MIXEUR en paysage */
+.fp-mx-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font: 700 9px 'Share Tech Mono', monospace; color: #7fa797; letter-spacing: .05em; padding: 2px 2px 4px; }
+/* [TEMPS] repère de temps des mesures, entre XY et MOTIF : mesure · temps · pas + secondes (toucher = chronomètre du motif) */
+.fp-mx-time { flex: none; height: 15px; border: 1px solid #34584a; border-radius: 3px; background: #08150f; color: #7FD8FF; font: 700 8.5px 'Share Tech Mono', monospace; letter-spacing: .04em; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62%; text-align: left; }
+.fp-mx-time.on { border-color: #2b6d84; box-shadow: 0 0 6px rgba(127,216,255,.3); }
+.fp-mx-t { color: #ffcf7c; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-mx-o { color: #6f9b8a; }
+.fp-mx-modes { display: flex; gap: 3px; padding: 2px 2px 4px; }
+.fp-mx-mode { flex: 1; height: 22px; border: 1px solid #34584a; border-radius: 4px; background: #081511; color: #7fa797; font: 700 9px 'Share Tech Mono', monospace; letter-spacing: .06em; }
+.fp-mx-mode.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; }
+.fp-mx-pat { grid-template-columns: repeat(16, 1fr); grid-template-rows: repeat(8, 1fr); gap: 2px; }
+.fp-mx-song { grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 3px; }
+.fp-mx-song .fp-mx-c { font: 700 14px 'Share Tech Mono', monospace; color: #6f9b8a; }
+.fp-mx-song .fp-mx-c.on { background: #ffcf7c; border-color: #7a4c12; color: #1a0c02; }
+.fp-mx-song .fp-mx-c.cur { outline: 2px solid #7FD8FF; outline-offset: -2px; }
+.fp-mx { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 4px; }
+.fp-mx-c { position: relative; min-width: 0; min-height: 0; border-radius: 4px; border: 1px solid #1c352b; background: #0a1712; padding: 0; }
+.fp-mx-c.on { background: var(--c, #e8a33d); border-color: var(--c, #7a4c12); box-shadow: 0 0 6px var(--c, rgba(232,163,61,.4)); color: #140c05; }
+.fp-mx-c.acc { box-shadow: inset 0 0 0 3px rgba(255,255,255,.75), 0 0 6px var(--c, #e8a33d); }
+.fp-mx-c.out { opacity: .3; }
+.fp-mx-c.here { outline: 2px solid #fff; outline-offset: -2px; }
+.fp-mx-c.sel { outline: 2px solid #7FD8FF; outline-offset: -2px; }
+/* [SMART] mêmes marqueurs que la matrice 8×8 : S = figure intelligente, R + nombre = ratchet. */
+.fp-mx-c.sm::after { content: 'S'; position: absolute; right: 2px; top: 1px; font: 700 9px 'Share Tech Mono', monospace; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none; }
+.fp-mx-c.rat::before { content: 'R' attr(data-rat); position: absolute; left: 2px; bottom: 1px; font: 700 8px 'Share Tech Mono', monospace; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none; }
+/* ---------- clavier du portrait : les fonctions de l'écran CLAVIER, en colonne ---------- */
+.fp-kb { padding: 6px 8px 10px; overflow: hidden; }
+.fp-clav { display: flex; flex-direction: column; gap: 5px; height: 100%; min-height: 0; }
+.fp-clav-row { display: flex; align-items: center; gap: 4px; flex: none; }
+.fp-tk { flex: 1 1 0; min-width: 0; height: 26px; border: 1px solid #34584a; border-radius: 4px; background: #10201a; color: #cfe7dc; font: 700 10px 'Share Tech Mono', monospace; padding: 0 2px; }
+.fp-tk.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; }
+/* [PISTE] le numéro (T1 … T8) au-dessus, le moteur (module) de la piste en dessous, dans la police du portrait */
+.fp-tk .kb-tl { line-height: 1.05; }
+.fp-tk .kb-tl b { font: 700 10px 'Share Tech Mono', monospace; letter-spacing: .02em; }
+.fp-tk .kb-tl i { font: 400 8px 'Share Tech Mono', monospace; font-style: normal; max-width: 64px; }
+.fp-tk-rec { flex: 0 0 48px; color: #ff9a8a; }
+.fp-tk-rec.on { background: #e8343b; color: #fff; border-color: #7a1c20; }
+.fp-tk-sm { flex: 0 0 32px; }
+.fp-tk-w { flex: 0 0 auto; padding: 0 6px; font-size: 9px; }
+.fp-clav-seq { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; flex: none; }
+.fp-seq { min-width: 0; height: 18px; border: 1px solid #1c352b; border-radius: 3px; background: #0a1712; color: #6f9b8a; font: 700 8px 'Share Tech Mono', monospace; padding: 0; }
+.fp-seq.full { color: #cfe7dc; }
+.fp-seq.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; }
+.fp-clav-lab { flex: none; font: 700 9px 'Share Tech Mono', monospace; letter-spacing: .06em; color: #7fa797; }
+.fp-oct { flex: 0 0 78px; text-align: center; font: 400 11px 'Share Tech Mono', monospace; color: #ffcf7c; }
+.fp-clav-tabs { display: flex; gap: 4px; flex: none; }
+.fp-clav-tab { flex: 1; height: 22px; border: 1px solid #34584a; border-radius: 4px; background: #081511; color: #7fa797; font: 700 9px 'Share Tech Mono', monospace; letter-spacing: .06em; }
+.fp-clav-tab.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; }
+.fp-clav-panels { flex: 1; min-height: 0; overflow-y: auto; }
+.fp-clav-panels .off { display: none; }
+.fp-clav .kit-clavier { flex: none; height: 200px; }
+.fp-clav .kit-kb-h { display: none; }   /* l'octave est déjà au-dessus, en grand */
+.fp-clav-panels .seg { flex-wrap: wrap; }   /* les 14 gammes tiennent sur deux lignes */
+.fp-clav-panels .kb-strip { gap: 2px; }
+.fp-clav-panels .kb-cell { height: 30px; }
+.fp-clav-panels .kb-lcd { font-size: 10px; min-width: 64px; }
+.fp-clav-panels .tn-k { width: 64px; font-size: 9px; }
+.fp-clav-panels .tn-row { margin: 3px 0; gap: 4px; }
+.fp-clav-panels .sbtn { min-height: 20px; padding: 2px 3px; font-size: 8px; }
+.fp-clav-panels .tn-c { width: 26px; padding: 2px 0; font-size: 9px; }
+.fp-clav-panels .tn-strip { flex-wrap: wrap; }
+.fp-clav-panels .tn-note { font-size: 9px; }
+.fp-clav-panels .tn-tr { min-width: 64px; font-size: 10px; }
+.fp-keys { position: relative; height: 100%; min-height: 200px; border-radius: 4px; overflow: hidden; background: #050807; }
+.fp-key { position: absolute; top: 0; border: 1px solid #152b22; padding: 0; }
+.fp-key.w { bottom: 0; background: linear-gradient(#e9e2d2,#bdb5a3); color: #2b2318; z-index: 1; }
+.fp-key.b { top: 0; height: 58%; background: linear-gradient(#1b2a24,#07100c); color: #cbe8dc; z-index: 2; border-color: #000; }
+.fp-key.w span { position: absolute; left: 3px; bottom: 4px; font: 8px 'Share Tech Mono', monospace; }
+.fp-key.on { filter: brightness(1.35); box-shadow: inset 0 0 12px #e8a33d; }
+.fp-edition { overflow: hidden; }

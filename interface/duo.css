@@ -1,0 +1,66 @@
+/* TAMBOUR·5 — écran DUO : platine à gauche, matrice 8×8 à droite.
+ * Deux modules seulement : PLATINE A et MATRICE. Licence : GPL-3.0. */
+.duo { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.duo-grid {
+  flex: 1; display: grid; grid-template-columns: .82fr 46px 1.72fr; gap: 0;
+  padding: 8px; background: #EDE5D2; border: 1px solid #4b3a28; border-radius: 8px;
+  box-shadow: inset 0 1px 0 #fff8e8, 0 3px 0 #090604; min-height: 0;
+}
+.duo-grid.inverse { grid-template-columns: 1.72fr 46px .82fr; }
+.duo-half {
+  min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: #0A0F0D; border: 1px solid #050807; border-radius: 5px;
+  box-shadow: inset 0 0 22px #000, inset 0 0 0 1px #25322C; overflow: hidden;
+}
+.duo-head {
+  height: 38px; flex: 0 0 38px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  background: linear-gradient(#23302A,#101814); border-bottom: 1px solid #000; color: #d9c9a6;
+}
+.duo-head .l { font-family: 'Share Tech Mono', monospace; font-size: 8px; letter-spacing: .12em; color: #7e9e91; }
+.duo-head .t { font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: .06em; color: #F4DBA8; }
+.duo-head .st { margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 7px; letter-spacing: .08em; color: #8FD8C2; border: 1px solid #2f5d4f; background: #0c1a15; border-radius: 3px; padding: 3px 5px; }
+.duo-head .st.off { color: #7f6a52; border-color: #3b2c1d; background: #130d09; }
+.duo-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.duo-off { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; color: #806a50; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .1em; padding: 20px; }
+
+/* platine */
+.duo-wave { height: 132px; flex: 0 0 132px; border: 1px solid #213A31; border-radius: 4px; background: linear-gradient(#07100C,#0B1712); position: relative; overflow: hidden; }
+.duo-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.duo-wave .wlab { position: absolute; left: 8px; top: 6px; font-family: 'Share Tech Mono', monospace; font-size: 7px; letter-spacing: .08em; color: #cbe8dc; }
+.duo-wave .wsub { position: absolute; left: 8px; top: 18px; font-family: 'Share Tech Mono', monospace; font-size: 6px; color: #6f9b8a; }
+.duo-wave .wpos { position: absolute; right: 8px; top: 6px; font-family: 'Share Tech Mono', monospace; font-size: 8px; color: #E8A33D; }
+.duo-time { display: flex; align-items: baseline; gap: 8px; font-family: 'Share Tech Mono', monospace; color: #e9d6ae; }
+.duo-time .g { font-size: 23px; color: #fff; }
+.duo-time .s { font-size: 8px; color: #8fb9a9; }
+.duo-time .sp { flex: 1; }
+.duo-time .b { font-size: 8px; color: #E8A33D; border: 1px solid #5d4932; border-radius: 3px; padding: 2px 5px; }
+.duo-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
+.duo-btn { height: 28px; border: 1px solid #4c3a27; border-radius: 3px; background: linear-gradient(#efdfbd,#c7ad82); font-family: 'Share Tech Mono', monospace; font-size: 7px; letter-spacing: .05em; color: #2a1c10; box-shadow: 0 2px 0 #4d3722; padding: 0; }
+.duo-btn.on { background: linear-gradient(#ffcf7c,#d69134); border-color: #7a4c12; box-shadow: 0 0 12px rgba(232,163,61,.45),0 2px 0 #5a370d; }
+.duo-btn.red { background: linear-gradient(#e88978,#b74130); color: #fff; border-color: #6d2117; box-shadow: 0 2px 0 #4a130d; }
+.duo-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.duo-sl { display: flex; flex-direction: column; gap: 3px; }
+.duo-sl label { font-family: 'Share Tech Mono', monospace; font-size: 6px; letter-spacing: .06em; color: #a9c7ba; }
+.duo-sl input { width: 100%; accent-color: #E8A33D; height: 12px; }
+.duo-src { font-family: 'Share Tech Mono', monospace; font-size: 7px; color: #8fb9a9; letter-spacing: .04em; }
+
+/* matrice */
+.duo-matrix { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 8px; }
+.duo-mat-head { display: grid; grid-template-columns: 28px repeat(8,1fr); gap: 4px; }
+.duo-mat-head .c { height: 19px; border: 1px solid #3d4f47; border-radius: 3px; background: linear-gradient(#20342c,#101b16); color: #9fcbbb; font-family: 'Share Tech Mono', monospace; font-size: 7px; padding: 0; }
+.duo-mat-head .c.cur { color: #0d1a15; background: linear-gradient(#b7e2d2,#6cae99); border-color: #2e5d4e; }
+.duo-cells { flex: 1; min-height: 0; display: grid; grid-template-columns: 28px repeat(8,1fr); grid-template-rows: repeat(8,1fr); gap: 4px; }
+.duo-rl { display: flex; align-items: center; justify-content: flex-end; font-family: 'Share Tech Mono', monospace; font-size: 7px; color: #c9ad84; padding-right: 2px; }
+.duo-cell { position: relative; min-width: 0; min-height: 0; border: 1px solid #243B32; border-radius: 3px; background: linear-gradient(#0E1A15,#08110D); box-shadow: inset 0 0 6px #000; padding: 0; }
+.duo-cell:after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #2e4b40; }
+.duo-cell.on { background: linear-gradient(#e8b15e,#a96522); border-color: #7a4c12; box-shadow: 0 0 7px rgba(232,163,61,.35),inset 0 0 5px rgba(255,255,255,.15); }
+.duo-cell.on:after { background: #3b210b; }
+.duo-cell.cur { outline: 2px solid #8FD8C2; outline-offset: -2px; box-shadow: 0 0 10px rgba(143,216,194,.35); }
+.duo-cell span { position: absolute; left: 3px; top: 2px; font-family: 'Share Tech Mono', monospace; font-size: 6px; color: #2a1c10; }
+.duo-cells .duo-rl:nth-child(1) { grid-column: 1; }
+.duo-tools { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 5px; }
+.duo-tools .duo-btn { height: 27px; }
+.duo-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; position: relative; }
+.duo-mid:before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: linear-gradient(transparent,#7b5b35 12%,#e8a33d 50%,#7b5b35 88%,transparent); box-shadow: 0 0 8px rgba(232,163,61,.35); }
+.duo-swap { position: relative; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #6b4f2d; background: radial-gradient(circle at 35% 30%,#f7e6c2,#c4a274 58%,#7a5933); color: #2a1b0d; font-size: 18px; box-shadow: 0 3px 0 #3b2817,0 0 16px rgba(232,163,61,.3); padding: 0; }
+.duo-mid .lab { position: relative; z-index: 2; font-family: 'Share Tech Mono', monospace; font-size: 6px; letter-spacing: .1em; color: #e6c68c; writing-mode: vertical-rl; background: #0d0906; padding: 5px 2px; border-radius: 2px; }

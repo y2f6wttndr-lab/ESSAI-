@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "cibles": {
+    "moteur/moteur.js": {
+      "eol": "lf",
+      "parties": [
+        "sources/moteur/00-entete-presentation.js",
+        "sources/moteur/01-constantes.js",
+        "sources/moteur/02-reglages-par-defaut.js",
+        "sources/moteur/03-historique.js",
+        "sources/moteur/04-contexte-audio.js",
+        "sources/moteur/05-mastering.js",
+        "sources/moteur/06-batterie.js",
+        "sources/moteur/07-lfo.js",
+        "sources/moteur/08-pistes-synthe.js",
+        "sources/moteur/09-sequenceur.js",
+        "sources/moteur/10-sequences.js",
+        "sources/moteur/11-transport.js",
+        "sources/moteur/12-tonalite.js",
+        "sources/moteur/13-aleatoire.js",
+        "sources/moteur/14-presets.js",
+        "sources/moteur/15-midi-moteur.js",
+        "sources/moteur/16-metronome.js",
+        "sources/moteur/17-effets-jeu.js",
+        "sources/moteur/18-apercu-son.js",
+        "sources/moteur/19-rendu-hors-ligne.js",
+        "sources/moteur/20-motifs.js",
+        "sources/moteur/21-arpegiateur.js",
+        "sources/moteur/22-ambiances.js",
+        "sources/moteur/23-style.js",
+        "sources/moteur/24-sauvegarde.js",
+        "sources/moteur/25-boucles.js",
+        "sources/moteur/26-module-dj.js",
+        "sources/moteur/27-bibliotheque.js",
+        "sources/moteur/28-effets-dj.js",
+        "sources/moteur/29-couches.js",
+        "sources/moteur/30-demarquage.js",
+        "sources/moteur/31-enregistreur-echantillons.js",
+        "sources/moteur/32-mode-quatre-pistes.js",
+        "sources/moteur/33-api-publique.js"
+      ]
+    },
+    "moteur/engine/tambour-audio.js": {
+      "eol": "crlf",
+      "parties": [
+        "sources/moteur-audio/00-entete-catalogue.js",
+        "sources/moteur-audio/01-noyau-contrat.js",
+        "sources/moteur-audio/02-noyau-parametres.js",
+        "sources/moteur-audio/03-noyau-contexte.js",
+        "sources/moteur-audio/04-noyau-worklet.js",
+        "sources/moteur-audio/05-noyau-graphe.js",
+        "sources/moteur-audio/06-noyau-analyse.js",
+        "sources/moteur-audio/07-noyau-rendu.js",
+        "sources/moteur-audio/08-traitements-drive.js",
+        "sources/moteur-audio/09-traitements-dyn.js",
+        "sources/moteur-audio/10-traitements-bbd.js",
+        "sources/moteur-audio/11-traitements-reverb.js",
+        "sources/moteur-audio/12-traitements-tranche.js",
+        "sources/moteur-audio/13-traitements-effets-jeu.js",
+        "sources/moteur-audio/14-traitements-mastering.js",
+        "sources/moteur-audio/15-bus-somme.js",
+        "sources/moteur-audio/16-bus-gain.js",
+        "sources/moteur-audio/17-bus-retours.js",
+        "sources/moteur-audio/18-bus-sortie.js",
+        "sources/moteur-audio/19-analyse-vu.js",
+        "sources/moteur-audio/20-sources-reglages.js",
+        "sources/moteur-audio/21-sources-synthe.js",
+        "sources/moteur-audio/22-sources-batterie.js",
+        "sources/moteur-audio/23-sources-echantillons.js",
+        "sources/moteur-audio/24-sources-platine.js",
+        "sources/moteur-audio/25-sources-module.js",
+        "sources/moteur-audio/26-plan-standard.js",
+        "sources/moteur-audio/27-plan-dj.js",
+        "sources/moteur-audio/28-index.js"
+      ]
+    },
+    "moteur/engine/worklet.js": {
+      "eol": "crlf",
+      "parties": [
+        "sources/worklet/00-entete-ouverture.js",
+        "sources/worklet/01-catalogue-modules.js",
+        "sources/worklet/02-socle-commun.js",
+        "sources/worklet/03-voix.js",
+        "sources/worklet/04-animaux.js",
+        "sources/worklet/05-nappes.js",
+        "sources/worklet/06-fm.js",
+        "sources/worklet/07-voix-polyphonie.js",
+        "sources/worklet/08-processeur-synthe.js",
+        "sources/worklet/09-dyn.js",
+        "sources/worklet/10-outils-filtrage.js",
+        "sources/worklet/11-insert-piste.js",
+        "sources/commun/effets-jeu.js",
+        "sources/worklet/13-mastering.js",
+        "sources/worklet/14-platine.js",
+        "sources/worklet/15-enregistreur.js",
+        "sources/worklet/16-sonde-fermeture.js"
+      ]
+    },
+    "moteur/tb-synth-module.js": {
+      "eol": "crlf",
+      "parties": [
+        "sources/tb-synth/00-entete-ouverture.js",
+        "sources/tb-synth/01-socle-commun.js",
+        "sources/worklet/04-animaux.js",
+        "sources/worklet/05-nappes.js",
+        "sources/synthe-worklet/04-fm.js",
+        "sources/tb-synth/05-voix-polyphonie.js",
+        "sources/worklet/08-processeur-synthe.js",
+        "sources/worklet/09-dyn.js",
+        "sources/worklet/10-outils-filtrage.js",
+        "sources/worklet/11-insert-piste.js",
+        "sources/commun/effets-jeu.js",
+        "sources/worklet/13-mastering.js",
+        "sources/tb-synth/12-platine.js",
+        "sources/worklet/15-enregistreur.js",
+        "sources/tb-synth/14-sonde.js",
+        "sources/tb-synth/15-catalogue-modules.js",
+        "sources/tb-synth/16-module-voix-fermeture.js"
+      ]
+    },
+    "moteur/synthe-worklet.js": {
+      "eol": "crlf",
+      "parties": [
+        "sources/synthe-worklet/00-entete-ouverture.js",
+        "sources/synthe-worklet/01-socle-commun.js",
+        "sources/worklet/04-animaux.js",
+        "sources/worklet/05-nappes.js",
+        "sources/synthe-worklet/04-fm.js",
+        "sources/worklet/07-voix-polyphonie.js",
+        "sources/worklet/08-processeur-synthe.js",
+        "sources/worklet/09-dyn.js",
+        "sources/worklet/10-outils-filtrage.js",
+        "sources/worklet/11-insert-piste.js",
+        "sources/commun/effets-jeu.js",
+        "sources/worklet/13-mastering.js",
+        "sources/worklet/14-platine.js",
+        "sources/worklet/15-enregistreur.js",
+        "sources/synthe-worklet/14-sonde-fermeture.js"
+      ]
+    },
+    "interface/ui-pistes.js": {
+      "eol": "lf",
+      "parties": [
+        "sources/ui/ui-pistes/00-socle-molettes.js",
+        "sources/ui/ui-pistes/01-edition.js",
+        "sources/ui/ui-pistes/01a-cube-visualiseur.js",
+        "sources/ui/ui-pistes/01b-cube-morph.js",
+        "sources/ui/ui-pistes/02-matrice.js",
+        "sources/ui/ui-pistes/03-sons-tranches.js"
+      ]
+    },
+    "interface/ui-fredonne.js": {
+      "eol": "lf",
+      "parties": [
+        "sources/ui/ui-fredonne/00-brief-micro.js",
+        "sources/ui/ui-fredonne/01-prise-analyse-interface.js"
+      ]
+    },
+    "moteur/modules/module-echantillons.js": {
+      "eol": "crlf",
+      "parties": [
+        "sources/modules/module-echantillons/00-stockage-lecture-fichiers.js",
+        "sources/modules/module-echantillons/01-lecture-pads-interfaces.js"
+      ]
+    }
+  }
+}

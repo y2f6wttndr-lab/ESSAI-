@@ -1,0 +1,23 @@
+/* TAMBOUR·5 — PLEIN ÉCRAN. Licence : GPL-3.0. */
+html:fullscreen,
+html:-webkit-full-screen {
+  background: #000;
+  overflow: hidden;
+}
+html:fullscreen body,
+html:-webkit-full-screen body {
+  background: #000;
+  overflow: hidden;
+}
+html:fullscreen #app,
+html:-webkit-full-screen #app {
+  border-radius: 0;
+}
+/* encoche / barre d'état iPad : on garde l'interface dans la zone utile */
+@supports (padding: env(safe-area-inset-top)) {
+  html:fullscreen body,
+  html:-webkit-full-screen body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    box-sizing: border-box;
+  }
+}

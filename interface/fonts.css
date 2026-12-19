@@ -1,0 +1,15 @@
+﻿/* TAMBOUR·5 — DÉVELOPPEUR · choix des polices. Licence : GPL-3.0. */
+.ft-box { border: 1px solid rgba(var(--amb-rgb),.35); border-radius: 5px; background: rgba(0,0,0,.22); padding: 11px 13px; margin: 6px 0 12px; font-family: var(--lbl); }
+.ft-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ft-title { font: 800 13px var(--lbl); color: #FFD58A; letter-spacing: .08em; }
+.ft-reset { border: 1px solid #6b4f2d; background: linear-gradient(#efdfbd,#c7ad82); color: #2a1c10; border-radius: 4px; font: 700 10px var(--lbl); padding: 6px 9px; cursor: pointer; }
+.ft-cap { font: 700 11px var(--lbl); color: #C9AD84; letter-spacing: .06em; margin: 6px 0 4px; }
+.ft-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.ft-btn { border: 1px solid #3b4f47; background: #0b1712; color: #CFE7DC; border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer; min-width: 92px; text-align: center; }
+.ft-btn.on { border-color: #E8A33D; background: #3b2a12; color: #FFE0A8; box-shadow: 0 0 8px rgba(232,163,61,.35); }
+.ft-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.ft-size { flex: 1; max-width: 260px; accent-color: #FFB13D; }
+.ft-val { font: 11px var(--lcd); color: #9FE5D0; }
+.ft-sample { margin-top: 8px; padding: 12px 14px; border: 1px solid #34584a; border-radius: 4px; background: #07100c; color: #F4DBA8; font-size: 12px; letter-spacing: .02em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ft-note { margin-top: 7px; font: 400 11px var(--lbl); color: rgba(242,194,122,.75); }
+html { --ui-size: 12px; }

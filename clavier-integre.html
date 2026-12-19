@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b09">
+<title>TAMBOUR·5 — clavier intégré</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --amber: #ffbf4d;
+    --amber-hi: #ffd88e;
+    --amber-deep: #e39a28;
+    --amber-rgb: 255, 191, 77;
+    --cream: #f4ecdd;
+    --ink: #f0dfbf;
+    --ink-dim: rgba(240, 223, 191, .68);
+    --ink-faint: rgba(240, 223, 191, .42);
+    --line: rgba(var(--amber-rgb), .24);
+    --line-soft: rgba(var(--amber-rgb), .13);
+    --sans: 'Barlow Semi Condensed', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Share Tech Mono', Consolas, 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(1100px 620px at 50% -10%, rgba(255, 191, 77, .11), transparent 62%),
+      radial-gradient(900px 700px at 100% 100%, rgba(126, 75, 28, .18), transparent 68%),
+      linear-gradient(160deg, #17130e 0%, #0c0a08 62%, #080706 100%);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    padding: 26px 18px 30px;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff3d4; outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .page { width: min(1180px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 0 4px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; margin-bottom: 7px;
+    font: 700 11px var(--mono); letter-spacing: .2em; color: var(--amber); text-transform: uppercase;
+  }
+  .eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  h1 { margin: 0; font-size: clamp(24px, 3.4vw, 38px); line-height: 1; letter-spacing: -.015em; font-weight: 800; color: #fff0d4; }
+  .page-head p { margin: 8px 0 0; max-width: 760px; color: var(--ink-dim); font-size: 14px; line-height: 1.45; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 310px; }
+  .legend span {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line-soft); border-radius: 999px;
+    font: 700 10px var(--mono); letter-spacing: .06em; color: var(--ink-dim); white-space: nowrap; background: rgba(255, 191, 77, .035);
+  }
+  .legend i { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
+
+  /* ---------- l'écran : un seul cadre, aucune boîte à l'intérieur ---------- */
+  .device {
+    position: relative; padding: 12px; border-radius: 30px;
+    background: linear-gradient(145deg, #50473a 0%, #26211b 22%, #110f0c 58%, #2e2820 100%);
+    box-shadow:
+      0 40px 90px rgba(0, 0, 0, .68),
+      0 8px 22px rgba(0, 0, 0, .55),
+      inset 0 1px 0 rgba(255, 246, 225, .28),
+      inset 0 -1px 0 rgba(0, 0, 0, .65),
+      0 0 0 1px rgba(255, 224, 164, .06);
+  }
+  .device::before {
+    content: ''; position: absolute; inset: 5px; border-radius: 25px; pointer-events: none;
+    border: 1px solid rgba(255, 226, 174, .08);
+  }
+  .screen {
+    position: relative; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 16px;
+    border-radius: 20px; overflow: hidden;
+    background:
+      radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .075), transparent 62%),
+      linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 216, 142, .13),
+      inset 0 0 70px rgba(0, 0, 0, .92),
+      0 2px 0 rgba(0, 0, 0, .8);
+  }
+  .screen::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(116deg, rgba(255, 255, 255, .045), transparent 24%, transparent 80%, rgba(255, 255, 255, .02));
+  }
+  .screen > * { position: relative; z-index: 1; }
+
+  /* ---------- touches d'en-tête : mêmes informations que la bande de référence ---------- */
+  .kb-head { display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; gap: 3px; }
+  .track-btn, .tk {
+    appearance: none; border: 1px solid #d1c4b0; border-radius: 9px; padding: 0 8px; min-height: 44px; cursor: pointer;
+    background: linear-gradient(180deg, #fcf8f0 0%, #f1ebdf 58%, #e5ddcf 100%);
+    color: #3d3328; box-shadow: inset 0 1px 0 #fff, 0 2px 0 #ab9e89, 0 5px 10px rgba(0, 0, 0, .38);
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation; white-space: nowrap;
+  }
+  .track-btn:active, .tk:active { transform: translateY(1px); box-shadow: inset 0 1px 0 #fff, 0 1px 0 #ab9e89, 0 2px 5px rgba(0, 0, 0, .38); }
+  .track-btn { flex: 1 1 0; min-width: 0; max-width: 66px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+  .track-btn .tk-top { font: 800 12px var(--sans); letter-spacing: .02em; }
+  .track-btn .tk-sub { font: 700 8px var(--sans); letter-spacing: .02em; opacity: .62; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .track-btn.active, .tk.active {
+    background: linear-gradient(180deg, #ffe5a7 0%, #ffc95e 54%, #eaa52e 100%);
+    border-color: #ffe3a5; color: #2b1a07;
+    box-shadow: inset 0 1px 0 #fff4d8, 0 2px 0 #9b6418, 0 6px 16px rgba(0, 0, 0, .42), 0 0 22px rgba(var(--amber-rgb), .28);
+  }
+  .track-btn.active .tk-sub { opacity: .72; }
+  .tk.rec.active {
+    background: linear-gradient(180deg, #ffb0a4 0%, #f16a59 55%, #d14333 100%);
+    border-color: #ffb4a8; color: #2e0b06;
+    box-shadow: inset 0 1px 0 #fff0ea, 0 2px 0 #8d2e23, 0 6px 16px rgba(0, 0, 0, .42), 0 0 22px rgba(255, 110, 90, .28);
+  }
+  .oct-group { display: flex; align-items: stretch; gap: 3px; flex: none; }
+  .tk.oct-arrow { flex: 0 0 30px; padding: 0; font-size: 12px; line-height: 1; display: grid; place-items: center; }
+  .oct-lcd {
+    flex: 0 0 72px; display: grid; place-items: center; padding: 0 4px; border-radius: 8px; white-space: nowrap;
+    background: #080705; border: 1px solid rgba(var(--amber-rgb), .26); color: var(--amber);
+    font: 400 12px var(--mono); letter-spacing: .01em; text-shadow: 0 0 7px rgba(var(--amber-rgb), .55);
+    box-shadow: inset 0 2px 9px #000;
+  }
+  .tk.action { flex: none; padding: 0 8px; font: 800 10px var(--sans); letter-spacing: .045em; }
+  .tk.action.small { min-height: 44px; padding: 0 9px; font-size: 10px; border-radius: 9px; }
+
+  /* ---------- barre de vues + bandeau à plat ---------- */
+  .kb-views { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line-soft); }
+  .ton-title {
+    flex: 1 1 auto; padding-right: 8px; color: var(--amber); font: 800 11px var(--sans); letter-spacing: .16em;
+    text-shadow: 0 0 9px rgba(var(--amber-rgb), .32); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+  .kb-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; }
+  .view-tab {
+    flex: none; appearance: none; padding: 6px 10px; border: 1px solid rgba(var(--amber-rgb), .24); border-radius: 5px; background: rgba(var(--amber-rgb), .055);
+    color: rgba(240, 208, 155, .62); font: 800 10px var(--sans); letter-spacing: .09em; cursor: pointer;
+    position: relative;
+  }
+  .view-tab:not(.active)::after { display: none; }
+  .view-tab:hover { color: var(--amber-hi); border-color: rgba(var(--amber-rgb), .6); }
+  .view-tab.active { background: linear-gradient(180deg, #fffdf8, #efe7d5); border-color: #fff7e7; color: #1b1611; box-shadow: 0 0 14px rgba(var(--amber-rgb), .35); }
+  /* le voyant d'arpège réserve toujours sa place : l'onglet ne bouge pas quand il s'allume */
+  .view-tab::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; vertical-align: 1px; border-radius: 50%; background: transparent; }
+  .view-tab.has-dot::before { background: #ff6558; box-shadow: 0 0 7px #ff6558; }
+
+  /* hauteur stable : les quatre menus s'ouvrent dans le même cadre, sans faire sauter le clavier */
+  .kb-deck { display: flex; flex-direction: column; height: 236px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; overscroll-behavior: contain; padding: 8px 4px 2px 2px; border-radius: 6px;
+    background: radial-gradient(ellipse at 18% 0, rgba(var(--amber-rgb), .06), transparent 58%), linear-gradient(180deg, rgba(var(--amber-rgb), .025), rgba(0, 0, 0, 0) 82%); }
+  .pane { display: none; }
+  .pane.active { display: flex; flex-direction: column; justify-content: space-between; flex: 1 0 auto; }
+  .pane.active > .tone-grid { flex: 1 1 auto; align-content: space-between; }
+  /* modes de jeu : deux colonnes, le détail à gauche et les curseurs à droite (pas de grand vide au milieu) */
+  .kb-deck > #pane-modes.active { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); grid-template-rows: auto 1fr; align-items: stretch; align-content: stretch; gap: 10px 26px; }
+  #pane-modes.active > .line { grid-column: 1 / -1; grid-row: 1; margin: 0; }
+  #pane-modes.active > .mode-detail { grid-column: 1; grid-row: 2; align-self: start; margin: 0; }
+  #pane-modes.active > .sliders { grid-column: 2; grid-row: 2; align-self: start; flex-direction: column; flex-wrap: nowrap; gap: 10px; margin: 0; }
+  #pane-modes.active > .sliders .slider { flex: none; width: 100%; min-width: 0; }
+
+  /* ---------- commandes : en flux, jamais superposées ---------- */
+  .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+  .chip-btn {
+    appearance: none; flex: 0 0 auto; min-height: 31px; padding: 0 10px; border: 1px solid rgba(var(--amber-rgb), .3); border-radius: 4px;
+    background: rgba(var(--amber-rgb), .055); color: #f1d6a2; font: 800 11px var(--sans); letter-spacing: .035em; white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .chip-btn:hover { border-color: rgba(var(--amber-rgb), .6); background: rgba(var(--amber-rgb), .1); color: #fff0d2; }
+  .chip-btn.on {
+    background: linear-gradient(180deg, #fffdf8 0%, #f0e7d5 100%); border-color: #fff7e7; color: #1b1611;
+    box-shadow: inset 0 1px 0 #fff, 0 0 13px rgba(var(--amber-rgb), .36);
+  }
+  .chip-btn.square { width: 34px; padding: 0; font-size: 12px; }
+  .chip-btn.ghost { color: var(--ink-dim); border-style: dashed; }
+
+  .tone-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 26px; row-gap: 9px; align-items: center; }
+  .field-order { grid-column: 1; grid-row: 1; }
+  .field-drums { grid-column: 2; grid-row: 1; }
+  .field-root { grid-column: 1; grid-row: 2; }
+  .field-track { grid-column: 2; grid-row: 2; }
+  .field-scale { grid-column: 1 / -1; grid-row: 3; }
+  .field-notes { grid-column: 1; grid-row: 4; }
+  .field-transpose { grid-column: 2; grid-row: 4; }
+  .field, .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+  .line { margin: 4px 0; }
+  .flabel {
+    flex: none; color: rgba(247, 218, 166, .86); font: 800 11px var(--sans); letter-spacing: .105em;
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .flabel-sub { margin-left: 12px; color: rgba(247, 218, 166, .66); }
+
+  .note-strip { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .note-cell {
+    width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid rgba(var(--amber-rgb), .16); border-radius: 3px;
+    color: rgba(244, 205, 140, .3); font: 400 10.5px var(--mono); line-height: 1;
+  }
+  .note-cell.in { color: #ffe1a8; border-color: rgba(var(--amber-rgb), .55); }
+  .note-cell.root { background: var(--amber); border-color: var(--amber-hi); color: #231506; box-shadow: 0 0 10px rgba(var(--amber-rgb), .25); }
+  .note-strip.off .note-cell { opacity: .38; }
+  .note-strip.off .note-cell.root { opacity: .6; }
+  .tr-val {
+    flex: none; min-width: 68px; text-align: center; color: var(--amber); font: 400 14px var(--mono); letter-spacing: .02em;
+    text-shadow: 0 0 7px rgba(var(--amber-rgb), .45); white-space: nowrap;
+  }
+  .tr-val.on { color: #ffe3aa; }
+
+  /* enregistrement */
+  .lcd-mini {
+    flex: none; min-width: 82px; text-align: center; padding: 5px 8px; border-radius: 4px; background: #070604;
+    border: 1px solid rgba(var(--amber-rgb), .2); color: var(--amber); font: 400 13px var(--mono);
+    text-shadow: 0 0 7px rgba(var(--amber-rgb), .45); white-space: nowrap;
+  }
+  .rec-strip { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; margin: 8px 0; min-width: 0; }
+  .step-cell {
+    position: relative; min-width: 0; height: 38px; padding: 0; appearance: none; cursor: pointer;
+    border: 1px solid rgba(var(--amber-rgb), .16); border-radius: 3px; background: rgba(255, 255, 255, .012);
+    color: rgba(244, 205, 140, .35); font: 400 9px var(--mono); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  }
+  .step-cell:hover { border-color: rgba(var(--amber-rgb), .42); }
+  .step-cell .step-dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+  .step-cell.on { background: rgba(var(--amber-rgb), .16); border-color: rgba(var(--amber-rgb), .5); color: #ffe3b0; }
+  .step-cell.on .step-dot { background: var(--amber); box-shadow: 0 0 7px rgba(var(--amber-rgb), .8); }
+  .step-cell.current { box-shadow: inset 0 0 0 1px var(--amber), 0 0 9px rgba(var(--amber-rgb), .2); }
+  .hint { margin: 7px 0 0; color: rgba(240, 223, 191, .56); font: 400 12px/1.4 var(--sans); letter-spacing: .01em; }
+
+  /* arpège et modes de jeu */
+  .flabel-row { min-width: 100px; }
+  .mode-detail { display: none; margin-top: 6px; padding-top: 2px; }
+  .mode-detail.active { display: block; }
+  .mode-detail .line:first-child { margin-top: 0; }
+  .sliders { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 8px; }
+  .slider { display: flex; align-items: center; gap: 9px; min-width: 220px; flex: 1 1 240px; }
+  .slider label { flex: none; width: 70px; color: rgba(247, 218, 166, .7); font: 800 10px var(--sans); letter-spacing: .09em; }
+  .slider input { flex: 1; min-width: 80px; accent-color: var(--amber); height: 18px; cursor: pointer; }
+  .slider output { flex: none; width: 38px; text-align: right; color: var(--amber); font: 400 12px var(--mono); }
+
+  /* ---------- clavier RGB (style ROLI) : touches grises, LED par note et halo de pression ---------- */
+  .kb-shell {
+    position: relative; flex: none; margin-top: 2px; border-radius: 12px; overflow: hidden;
+    background: linear-gradient(180deg, #0d0d0c 0%, #050505 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), inset 0 16px 36px rgba(0, 0, 0, .7), 0 2px 0 rgba(0, 0, 0, .6);
+  }
+  .kb-shell::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 6; pointer-events: none;
+    background: linear-gradient(90deg, #ff5b5b, #ffd24a 22%, #4dff8f 44%, #43c8ff 66%, #b06bff 84%, #ff5b9b);
+  }
+
+  .rgb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 10px 7px; min-height: 36px; }
+  .rgb-title { flex: none; color: #f0f0ec; font: 800 10px var(--sans); letter-spacing: .14em; white-space: nowrap; }
+  .rgb-title::before {
+    content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; vertical-align: 1px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 8px #fff, 0 0 16px #7bffb0;
+  }
+  .rgb-palettes { display: flex; flex-wrap: wrap; gap: 3px; }
+  .rgb-chip {
+    appearance: none; min-height: 26px; padding: 5px 9px; border: 1px solid #343434; border-radius: 999px; background: #141414;
+    color: #b9b9b4; font: 800 9.5px var(--sans); letter-spacing: .06em; white-space: nowrap; cursor: pointer;
+  }
+  .rgb-chip:hover { border-color: #6a6a6a; color: #fff; }
+  .rgb-chip.on { background: #f2f2ee; border-color: #fff; color: #090909; box-shadow: 0 0 12px rgba(255, 255, 255, .25); }
+  .rgb-meter { display: flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 120px; margin-left: auto; color: #8f8f8a; font: 700 9px var(--sans); letter-spacing: .1em; white-space: nowrap; }
+  .rgb-meter output { flex: none; min-width: 20px; text-align: right; color: #e9e9e4; font: 400 10px var(--mono); }
+  .rgb-meter-track { flex: 1; min-width: 40px; height: 5px; border: 1px solid #2c2c2c; border-radius: 999px; background: #1c1c1c; overflow: hidden; }
+  .rgb-meter-track i { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .05s linear, background .05s linear; }
+  .rgb-bar .status {
+    flex: 1 1 200px; min-width: 0; color: rgba(255, 213, 147, .58); font: 400 10.5px var(--mono); letter-spacing: .02em;
+    text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .keys { position: relative; height: 228px; margin: 0 6px 6px; touch-action: none; }
+  .key {
+    position: absolute; top: 0; overflow: hidden; appearance: none; padding: 0; margin: 0; cursor: pointer; touch-action: none;
+    border-radius: 0 0 7px 7px; outline: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  }
+  .key.white {
+    height: 100%; z-index: 1; border: 1px solid #8b8b86; border-top: 0;
+    background: linear-gradient(180deg, #f5f5f1 0%, #e7e7e2 62%, #cbcbc4 100%);
+    box-shadow: inset 0 -7px 9px rgba(0, 0, 0, .08), inset 1px 0 0 rgba(255, 255, 255, .9);
+  }
+  .key.white:hover { background: linear-gradient(180deg, #fbfbf8 0%, #efefea 62%, #d2d2cb 100%); }
+  .key.black {
+    height: 62%; z-index: 2; border: 1px solid #000; border-top: 0;
+    background: linear-gradient(180deg, #3c3c3c 0%, #1b1b1b 62%, #060606 100%);
+    box-shadow: 0 7px 12px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 255, 255, .16);
+  }
+  .key.on { transform: translateY(2px); }
+  .key .glow {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 0; z-index: 1; opacity: 0; pointer-events: none;
+    border-radius: 0 0 6px 6px; transition: height .06s linear, opacity .06s linear;
+  }
+  .key.on .glow { opacity: 1; }
+  .key .led {
+    position: absolute; left: 24%; right: 24%; bottom: 7px; height: 4px; z-index: 3; border-radius: 999px; pointer-events: none;
+    background: var(--kb-c, #fff); box-shadow: 0 0 8px var(--kb-c, #fff); opacity: .62;
+  }
+  .key.black .led { left: 27%; right: 27%; bottom: 6px; height: 3px; }
+  .key.in-scale .led { opacity: .95; }
+  .key.root-note .led { left: 14%; right: 14%; height: 5px; opacity: 1; box-shadow: 0 0 10px var(--kb-c, #fff), 0 0 22px var(--kb-c, #fff); }
+  .key.black.root-note .led { left: 20%; right: 20%; }
+  .key.out-scale { opacity: .55; }
+  .key.out-scale .led { opacity: .16; box-shadow: none; }
+  .key.out-scale.on { opacity: 1; }
+  .key .label {
+    position: absolute; left: 0; right: 0; bottom: 17px; z-index: 3; text-align: center; pointer-events: none;
+    font: 700 10px var(--sans); letter-spacing: .02em; line-height: 1; white-space: nowrap;
+  }
+  .key.white .label { color: #4a4a45; }
+  .key.black .label { bottom: 14px; color: #e8e8e2; font-size: 8.5px; opacity: .92; }
+  .key.white.on .label { color: #0d0d0d; }
+  .key.chord-tone { outline: 2px solid var(--chord-hint, #fff); outline-offset: -2px; }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0 4px; list-style: none; color: var(--ink-dim); font-size: 12.5px; }
+  .checks li { display: flex; align-items: center; gap: 8px; }
+  .checks li::before { content: '✓'; color: var(--amber); font-weight: 800; }
+
+  @media (max-width: 980px) {
+    body { padding: 18px 12px 24px; }
+    .page-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .legend { justify-content: flex-start; max-width: none; }
+    .tone-grid { grid-template-columns: minmax(0, 1fr); row-gap: 9px; }
+    .field-order, .field-drums, .field-root, .field-track, .field-scale, .field-notes, .field-transpose { grid-column: 1; grid-row: auto; }
+    .kb-deck { height: auto; overflow: visible; }
+    .kb-deck > #pane-modes.active { display: flex; flex-direction: column; align-items: stretch; }
+    #pane-modes.active > .sliders { flex-direction: row; flex-wrap: wrap; }
+    .kb-head { flex-wrap: wrap; justify-content: flex-start; gap: 4px; }
+    .track-btn { flex: 1 1 34px; max-width: none; }
+    .rgb-bar .status { text-align: left; }
+    .rgb-meter { margin-left: 0; }
+  }
+  @media (max-width: 700px) {
+    .device { padding: 7px; border-radius: 22px; }
+    .screen { padding: 11px 10px; border-radius: 16px; }
+    .kb-head { gap: 4px; }
+    .track-btn { min-width: 34px; max-width: none; min-height: 50px; }
+    .tk { min-height: 50px; }
+    .tk.action { padding: 0 10px; }
+    .tk.action.small { min-height: 38px; }
+    .oct-group { flex: 1 1 100%; }
+    .oct-lcd { flex: 1 1 auto; }
+    .tk.oct-arrow { flex: 0 0 44px; }
+    .chip-btn { min-height: 34px; padding: 0 9px; }
+    .note-cell { width: 27px; height: 28px; }
+    .flabel { flex: 1 1 100%; }
+    .field { gap: 6px 8px; }
+    .flabel-sub { margin-left: 0; }
+    .kb-views { flex-direction: column; align-items: stretch; gap: 5px; }
+    .ton-title { flex: none; padding-right: 0; }
+    .kb-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 4px; }
+    .view-tab { padding: 8px 6px 7px; text-align: center; }
+    .rgb-bar .status { flex: 1 1 100%; text-align: left; white-space: normal; }
+    .rgb-meter { flex: 1 1 100%; }
+    .keys { height: 190px; }
+    .key .label { bottom: 14px; font-size: 9px; }
+    .key.black .label { bottom: 12px; font-size: 7.5px; }
+    .key .led { bottom: 6px; height: 3px; }
+    .rec-strip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .step-cell { height: 34px; }
+    .view-tab { padding: 7px 9px 6px; }
+    .sliders { gap: 8px 14px; }
+    .slider { min-width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">TAMBOUR·5 · écran clavier</span>
+      <h1>Tonalité intégrée, plus de surcouche.</h1>
+      <p>Les réglages de gamme, d’enregistrement, d’arpège et de modes de jeu vivent dans un seul bandeau à plat. Toutes les commandes tiennent sur une seule ligne compacte : aucun panneau flottant, aucun cadre interne, aucun texte qui se chevauche.</p>
+    </div>
+    <div class="legend" aria-label="Points clés">
+      <span><i></i>Tonalité toujours visible</span>
+      <span><i></i>0 cadre interne</span>
+      <span><i></i>Grille en flux</span>
+    </div>
+  </header>
+
+  <section class="device" aria-label="Écran clavier TAMBOUR·5">
+    <div class="screen">
+      <div class="kb-head" id="kbHead">
+        <div id="tracks" style="display:contents"></div>
+        <div class="oct-group" aria-label="Octave">
+          <button type="button" class="tk oct-arrow" id="octDown" aria-label="Octave plus grave">◀</button>
+          <span class="oct-lcd" id="octLcd" aria-live="polite">DO4–DO6</span>
+          <button type="button" class="tk oct-arrow" id="octUp" aria-label="Octave plus aiguë">▶</button>
+        </div>
+        <button type="button" class="tk action rec" id="recBtn" aria-pressed="false">REC</button>
+        <button type="button" class="tk action" id="snapBtn" aria-pressed="false">SUR GAMME</button>
+        <button type="button" class="tk action" id="seqBtn" aria-pressed="false">SÉQ. 1–16</button>
+        <button type="button" class="tk action" id="pinBtn" aria-pressed="false">ÉPINGLER</button>
+        <button type="button" class="tk action small" id="memBtn">MÉMOIRE</button>
+        <button type="button" class="tk action small" id="ttsBtn">TTS</button>
+      </div>
+
+      <div class="kb-views">
+        <span class="ton-title" id="tonTitle">TONALITÉ · COUPÉE</span>
+        <div class="kb-tabs" role="tablist" aria-label="Menus du clavier">
+          <button type="button" class="view-tab active" role="tab" aria-selected="true" aria-controls="pane-accords" data-view="accords" id="tab-accords">ACCORDS</button>
+          <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="pane-enreg" data-view="enreg" id="tab-enreg">ENREGISTREMENT</button>
+          <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="pane-arpege" data-view="arpege" id="tab-arpege">ARPÈGE</button>
+          <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="pane-modes" data-view="modes" id="tab-modes">MODES DE JEU</button>
+        </div>
+      </div>
+
+      <div class="kb-deck">
+        <!-- ACCORDS : la tonalité, directement dans l'écran -->
+        <section class="pane active" id="pane-accords" role="tabpanel" aria-labelledby="tab-accords">
+          <div class="tone-grid">
+            <div class="field field-order">
+              <span class="flabel">Accorder la séquence</span>
+              <div class="seg" data-group="ton">
+                <button type="button" class="chip-btn" data-value="0">NON</button>
+                <button type="button" class="chip-btn" data-value="1">OUI</button>
+              </div>
+            </div>
+            <div class="field field-drums">
+              <span class="flabel">Batteries aussi</span>
+              <div class="seg" data-group="drums">
+                <button type="button" class="chip-btn" data-value="0">NON</button>
+                <button type="button" class="chip-btn" data-value="1">OUI</button>
+              </div>
+            </div>
+
+            <div class="field field-root">
+              <span class="flabel">Note racine</span>
+              <div class="seg" id="rootSeg" role="group" aria-label="Note racine"></div>
+            </div>
+            <div class="field field-track">
+              <span class="flabel" id="mrLabel">Racine piste 1</span>
+              <button type="button" class="chip-btn" id="mrBtn" title="Racine maîtresse de cette piste : son accord suit cette note.">GLOBALE</button>
+            </div>
+
+            <div class="field field-scale">
+              <span class="flabel">Gamme</span>
+              <div class="seg" id="scaleSeg" role="group" aria-label="Gamme"></div>
+            </div>
+
+            <div class="field field-notes">
+              <span class="flabel">Notes</span>
+              <div class="note-strip off" id="noteStrip" aria-label="Notes de la gamme"></div>
+            </div>
+            <div class="field field-transpose">
+              <span class="flabel">Transposer</span>
+              <div class="seg" role="group" aria-label="Transposer">
+                <button type="button" class="chip-btn" data-tr="-12">OCT −</button>
+                <button type="button" class="chip-btn" data-tr="-1">−1</button>
+              </div>
+              <span class="tr-val" id="trVal">0 DT</span>
+              <div class="seg" role="group" aria-label="Transposer vers le haut">
+                <button type="button" class="chip-btn" data-tr="1">+1</button>
+                <button type="button" class="chip-btn" data-tr="12">OCT +</button>
+                <button type="button" class="chip-btn" data-tr="0">0</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ENREGISTREMENT -->
+        <section class="pane" id="pane-enreg" role="tabpanel" aria-labelledby="tab-enreg" hidden>
+          <div class="line">
+            <span class="flabel">Mode</span>
+            <div class="seg" data-group="recMode">
+              <button type="button" class="chip-btn" data-value="0">EN DIRECT</button>
+              <button type="button" class="chip-btn" data-value="1">PAS À PAS</button>
+            </div>
+          </div>
+          <div class="line">
+            <span class="flabel">Curseur</span>
+            <button type="button" class="chip-btn square" id="stepPrev" aria-label="Pas précédent">◀</button>
+            <span class="lcd-mini" id="stepLcd">PAS 1 / 16</span>
+            <button type="button" class="chip-btn square" id="stepNext" aria-label="Pas suivant">▶</button>
+            <button type="button" class="chip-btn" id="silenceBtn">SILENCE</button>
+          </div>
+          <div class="rec-strip" id="recStrip" role="group" aria-label="Les 16 pas du motif"></div>
+          <div class="line">
+            <span class="flabel">Durée (pas)</span>
+            <div class="seg" data-group="recDur">
+              <button type="button" class="chip-btn" data-value="0.25">¼</button>
+              <button type="button" class="chip-btn" data-value="0.5">½</button>
+              <button type="button" class="chip-btn" data-value="1">1</button>
+              <button type="button" class="chip-btn" data-value="2">2</button>
+              <button type="button" class="chip-btn" data-value="4">4</button>
+              <button type="button" class="chip-btn" data-value="8">8</button>
+            </div>
+          </div>
+          <p class="hint" id="recHint">Touchez REC pour armer la piste, puis lancez la lecture ▶. Chaque case allumée devient un pas du motif.</p>
+        </section>
+
+        <!-- ARPÈGE -->
+        <section class="pane" id="pane-arpege" role="tabpanel" aria-labelledby="tab-arpege" hidden>
+          <div class="line">
+            <span class="flabel flabel-row">Arpège</span>
+            <div class="seg" data-group="arp">
+              <button type="button" class="chip-btn" data-value="0">NON</button>
+              <button type="button" class="chip-btn" data-value="1">OUI</button>
+            </div>
+            <span class="flabel flabel-sub">Maintien</span>
+            <div class="seg" data-group="latch">
+              <button type="button" class="chip-btn" data-value="0">NON</button>
+              <button type="button" class="chip-btn" data-value="1">OUI</button>
+            </div>
+          </div>
+          <div class="line">
+            <span class="flabel">Mode</span>
+            <div class="seg" data-group="arpMode">
+              <button type="button" class="chip-btn" data-value="HAUT">HAUT</button>
+              <button type="button" class="chip-btn" data-value="BAS">BAS</button>
+              <button type="button" class="chip-btn" data-value="HAUT-BAS">HAUT-BAS</button>
+              <button type="button" class="chip-btn" data-value="BAS-HAUT">BAS-HAUT</button>
+              <button type="button" class="chip-btn" data-value="HASARD">HASARD</button>
+              <button type="button" class="chip-btn" data-value="CONVERGE">CONVERGE</button>
+              <button type="button" class="chip-btn" data-value="ORDRE JOUÉ">ORDRE JOUÉ</button>
+              <button type="button" class="chip-btn" data-value="ACCORD">ACCORD</button>
+            </div>
+          </div>
+          <div class="line">
+            <span class="flabel">Vitesse</span>
+            <div class="seg" data-group="arpRate">
+              <button type="button" class="chip-btn" data-value="1/4">1/4</button>
+              <button type="button" class="chip-btn" data-value="1/8">1/8</button>
+              <button type="button" class="chip-btn" data-value="1/16">1/16</button>
+              <button type="button" class="chip-btn" data-value="1/32">1/32</button>
+              <button type="button" class="chip-btn" data-value="1/8T">1/8T</button>
+              <button type="button" class="chip-btn" data-value="1/16T">1/16T</button>
+              <button type="button" class="chip-btn" data-value="1/32T">1/32T</button>
+            </div>
+          </div>
+          <div class="line">
+            <span class="flabel">Octaves</span>
+            <div class="seg" data-group="arpOct">
+              <button type="button" class="chip-btn" data-value="1">1</button>
+              <button type="button" class="chip-btn" data-value="2">2</button>
+              <button type="button" class="chip-btn" data-value="3">3</button>
+              <button type="button" class="chip-btn" data-value="4">4</button>
+            </div>
+            <span class="flabel flabel-sub">Cible</span>
+            <div class="seg" data-group="arpDest">
+              <button type="button" class="chip-btn" data-value="NOTE">NOTE</button>
+              <button type="button" class="chip-btn" data-value="FILTRE">FILTRE</button>
+              <button type="button" class="chip-btn" data-value="MORPH A/B">MORPH A/B</button>
+            </div>
+          </div>
+          <div class="line">
+            <span class="flabel">Durée</span>
+            <div class="seg" data-group="arpGate">
+              <button type="button" class="chip-btn" data-value="0.25">25 %</button>
+              <button type="button" class="chip-btn" data-value="0.5">50 %</button>
+              <button type="button" class="chip-btn" data-value="0.75">75 %</button>
+              <button type="button" class="chip-btn" data-value="1">100 %</button>
+            </div>
+            <button type="button" class="chip-btn ghost" id="arpPanic">TOUT COUPER</button>
+          </div>
+        </section>
+
+        <!-- MODES DE JEU -->
+        <section class="pane" id="pane-modes" role="tabpanel" aria-labelledby="tab-modes" hidden>
+          <div class="line">
+            <div class="seg" data-group="gameMode" aria-label="Mode de jeu">
+              <button type="button" class="chip-btn" data-value="NOTE">NOTE</button>
+              <button type="button" class="chip-btn" data-value="ACCORD">ACCORD</button>
+              <button type="button" class="chip-btn" data-value="AUTO">AUTO</button>
+              <button type="button" class="chip-btn" data-value="ÉVOLUTION">ÉVOLUTION</button>
+              <button type="button" class="chip-btn" data-value="TAMBOUR">TAMBOUR</button>
+            </div>
+          </div>
+          <div class="mode-detail" data-mode="ACCORD">
+            <div class="line">
+              <span class="flabel">Type d’accord</span>
+              <div class="seg" data-group="accordType">
+                <button type="button" class="chip-btn" data-value="Root">Root</button>
+                <button type="button" class="chip-btn" data-value="1er">1er</button>
+                <button type="button" class="chip-btn" data-value="2ème">2ème</button>
+                <button type="button" class="chip-btn" data-value="7ème">7ème</button>
+                <button type="button" class="chip-btn" data-value="9ème">9ème</button>
+                <button type="button" class="chip-btn" data-value="Arpège">Arpège</button>
+              </div>
+            </div>
+            <div class="line">
+              <span class="flabel">Voicing</span>
+              <div class="seg" data-group="voicing">
+                <button type="button" class="chip-btn" data-value="Bloc">Bloc</button>
+                <button type="button" class="chip-btn" data-value="Ouvert">Ouvert</button>
+                <button type="button" class="chip-btn" data-value="Serré">Serré</button>
+                <button type="button" class="chip-btn" data-value="Spread">Spread</button>
+              </div>
+            </div>
+          </div>
+          <div class="mode-detail" data-mode="AUTO">
+            <div class="line">
+              <span class="flabel">Style</span>
+              <div class="seg" data-group="autoStyle">
+                <button type="button" class="chip-btn" data-value="Orchestre">Orchestre</button>
+                <button type="button" class="chip-btn" data-value="Jazz">Jazz</button>
+                <button type="button" class="chip-btn" data-value="Cinéma">Cinéma</button>
+                <button type="button" class="chip-btn" data-value="World">World</button>
+              </div>
+            </div>
+            <div class="line">
+              <span class="flabel">Pistes accompagnées</span>
+              <div class="seg" data-group="autoTracks">
+                <button type="button" class="chip-btn" data-value="Piste 1">Piste 1</button>
+                <button type="button" class="chip-btn" data-value="Piste 7">Piste 7</button>
+                <button type="button" class="chip-btn" data-value="Batterie">Batterie</button>
+                <button type="button" class="chip-btn" data-value="Toutes">Toutes</button>
+              </div>
+            </div>
+            <div class="line">
+              <span class="flabel">Rôle du clavier</span>
+              <div class="seg" data-group="autoRole">
+                <button type="button" class="chip-btn" data-value="Guide">Guide</button>
+                <button type="button" class="chip-btn" data-value="Accord">Accord</button>
+                <button type="button" class="chip-btn" data-value="Mélodie">Mélodie</button>
+                <button type="button" class="chip-btn" data-value="Basse">Basse</button>
+              </div>
+            </div>
+          </div>
+          <div class="mode-detail" data-mode="ÉVOLUTION">
+            <div class="line">
+              <span class="flabel">Accumulation</span>
+              <div class="seg" data-group="accum">
+                <button type="button" class="chip-btn" data-value="Cumul">Cumul</button>
+                <button type="button" class="chip-btn" data-value="Remplace">Remplace</button>
+                <button type="button" class="chip-btn" data-value="Fusion">Fusion</button>
+              </div>
+            </div>
+            <div class="line">
+              <span class="flabel">Complexité max</span>
+              <div class="seg" data-group="complexity">
+                <button type="button" class="chip-btn" data-value="Simple">Simple</button>
+                <button type="button" class="chip-btn" data-value="Modéré">Modéré</button>
+                <button type="button" class="chip-btn" data-value="Riche">Riche</button>
+                <button type="button" class="chip-btn" data-value="Maxi">Maxi</button>
+              </div>
+              <button type="button" class="chip-btn ghost" id="evoClear">TOUT COUPER</button>
+            </div>
+          </div>
+          <div class="mode-detail" data-mode="TAMBOUR">
+            <div class="line">
+              <span class="flabel">Roulement</span>
+              <div class="seg" data-group="tambRoll">
+                <button type="button" class="chip-btn" data-value="1">1</button>
+                <button type="button" class="chip-btn" data-value="2">2</button>
+                <button type="button" class="chip-btn" data-value="4">4</button>
+                <button type="button" class="chip-btn" data-value="8">8</button>
+              </div>
+              <span class="flabel flabel-sub">Flam</span>
+              <div class="seg" data-group="tambFlam">
+                <button type="button" class="chip-btn" data-value="OFF">OFF</button>
+                <button type="button" class="chip-btn" data-value="LÉGER">LÉGER</button>
+                <button type="button" class="chip-btn" data-value="FORT">FORT</button>
+              </div>
+            </div>
+            <div class="line">
+              <span class="flabel">Ghost</span>
+              <div class="seg" data-group="tambGhost">
+                <button type="button" class="chip-btn" data-value="OFF">OFF</button>
+                <button type="button" class="chip-btn" data-value="LÉGER">LÉGER</button>
+                <button type="button" class="chip-btn" data-value="FORT">FORT</button>
+              </div>
+              <span class="flabel flabel-sub">Accent</span>
+              <div class="seg" data-group="tambAccent">
+                <button type="button" class="chip-btn" data-value="OFF">OFF</button>
+                <button type="button" class="chip-btn" data-value="MOYEN">MOYEN</button>
+                <button type="button" class="chip-btn" data-value="FORT">FORT</button>
+              </div>
+            </div>
+          </div>
+          <div class="sliders" aria-label="Réglages du mode de jeu">
+            <div class="slider"><label for="intensity">INTENSITY</label><input id="intensity" type="range" min="0" max="100" value="60"><output for="intensity">60 %</output></div>
+            <div class="slider"><label for="swing">SWING</label><input id="swing" type="range" min="0" max="100" value="22"><output for="swing">22 %</output></div>
+            <div class="slider"><label for="humanize">HUMANIZE</label><input id="humanize" type="range" min="0" max="100" value="18"><output for="humanize">18 %</output></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="kb-shell">
+        <div class="rgb-bar">
+          <span class="rgb-title">CLAVIER RGB</span>
+          <div class="rgb-palettes" role="group" aria-label="Palette de couleurs du clavier">
+            <button type="button" class="rgb-chip on" data-palette="note" aria-pressed="true">NOTE</button>
+            <button type="button" class="rgb-chip" data-palette="chord" aria-pressed="false">ACCORD</button>
+            <button type="button" class="rgb-chip" data-palette="velocity" aria-pressed="false">VÉLOCITÉ</button>
+            <button type="button" class="rgb-chip" data-palette="pitch" aria-pressed="false">HAUTEUR</button>
+            <button type="button" class="rgb-chip" data-palette="hybrid" aria-pressed="false">HYBRIDE</button>
+          </div>
+          <div class="rgb-meter" title="Pression du doigt : plus on appuie bas sur la touche, plus le halo monte.">
+            <span>PRESSION</span>
+            <div class="rgb-meter-track"><i id="rgbMeter"></i></div>
+            <output id="rgbPressure">0</output>
+          </div>
+          <span class="status" id="status" role="status" aria-live="polite">T1 FM · DO4–DO6 · TONALITÉ COUPÉE</span>
+        </div>
+        <div class="keys" id="keys" role="group" aria-label="Clavier RGB, deux octaves et une note"></div>
+      </div>
+    </div>
+  </section>
+
+  <ul class="checks" aria-label="Ce qui a changé">
+    <li>Les trois cadres internes ont disparu : un seul bandeau, à plat</li>
+    <li>La tonalité est dans l’écran, plus besoin de l’ouvrir par-dessus</li>
+    <li>Clavier RGB style ROLI : couleur par note, accord, vélocité ou hauteur, halo de pression</li>
+    <li>Chaque rangée suit le flux et se replie proprement : plus aucun texte superposé</li>
+    <li>Toutes les commandes de la bande de référence tiennent sur une seule ligne</li>
+  </ul>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- données musicales (mêmes intitulés que l'application) ---------- */
+  const NOTES = ['DO', 'DO♯', 'RÉ', 'MI♭', 'MI', 'FA', 'FA♯', 'SOL', 'LA♭', 'LA', 'SI♭', 'SI'];
+  const SCALES = [
+    { name: 'MAJEUR', steps: [0, 2, 4, 5, 7, 9, 11] },
+    { name: 'MINEUR', steps: [0, 2, 3, 5, 7, 8, 10] },
+    { name: 'MINEUR HARM.', steps: [0, 2, 3, 5, 7, 8, 11] },
+    { name: 'DORIEN', steps: [0, 2, 3, 5, 7, 9, 10] },
+    { name: 'PHRYGIEN', steps: [0, 1, 3, 5, 7, 8, 10] },
+    { name: 'LYDIEN', steps: [0, 2, 4, 6, 7, 9, 11] },
+    { name: 'MIXOLYDIEN', steps: [0, 2, 4, 5, 7, 9, 10] },
+    { name: 'PENTA MAJ.', steps: [0, 2, 4, 7, 9] },
+    { name: 'PENTA MIN.', steps: [0, 3, 5, 7, 10] },
+    { name: 'BLUES', steps: [0, 3, 5, 6, 7, 10] },
+    { name: 'HIJAZ', steps: [0, 1, 4, 5, 7, 8, 10] },
+    { name: 'JAPONAISE', steps: [0, 1, 5, 7, 8] },
+    { name: 'PAR TONS', steps: [0, 2, 4, 6, 8, 10] },
+    { name: 'CHROMATIQUE', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+  ];
+  const TRACKS = ['FM', 'VOIX', '303', 'BLN', 'NAPPES', 'ANIMAUX', 'TTS', 'FM'];
+  // accords reconnus pour la palette « ACCORD » (mêmes définitions que le clavier RGB d'essai)
+  const CHORD_TEMPLATES = [
+    { name: 'M', intervals: [0, 4, 7], light: 55 }, { name: 'm', intervals: [0, 3, 7], light: 52 },
+    { name: 'dim', intervals: [0, 3, 6], light: 46 }, { name: 'aug', intervals: [0, 4, 8], light: 60 },
+    { name: 'sus2', intervals: [0, 2, 7], light: 55 }, { name: 'sus4', intervals: [0, 5, 7], light: 55 },
+    { name: '7', intervals: [0, 4, 7, 10], light: 55 }, { name: 'M7', intervals: [0, 4, 7, 11], light: 57 },
+    { name: 'm7', intervals: [0, 3, 7, 10], light: 50 }, { name: 'm7♭5', intervals: [0, 3, 6, 10], light: 45 },
+    { name: 'dim7', intervals: [0, 3, 6, 9], light: 44 }, { name: '6', intervals: [0, 4, 7, 9], light: 55 },
+    { name: 'm6', intervals: [0, 3, 7, 9], light: 50 }, { name: '7sus4', intervals: [0, 5, 7, 10], light: 53 },
+    { name: 'add9', intervals: [0, 2, 4, 7], light: 55 }, { name: '9', intervals: [0, 2, 4, 7, 10], light: 55 },
+    { name: 'M9', intervals: [0, 2, 4, 7, 11], light: 57 }, { name: 'm9', intervals: [0, 2, 3, 7, 10], light: 50 }
+  ];
+  const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+  // notes naturelles hors DO, dans l'ordre des demi-tons 2, 4, 5, 7, 9 et 11
+  const WHITE_NAMES = ['RÉ', 'MI', 'FA', 'SOL', 'LA', 'SI'];
+  const VIEW_LABELS = { accords: 'ACCORDS', enreg: 'ENREGISTREMENT', arpege: 'ARPÈGE', modes: 'MODES DE JEU' };
+
+  const state = {
+    track: 0, octave: 4, rec: false, snap: false, seq: false, pin: false,
+    tonOn: false, root: 0, sc: 0, drums: true, mr: null, transpose: 0, view: 'accords', rgb: 'note',
+    step: 0, recMode: 0, recDur: '1', recNotes: new Set([0, 2, 5, 8, 10, 13]),
+    arp: { on: false, latch: false, mode: 'HAUT', rate: '1/8', oct: '1', dest: 'NOTE', gate: '0.75' },
+    game: {
+      mode: 'NOTE', accordType: 'Root', voicing: 'Bloc', autoStyle: 'Orchestre', autoTracks: 'Toutes', autoRole: 'Guide',
+      accum: 'Cumul', complexity: 'Modéré', tambRoll: '2', tambFlam: 'OFF', tambGhost: 'OFF', tambAccent: 'MOYEN'
+    }
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const noteName = (midi) => NOTES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+  const rangeLabel = () => { const base = 12 * (state.octave + 1); return noteName(base) + '–' + noteName(base + 24); };
+  const titleText = () => 'TONALITÉ · ' + (state.tonOn ? NOTES[state.root] + ' ' + SCALES[state.sc].name : 'COUPÉE');
+  const preview = () => (state.tonOn ? SCALES[state.sc].steps : []);
+  const effectiveRoot = () => (state.mr == null ? state.root : state.mr);
+  const defaultStatus = () => 'T' + (state.track + 1) + ' ' + TRACKS[state.track] + ' · ' + rangeLabel() + ' · ' + (state.tonOn ? NOTES[state.root] + ' ' + SCALES[state.sc].name : 'TONALITÉ COUPÉE');
+
+  /* ---------- petites fabriques de boutons ---------- */
+  const mkButton = (cls, text, attrs = {}) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.textContent = text;
+    for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v);
+    return b;
+  };
+
+  /* ---------- construction ---------- */
+  const tracksEl = $('tracks');
+  TRACKS.forEach((mod, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'track-btn'; b.dataset.track = String(i); b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = '<span class="tk-top">T' + (i + 1) + '</span><span class="tk-sub">' + mod + '</span>';
+    b.setAttribute('aria-label', 'Piste ' + (i + 1) + ' · ' + mod);
+    tracksEl.append(b);
+  });
+
+  const rootSeg = $('rootSeg');
+  NOTES.forEach((n, i) => rootSeg.append(mkButton('chip-btn', n, { 'data-root': String(i), 'aria-pressed': 'false' })));
+  const scaleSeg = $('scaleSeg');
+  SCALES.forEach((s, i) => scaleSeg.append(mkButton('chip-btn', s.name, { 'data-scale': String(i), 'aria-pressed': 'false' })));
+
+  const noteStrip = $('noteStrip');
+  for (let k = 0; k < 12; k++) {
+    const c = document.createElement('span'); c.className = 'note-cell'; noteStrip.append(c);
+  }
+
+  const recStrip = $('recStrip');
+  for (let k = 0; k < 16; k++) {
+    const b = mkButton('step-cell', '', { 'data-step': String(k), 'aria-label': 'Pas ' + (k + 1), 'aria-pressed': 'false' });
+    b.innerHTML = '<span class="step-n">' + (k + 1) + '</span><span class="step-dot"></span>';
+    recStrip.append(b);
+  }
+
+  /* ---------- valeurs des segments ---------- */
+  const GROUP_GET = {
+    ton: () => (state.tonOn ? '1' : '0'),
+    drums: () => (state.drums ? '1' : '0'),
+    recMode: () => String(state.recMode),
+    recDur: () => state.recDur,
+    arp: () => (state.arp.on ? '1' : '0'),
+    latch: () => (state.arp.latch ? '1' : '0'),
+    arpMode: () => state.arp.mode,
+    arpRate: () => state.arp.rate,
+    arpOct: () => state.arp.oct,
+    arpDest: () => state.arp.dest,
+    arpGate: () => state.arp.gate,
+    gameMode: () => state.game.mode,
+    accordType: () => state.game.accordType, voicing: () => state.game.voicing,
+    autoStyle: () => state.game.autoStyle, autoTracks: () => state.game.autoTracks, autoRole: () => state.game.autoRole,
+    accum: () => state.game.accum, complexity: () => state.game.complexity,
+    tambRoll: () => state.game.tambRoll, tambFlam: () => state.game.tambFlam, tambGhost: () => state.game.tambGhost, tambAccent: () => state.game.tambAccent
+  };
+  function setGroup(group, value) {
+    switch (group) {
+      case 'ton': state.tonOn = value === '1'; break;
+      case 'drums': state.drums = value === '1'; break;
+      case 'recMode': state.recMode = value === '1' ? 1 : 0; break;
+      case 'recDur': state.recDur = value; break;
+      case 'arp': state.arp.on = value === '1'; break;
+      case 'latch': state.arp.latch = value === '1'; break;
+      case 'arpMode': state.arp.mode = value; break;
+      case 'arpRate': state.arp.rate = value; break;
+      case 'arpOct': state.arp.oct = value; break;
+      case 'arpDest': state.arp.dest = value; break;
+      case 'arpGate': state.arp.gate = value; break;
+      case 'gameMode': state.game.mode = value; break;
+      case 'accordType': state.game.accordType = value; break;
+      case 'voicing': state.game.voicing = value; break;
+      case 'autoStyle': state.game.autoStyle = value; break;
+      case 'autoTracks': state.game.autoTracks = value; break;
+      case 'autoRole': state.game.autoRole = value; break;
+      case 'accum': state.game.accum = value; break;
+      case 'complexity': state.game.complexity = value; break;
+      case 'tambRoll': state.game.tambRoll = value; break;
+      case 'tambFlam': state.game.tambFlam = value; break;
+      case 'tambGhost': state.game.tambGhost = value; break;
+      case 'tambAccent': state.game.tambAccent = value; break;
+    }
+  }
+
+  /* ---------- statut : une ligne dans l'écran, jamais en surimpression ---------- */
+  const statusEl = $('status');
+  let statusTimer = 0;
+  function flash(message) {
+    clearTimeout(statusTimer);
+    statusEl.textContent = message;
+    statusTimer = setTimeout(() => { statusEl.textContent = defaultStatus(); }, 2800);
+  }
+
+  /* ---------- clavier RGB (style ROLI) ---------- */
+  const keysEl = $('keys');
+  const rgbMeter = $('rgbMeter'), rgbPressure = $('rgbPressure');
+  const keyEls = [];
+  const activeKeys = new Map();   // pointerId -> { el, midi, velocity, pressure }
+  const rgbClamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function noteColor(midi) {
+    const pc = ((midi % 12) + 12) % 12;
+    return 'hsl(' + (pc * 30) + ', 100%, 55%)';
+  }
+  function keyLabel(midi, white) {
+    const pc = ((midi % 12) + 12) % 12;
+    if (!white) return NOTES[pc];
+    if (pc === 0) return noteName(midi);
+    return WHITE_NAMES[[2, 4, 5, 7, 9, 11].indexOf(pc)];
+  }
+  function heldNotes() { return [...new Set([...activeKeys.values()].map((a) => a.midi))]; }
+  // même détection d'accord que le clavier RGB d'essai : fondamentale + type, notes hors accord pénalisées
+  function detectChord() {
+    const notes = heldNotes(); if (notes.length < 2) return null;
+    const pcs = new Set(notes.map((n) => ((n % 12) + 12) % 12));
+    if (pcs.size < 2) return null;
+    let bass = 128, bassPc = 0;
+    for (const n of notes) { const pc = ((n % 12) + 12) % 12; if (n < bass) { bass = n; bassPc = pc; } }
+    let best = null;
+    for (const tpl of CHORD_TEMPLATES) for (let root = 0; root < 12; root++) {
+      const tones = new Set(tpl.intervals.map((i) => (root + i) % 12));
+      let inChord = 0;
+      for (const pc of pcs) if (tones.has(pc)) inChord++;
+      if (inChord < 2) continue;
+      const extra = pcs.size - inChord, missing = tones.size - inChord;
+      let score = inChord * 2 - extra * 2.5 - missing * 0.6;
+      if (root === bassPc) score += 0.4;
+      if (!best || score > best.score + 1e-9) best = { root, tones, score, tpl };
+    }
+    if (!best) return null;
+    return { root: best.root, tones: best.tones, label: NOTES[best.root] + ' ' + best.tpl.name, color: 'hsl(' + (best.root * 30) + ', 100%, ' + best.tpl.light + '%)' };
+  }
+  function colorFor(midi, velocity, pressure) {
+    const v = velocity / 127, a = pressure / 127, c = (v + a) / 2, pc = ((midi % 12) + 12) % 12;
+    switch (state.rgb) {
+      case 'chord': { const chord = detectChord(); return chord && chord.tones.has(pc) ? chord.color : noteColor(midi); }
+      case 'velocity': { const r = Math.round(30 + 225 * c), g = Math.round(100 + 155 * c); return 'rgb(' + r + ', ' + g + ', 255)'; }
+      case 'pitch': { const hue = ((((midi - 60) / 12) * 360) % 360 + 360) % 360; return 'hsl(' + hue + ', 100%, ' + (30 + c * 50) + '%)'; }
+      case 'hybrid': { const hue = ((((midi - 60) / 12) * 360) % 360 + 360) % 360; return 'hsl(' + hue + ', 100%, ' + (20 + c * 60) + '%)'; }
+      default: return noteColor(midi);
+    }
+  }
+  function paintHeld(a) {
+    const color = colorFor(a.midi, a.velocity, a.pressure), glow = a.el.querySelector('.glow');
+    a.el.classList.add('on'); a.el.style.setProperty('--note-glow', color);
+    if (!glow) return;
+    glow.style.background = 'linear-gradient(0deg, ' + color + ' 0%, transparent 100%)';
+    glow.style.height = (18 + (a.pressure / 127) * 82) + '%';
+    glow.style.boxShadow = '0 0 ' + (12 + (a.velocity / 127) * 18) + 'px ' + color;
+  }
+  function updateChordVisuals() {
+    const chord = state.rgb === 'chord' ? detectChord() : null;
+    for (const k of keyEls) {
+      const pc = ((+k.dataset.midi % 12) + 12) % 12;
+      const tone = !!chord && chord.tones.has(pc);
+      k.classList.toggle('chord-tone', tone);
+      if (tone) k.style.setProperty('--chord-hint', chord.color); else k.style.removeProperty('--chord-hint');
+    }
+    if (state.rgb === 'chord') for (const a of activeKeys.values()) paintHeld(a);
+  }
+  function updateMeter() {
+    let last = null; for (const a of activeKeys.values()) last = a;
+    if (!last) { rgbMeter.style.width = '0%'; rgbPressure.textContent = '0'; return; }
+    rgbMeter.style.width = Math.round(last.pressure / 127 * 100) + '%';
+    rgbMeter.style.background = colorFor(last.midi, last.velocity, last.pressure);
+    rgbPressure.textContent = String(last.pressure);
+  }
+  function releasePointer(pointerId) {
+    const a = activeKeys.get(pointerId); if (!a) return;
+    activeKeys.delete(pointerId);
+    a.el.classList.remove('on'); a.el.style.removeProperty('--note-glow');
+    const glow = a.el.querySelector('.glow'); if (glow) { glow.style.height = '0%'; glow.style.boxShadow = 'none'; }
+    updateChordVisuals(); updateMeter();
+  }
+  function releaseAllKeys() { for (const id of [...activeKeys.keys()]) releasePointer(id); }
+  function buildKeyboard() {
+    keysEl.textContent = ''; keyEls.length = 0;
+    const whiteW = 100 / 15, blackW = whiteW * 0.62;
+    let wi = 0;
+    for (let off = 0; off <= 24; off++) {
+      const pc = off % 12, midi = 12 * (state.octave + 1) + off, white = WHITE_PCS.includes(pc);
+      const k = document.createElement('button');
+      k.type = 'button'; k.className = 'key ' + (white ? 'white' : 'black'); k.dataset.midi = String(midi); k.dataset.off = String(off);
+      k.setAttribute('aria-label', 'Note ' + noteName(midi));
+      k.style.setProperty('--kb-c', noteColor(midi));
+      const glow = document.createElement('span'); glow.className = 'glow';
+      const lab = document.createElement('span'); lab.className = 'label'; lab.textContent = keyLabel(midi, white);
+      const led = document.createElement('span'); led.className = 'led';
+      k.append(glow, lab, led);
+      if (white) { k.style.left = (wi * whiteW) + '%'; k.style.width = whiteW + '%'; wi++; }
+      else { k.style.left = (wi * whiteW - blackW / 2) + '%'; k.style.width = blackW + '%'; }
+      keysEl.append(k); keyEls.push(k);
+    }
+    colorKeyboard(); updateChordVisuals(); updateMeter();
+  }
+  function colorKeyboard() {
+    const steps = preview(), root = effectiveRoot(), rootOn = state.tonOn && state.mr != null;
+    for (const k of keyEls) {
+      const midi = +k.dataset.midi, pc = ((midi % 12) + 12) % 12;
+      const inScale = state.tonOn && steps.includes(((pc - root) % 12 + 12) % 12);
+      k.classList.toggle('in-scale', inScale);
+      k.classList.toggle('root-note', rootOn && inScale && pc === root);
+      k.classList.toggle('out-scale', state.tonOn && state.snap && !inScale);
+    }
+  }
+
+  /* ---------- rendus ---------- */
+  function renderSegments() {
+    document.querySelectorAll('.seg[data-group]').forEach((seg) => {
+      const group = seg.dataset.group, current = GROUP_GET[group] ? GROUP_GET[group]() : null;
+      seg.querySelectorAll('button[data-value]').forEach((b) => {
+        const on = b.dataset.value === current;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+  }
+  function renderHeader() {
+    tracksEl.querySelectorAll('.track-btn').forEach((b, i) => {
+      const on = i === state.track; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('octLcd').textContent = rangeLabel();
+    $('recBtn').classList.toggle('active', state.rec); $('recBtn').setAttribute('aria-pressed', state.rec ? 'true' : 'false');
+    $('snapBtn').classList.toggle('active', state.snap); $('snapBtn').setAttribute('aria-pressed', state.snap ? 'true' : 'false');
+    $('seqBtn').classList.toggle('active', state.seq); $('seqBtn').setAttribute('aria-pressed', state.seq ? 'true' : 'false');
+    $('pinBtn').classList.toggle('active', state.pin); $('pinBtn').setAttribute('aria-pressed', state.pin ? 'true' : 'false');
+  }
+  function renderTone() {
+    $('tonTitle').textContent = titleText();
+    rootSeg.querySelectorAll('[data-root]').forEach((b, i) => { const on = i === state.root; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    scaleSeg.querySelectorAll('[data-scale]').forEach((b, i) => { const on = i === state.sc; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    $('mrLabel').textContent = 'Racine piste ' + (state.track + 1);
+    $('mrBtn').textContent = state.mr == null ? 'GLOBALE' : NOTES[state.mr];
+    $('mrBtn').classList.toggle('on', state.mr != null);
+    $('mrBtn').title = state.mr == null ? 'Racine maîtresse de cette piste : son accord suit la note globale.' : 'Racine maîtresse de cette piste : ' + NOTES[state.mr] + '. Toucher pour changer.';
+    const steps = SCALES[state.sc].steps;
+    noteStrip.classList.toggle('off', !state.tonOn);
+    [...noteStrip.children].forEach((cell, k) => {
+      const inKey = steps.includes(k);
+      cell.textContent = NOTES[(state.root + k) % 12];
+      cell.classList.toggle('in', inKey); cell.classList.toggle('root', k === 0);
+    });
+    const tr = state.transpose;
+    $('trVal').textContent = (tr > 0 ? '+' : '') + tr + ' DT' + (tr && state.tonOn ? ' · ' + NOTES[state.root] : '');
+    $('trVal').classList.toggle('on', tr !== 0);
+    colorKeyboard();
+  }
+  function renderView() {
+    document.querySelectorAll('.view-tab').forEach((t) => {
+      const on = t.dataset.view === state.view; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.pane').forEach((p) => {
+      const on = p.id === 'pane-' + state.view; p.classList.toggle('active', on); p.hidden = !on;
+    });
+    const deck = document.querySelector('.kb-deck'); if (deck) deck.scrollTop = 0;   // chaque menu s'ouvre en haut
+  }
+  function renderRec() {
+    recStrip.querySelectorAll('.step-cell').forEach((c) => {
+      const k = +c.dataset.step, on = state.recNotes.has(k);
+      c.classList.toggle('on', on); c.classList.toggle('current', k === state.step); c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('stepLcd').textContent = 'PAS ' + (state.step + 1) + ' / 16';
+    $('recHint').textContent = state.recMode === 1
+      ? 'PAS À PAS : chaque note jouée remplit le pas sous le curseur, puis le curseur avance. SILENCE vide le pas.'
+      : 'Touchez REC pour armer la piste, puis lancez la lecture ▶. Chaque case allumée devient un pas du motif.';
+  }
+  function renderArpLabel() {
+    // libellé fixe : l'onglet ne change plus de largeur quand l'arpège s'allume (un simple voyant suffit)
+    $('tab-arpege').classList.toggle('has-dot', !!state.arp.on);
+  }
+  function renderGameDetails() {
+    document.querySelectorAll('.mode-detail').forEach((d) => d.classList.toggle('active', d.dataset.mode === state.game.mode));
+  }
+  function renderAll() {
+    renderSegments(); renderHeader(); renderTone(); renderView(); renderRec(); renderArpLabel(); renderGameDetails();
+  }
+
+  /* ---------- interactions ---------- */
+  document.addEventListener('click', (e) => {
+    const segBtn = e.target.closest('.seg[data-group] [data-value]');
+    if (segBtn) {
+      const group = segBtn.closest('.seg[data-group]').dataset.group, value = segBtn.dataset.value;
+      setGroup(group, value);
+      const messages = {
+        ton: value === '1' ? 'ACCORDAGE DE LA SÉQUENCE · ALLUMÉ' : 'ACCORDAGE DE LA SÉQUENCE · COUPÉ',
+        drums: 'BATTERIES AUSSI · ' + (value === '1' ? 'OUI' : 'NON'),
+        gameMode: 'MODE DE JEU · ' + value,
+        arp: value === '1' ? 'ARPÈGE · ALLUMÉ' : 'ARPÈGE · ÉTEINT'
+      };
+      flash(messages[group] || ('RÉGLAGE · ' + value));
+      renderAll(); return;
+    }
+    const viewTab = e.target.closest('.view-tab');
+    if (viewTab) { state.view = viewTab.dataset.view; flash('VUE · ' + VIEW_LABELS[state.view]); renderView(); return; }
+    const trackBtn = e.target.closest('.track-btn');
+    if (trackBtn) {
+      state.track = +trackBtn.dataset.track;
+      flash('PISTE ' + (state.track + 1) + ' · ' + TRACKS[state.track] + ' SÉLECTIONNÉE');
+      renderAll(); return;
+    }
+    const rootBtn = e.target.closest('[data-root]');
+    if (rootBtn) { state.root = +rootBtn.dataset.root; state.tonOn = true; flash('NOTE RACINE · ' + NOTES[state.root] + ' · ACCORDAGE ALLUMÉ'); renderAll(); return; }
+    const scaleBtn = e.target.closest('[data-scale]');
+    if (scaleBtn) { state.sc = +scaleBtn.dataset.scale; state.tonOn = true; flash('GAMME · ' + SCALES[state.sc].name + ' · ACCORDAGE ALLUMÉ'); renderAll(); return; }
+    const trBtn = e.target.closest('[data-tr]');
+    if (trBtn) {
+      const d = +trBtn.dataset.tr;
+      state.transpose = d === 0 ? 0 : Math.max(-48, Math.min(48, state.transpose + d));
+      flash(state.transpose ? 'TRANSPOSITION · ' + (state.transpose > 0 ? '+' : '') + state.transpose + ' DEMI-TON' + (Math.abs(state.transpose) > 1 ? 'S' : '') : 'TRANSPOSITION · REMISE À ZÉRO');
+      renderTone(); return;
+    }
+    const stepBtn = e.target.closest('[data-step]');
+    if (stepBtn) {
+      const k = +stepBtn.dataset.step; state.step = k;
+      if (state.recNotes.has(k)) { state.recNotes.delete(k); flash('PAS ' + (k + 1) + ' · EFFACÉ'); }
+      else { state.recNotes.add(k); flash('PAS ' + (k + 1) + ' · NOTÉ'); }
+      renderRec(); return;
+    }
+  });
+
+  $('octDown').addEventListener('click', () => { releaseAllKeys(); state.octave = Math.max(0, state.octave - 1); buildKeyboard(); renderHeader(); flash('OCTAVE · ' + rangeLabel()); });
+  $('octUp').addEventListener('click', () => { releaseAllKeys(); state.octave = Math.min(8, state.octave + 1); buildKeyboard(); renderHeader(); flash('OCTAVE · ' + rangeLabel()); });
+  $('recBtn').addEventListener('click', () => { state.rec = !state.rec; renderHeader(); flash(state.rec ? 'REC · PISTE ARMÉE' : 'REC · PISTE DÉSARMÉE'); });
+  $('snapBtn').addEventListener('click', () => {
+    state.snap = !state.snap; renderHeader(); colorKeyboard();
+    flash(state.snap ? (state.tonOn ? 'SUR GAMME · ACTIF' : 'SUR GAMME · ACCORDAGE COUPÉ, CHOISISSEZ UNE GAMME') : 'SUR GAMME · COUPÉ');
+  });
+  $('seqBtn').addEventListener('click', () => { state.seq = !state.seq; renderHeader(); flash(state.seq ? 'ZONE SÉQUENCES 1–16 · AFFICHÉE' : 'ZONE SÉQUENCES 1–16 · MASQUÉE'); });
+  $('pinBtn').addEventListener('click', () => { state.pin = !state.pin; renderHeader(); flash(state.pin ? 'CLAVIER ÉPINGLÉ · LE BANDEAU RESTE AFFICHÉ' : 'CLAVIER DÉTACHÉ'); });
+  $('memBtn').addEventListener('click', () => flash('MÉMOIRE · SONS, KITS, PATTERNS, SÉQUENCES'));
+  $('ttsBtn').addEventListener('click', () => flash('TTS · TEXTE-PAROLE, VOIX, ÉCOUTE'));
+  $('mrBtn').addEventListener('click', () => {
+    state.mr = state.mr == null ? 0 : (state.mr === 11 ? null : state.mr + 1);
+    flash('RACINE PISTE ' + (state.track + 1) + ' · ' + (state.mr == null ? 'GLOBALE' : NOTES[state.mr]));
+    renderTone();
+  });
+  $('stepPrev').addEventListener('click', () => { state.step = (state.step + 15) % 16; renderRec(); });
+  $('stepNext').addEventListener('click', () => { state.step = (state.step + 1) % 16; renderRec(); });
+  $('silenceBtn').addEventListener('click', () => { state.recNotes.delete(state.step); renderRec(); flash('PAS ' + (state.step + 1) + ' · SILENCE'); });
+  $('arpPanic').addEventListener('click', () => { state.arp.on = false; renderAll(); flash('ARPÈGE · TOUT COUPÉ'); });
+  $('evoClear').addEventListener('click', () => flash('ÉVOLUTION · COUCHES COUPÉES'));
+
+  document.querySelectorAll('.rgb-chip').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.rgb = b.dataset.palette;
+      document.querySelectorAll('.rgb-chip').forEach((x) => {
+        const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      for (const a of activeKeys.values()) paintHeld(a);
+      updateChordVisuals(); updateMeter();
+      flash('PALETTE RGB · ' + b.textContent);
+    });
+  });
+
+  document.querySelectorAll('.slider input').forEach((inp) => {
+    const out = inp.parentElement.querySelector('output');
+    const update = () => { out.textContent = inp.value + ' %'; };
+    inp.addEventListener('input', update); update();
+  });
+
+  const keyUnder = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const k = el && el.closest ? el.closest('.key') : null;
+    return k && keysEl.contains(k) ? k : null;
+  };
+  const yRatio = (k, y) => {
+    const r = k.getBoundingClientRect();
+    return rgbClamp((y - r.top) / Math.max(1, r.height), 0, 1);
+  };
+  keysEl.addEventListener('pointerdown', (e) => {
+    const k = e.target.closest ? e.target.closest('.key') : null;
+    if (!k || !keysEl.contains(k) || e.button > 0) return;
+    e.preventDefault();
+    const old = activeKeys.get(e.pointerId); if (old) releasePointer(e.pointerId);
+    try { keysEl.setPointerCapture(e.pointerId); } catch (err) { /* capture facultative */ }
+    const midi = +k.dataset.midi;
+    const a = { el: k, midi, velocity: Math.round(40 + 87 * yRatio(k, e.clientY)), pressure: 0 };
+    activeKeys.set(e.pointerId, a);
+    paintHeld(a); updateChordVisuals(); updateMeter();
+    flash('NOTE · ' + noteName(midi));
+  });
+  keysEl.addEventListener('pointermove', (e) => {
+    let a = activeKeys.get(e.pointerId); if (!a) return;
+    e.preventDefault();
+    const k = keyUnder(e.clientX, e.clientY);
+    if (!k) return;   // le doigt est sorti du clavier : la note reste tenue jusqu'au relâchement
+    if (k !== a.el) {
+      a.el.classList.remove('on'); a.el.style.removeProperty('--note-glow');
+      const og = a.el.querySelector('.glow'); if (og) og.style.height = '0%';
+      const midi = +k.dataset.midi;
+      a = { el: k, midi, velocity: Math.round(40 + 87 * yRatio(k, e.clientY)), pressure: 0 };
+      activeKeys.set(e.pointerId, a);
+      flash('NOTE · ' + noteName(midi));
+    }
+    a.pressure = Math.round(yRatio(a.el, e.clientY) * 127);
+    paintHeld(a); updateChordVisuals(); updateMeter();
+  });
+  const endPointer = (e) => releasePointer(e.pointerId);
+  keysEl.addEventListener('pointerup', endPointer);
+  keysEl.addEventListener('pointercancel', endPointer);
+  keysEl.addEventListener('lostpointercapture', endPointer);
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  keysEl.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('blur', releaseAllKeys);
+
+  /* ---------- départ ---------- */
+  buildKeyboard();
+  renderAll();
+  statusEl.textContent = defaultStatus();
+})();
+</script>
+</body>
+</html>

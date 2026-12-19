@@ -1,0 +1,23 @@
+# dépendances et sorties de compilation (jamais versionnées)
+node_modules/
+web/
+/ios/
+build/
+out/
+.npm-cache/
+
+# applications fabriquées par les outils (le .html unique, l'IPA)
+tambour-batterie.html
+*.ipa
+
+# python
+__pycache__/
+*.pyc
+
+# divers
+.tmp/
+.dsh-tmp/
+.eslintcache
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,97 @@
+/* TAMBOUR·5 — DÉVELOPPEUR · blocage LEARN. Licence : GPL-3.0. */
+.ll-box {
+  border: 1px solid rgba(var(--amb-rgb),.35);
+  border-radius: 5px;
+  background: rgba(0,0,0,.22);
+  padding: 12px 14px;
+  margin: 6px 0 12px;
+  font-family: var(--lbl);
+}
+.ll-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ll-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 14px var(--lbl);
+  letter-spacing: .03em;
+  color: #FFE0A8;
+  cursor: pointer;
+}
+.ll-fams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+.ll-fam {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 12px var(--lbl);
+  letter-spacing: .02em;
+  color: #E5C99B;
+  cursor: pointer;
+}
+.ll-fam input,
+.ll-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #FFB13D;
+}
+.ll-q {
+  width: 240px;
+  max-width: 55vw;
+  font-family: var(--lbl);
+  font-size: 13px;
+}
+.ll-note {
+  font: 400 12px/1.4 var(--lbl);
+  color: rgba(242,194,122,.85);
+  margin: 6px 0 10px;
+}
+.ll-list {
+  max-height: 360px;
+  overflow-y: auto;
+  border-top: 1px solid rgba(var(--amb-rgb),.2);
+}
+.ll-det {
+  border-bottom: 1px solid rgba(var(--amb-rgb),.12);
+}
+.ll-det summary {
+  cursor: pointer;
+  font: 700 13px var(--lbl);
+  color: #FFD58A;
+  padding: 9px 3px;
+  letter-spacing: .03em;
+}
+.ll-row {
+  display: grid;
+  grid-template-columns: 20px minmax(150px, 1fr) 150px minmax(90px, .7fr);
+  gap: 10px;
+  align-items: center;
+  padding: 6px 3px;
+  font: 400 12px/1.35 var(--lbl);
+  color: #E8D6BA;
+}
+.ll-row .ll-n {
+  color: #FFF0D2;
+  font-weight: 600;
+}
+.ll-row .ll-id {
+  font: 11px var(--lcd);
+  color: #9FE5D0;
+  letter-spacing: .02em;
+}
+.ll-row .ll-g {
+  font: 11px var(--lbl);
+  color: rgba(229,201,155,.9);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
