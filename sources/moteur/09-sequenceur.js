@@ -31,9 +31,11 @@ function stepTrack(i,T,r){
    const rat=Math.max(1,st.rat|0||1);
     // [SMART] un pas « figure intelligente » rejoue les événements enregistrés (accords, roulements, flams…)
     const sm=Array.isArray(st.sm)&&st.sm.length?st.sm:null;
-    if(KIND[i]=='drum'){const kv=S.kit.v[i],lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;
-     if(sm){for(const e of sm){if(!e)continue;const dn=stepNote(i,kv,(e.nt||0)+tr);drumHit(i,t+Math.max(0,+e.o||0)*dur,vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),lk,dn);}}
-     else{const dn=stepNote(i,kv,(st.nt||0)+tr);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn);}}
+     if(KIND[i]=='drum'){const kv=S.kit.v[i],lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;
+      // [GATE] la DURÉE du pas (st.gt) vaut aussi pour la batterie : même calcul que les synthés (pas × 0,92) ;
+      // un ratchet garde un coup par sous-pas. Sans durée écrite (st.gt absent), le pas dure un pas entier.
+      if(sm){for(const e of sm){if(!e)continue;const dn=stepNote(i,kv,(e.nt||0)+tr);drumHit(i,t+Math.max(0,+e.o||0)*dur,vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),lk,dn,(e.g==null?(st.gt||1):e.g)*dur*.92);}}
+      else{const dn=stepNote(i,kv,(st.nt||0)+tr);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn,rat>1?dur/rat*.8:(st.gt||1)*dur*.92);}}
     else{const kv=S.kit.v[i];
      // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
      if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}

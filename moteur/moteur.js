@@ -266,7 +266,7 @@ const precharger=()=>{if(!WK||!ctx||O||playing)return 0;let n=0;
   for(const b of variantes){const key=cleBuf(P,b);if(CACHE.has(key)||PEND.has(key))continue;PEND.add(key);WK.postMessage({key,v,P,sr:SR});n++;}}
  return n;};
 const VAR=[[0,0,0],[.6,.4,-.08],[-.5,-.3,.05],[.25,-.5,-.12]];
-function drumHit(v,t,vel,lk,nt=0){devLate(t);const kv=S.kit.v[v];
+function drumHit(v,t,vel,lk,nt=0,gate=0){devLate(t);const kv=S.kit.v[v];
  if(kv.type!='drum'){const pl=playerOf(v);t=Math.max(t,ctx.currentTime);if(pl)pl.hit(v,t,vel,nt,API);emit({t,type:'hit',v});return;}
  const L=S.kit.lfo,P={algo:kv.algo,mode:kv.mode,nt,q:S.quant};
  for(const k of RK){let x=(lk&&lk[k]!=null)?lk[k]:kv.p[k];const di=DPN.indexOf(k);if(di>=0&&L.dest[v]==di+1)x+=lfoVal(t)*L.depth[v]*.5;P[k]=clamp(x);}
@@ -277,11 +277,16 @@ function drumHit(v,t,vel,lk,nt=0){devLate(t);const kv=S.kit.v[v];
  let out=g;if(kv.p.velb>0){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=800*Math.pow(24,1-kv.p.velb*(1-clamp(vel)));g.connect(f);out=f;}
  if(kv.p.pan){const pn=ctx.createStereoPanner();pn.pan.value=kv.p.pan;out.connect(pn);out=pn;}
  out.connect(G.V[v].inp);src.start(t);
- // [GATE] tenu : le coup s'arrête au bout de la longueur demandée (fondu de 3 ms, aucun clic). La batterie n'a pas de
- // note-off : c'est ici, à la source, qu'on coupe — sinon le GATE ne faisait rien sur les quatre pistes de batterie.
- const gm=gateMul();
- if(gm<.995){const Tv=S.pat.t[v],sd=base16()*((DIVS[Tv.div]||DIVS[0])/(MULS[Tv.mul]||MULS[0])),len=Math.max(.025,sd*gm);
-  try{g.gain.setTargetAtTime(0,t+len,.003);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }try{src.stop(t+len+.02);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }}
+  // [GATE] tenu : le coup s'arrête au bout de la longueur demandée (fondu de 3 ms, aucun clic). La batterie n'a pas de
+  // note-off : c'est ici, à la source, qu'on coupe — sinon le GATE ne faisait rien sur les quatre pistes de batterie.
+  // gate (secondes) = DURÉE du pas (st.gt) transmise par le séquenceur, comme pour les synthés ; 0 = coup libre
+  // (pad, pré-écoute) : seul l'effet GATE global (gateMul) le raccourcit alors.
+  const gm=gateMul();
+  let len=0;
+  if(gate>0)len=Math.max(.02,gate*gm);
+  else if(gm<.995){const Tv=S.pat.t[v],sd=base16()*((DIVS[Tv.div]||DIVS[0])/(MULS[Tv.mul]||MULS[0]));len=Math.max(.025,sd*gm);}
+  if(len>0){
+   try{g.gain.setTargetAtTime(0,t+len,.003);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }try{src.stop(t+len+.02);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }}
  const cur=G.V[v].cur,poly=Math.max(1,kv.poly|0),cut=(c,rl)=>{c.g.gain.setTargetAtTime(0,t,rl);try{c.src.stop(t+rl*8)}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }};
  while(cur.length>=poly)cut(cur.shift(),.004);
  if(kv.choke)for(let j=0;j<NV;j++)if(j!=v&&S.kit.v[j].choke==kv.choke){const cj=G.V[j].cur;while(cj.length)cut(cj.shift(),.006);}
@@ -382,9 +387,11 @@ function stepTrack(i,T,r){
    const rat=Math.max(1,st.rat|0||1);
     // [SMART] un pas « figure intelligente » rejoue les événements enregistrés (accords, roulements, flams…)
     const sm=Array.isArray(st.sm)&&st.sm.length?st.sm:null;
-    if(KIND[i]=='drum'){const kv=S.kit.v[i],lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;
-     if(sm){for(const e of sm){if(!e)continue;const dn=stepNote(i,kv,(e.nt||0)+tr);drumHit(i,t+Math.max(0,+e.o||0)*dur,vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),lk,dn);}}
-     else{const dn=stepNote(i,kv,(st.nt||0)+tr);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn);}}
+     if(KIND[i]=='drum'){const kv=S.kit.v[i],lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;
+      // [GATE] la DURÉE du pas (st.gt) vaut aussi pour la batterie : même calcul que les synthés (pas × 0,92) ;
+      // un ratchet garde un coup par sous-pas. Sans durée écrite (st.gt absent), le pas dure un pas entier.
+      if(sm){for(const e of sm){if(!e)continue;const dn=stepNote(i,kv,(e.nt||0)+tr);drumHit(i,t+Math.max(0,+e.o||0)*dur,vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),lk,dn,(e.g==null?(st.gt||1):e.g)*dur*.92);}}
+      else{const dn=stepNote(i,kv,(st.nt||0)+tr);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn,rat>1?dur/rat*.8:(st.gt||1)*dur*.92);}}
     else{const kv=S.kit.v[i];
      // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
      if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}
@@ -1881,7 +1888,7 @@ function layWhen(L,t,pass){const g0=master.next-master.tick*base16(),bar=Math.fl
   case 7:return!!LAYS.fill;}return true;}
 function layHits(i,pos,t,dur,pass,muted){const L=S.lay&&S.lay[i];if(!L||muted)return;
  for(let k=1;k<8;k++){const C=L[k];if(!C||!layOn(C,t))continue;const st=C.s[pos];if(!st||!st.on||!layWhen(C,t,pass))continue;const vel=st.acc?1:.72;
-  if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0)));
+   if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0)),dur*.92);
   else{const n=stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0));post(i,{y:'on',n,v:vel,t});post(i,{y:'off',n,t:t+dur*.85*gateMul()});emit({t,type:'on',v:i,n});}}}
 /* TAMBOUR·5 — moteur · DÉMASQUAGE (complète le mastering) : EQ intelligente entre les pistes.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).

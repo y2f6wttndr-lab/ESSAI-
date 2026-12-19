@@ -31,5 +31,5 @@ function layWhen(L,t,pass){const g0=master.next-master.tick*base16(),bar=Math.fl
   case 7:return!!LAYS.fill;}return true;}
 function layHits(i,pos,t,dur,pass,muted){const L=S.lay&&S.lay[i];if(!L||muted)return;
  for(let k=1;k<8;k++){const C=L[k];if(!C||!layOn(C,t))continue;const st=C.s[pos];if(!st||!st.on||!layWhen(C,t,pass))continue;const vel=st.acc?1:.72;
-  if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0)));
+   if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0)),dur*.92);
   else{const n=stepNote(i,S.kit.v[i],(st.nt||0)+(st.tr||0));post(i,{y:'on',n,v:vel,t});post(i,{y:'off',n,t:t+dur*.85*gateMul()});emit({t,type:'on',v:i,n});}}}

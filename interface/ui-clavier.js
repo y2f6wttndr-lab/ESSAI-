@@ -304,7 +304,7 @@ const KEYS = (() => {
   function stepWrite(i, n, vel, events) {
     const T = TB.S.pat.t[i], kv = ETAT.kit.v[i], L = Math.max(1, T.len), k = KB.step % L, st = T.s[k];
     st.on = 1; st.acc = vel > 0.86 ? 1 : 0; st.nt = Math.round(kv.type === 'drum' ? n - 60 : n - kv.root - TB.transpose.get() - TB.transpose.motif(i));   // sans plafond : une note hors ±24 demi-tons reste juste
-    if (kv.type !== 'drum') st.gt = KB.gt;
+    st.gt = KB.gt;
     const sm = events && events.length ? CTRL.smartFigure(i, events) : null;
     if (sm) st.sm = sm; else delete st.sm;
     KB.step = (k + 1) % L; save();

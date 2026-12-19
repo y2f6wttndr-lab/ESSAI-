@@ -459,7 +459,7 @@ const CTRL = (() => {
       if (!ST.rec) return;
       // ● armé : la note lance la lecture et s'écrit au premier pas
       TB.play(); if (arp) return; const T = TB.S.pat.t[i], st = T.s[0], kv = ETAT.kit.v[i], dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul];
-      st.on = 1; st.acc = vel > 0.86 ? 1 : 0; if (note != null) st.nt = ntOf(kv, note, i); if (kv.type !== 'drum') st.gt = 1;
+      st.on = 1; st.acc = vel > 0.86 ? 1 : 0; if (note != null) st.nt = ntOf(kv, note, i); st.gt = 1;
       const sm0 = smartEvents ? smartFigure(i, smartEvents, dur) : null; if (sm0) st.sm = sm0; else delete st.sm;
       emit('pattern', i); commitSoon(300); return { i, k: 0, t: TB.ctx.currentTime, dur, st };
     }
@@ -471,15 +471,16 @@ const CTRL = (() => {
     const k = ((best.pos + Math.round((now - best.t) / dur)) % len + len) % len, st = T.s[k], kv = ETAT.kit.v[i];
     st.on = 1; st.acc = vel > 0.86 ? 1 : 0;
     if (note != null) st.nt = ntOf(kv, note, i);
-    if (kv.type !== 'drum') st.gt = 1;
+    st.gt = 1;
     const sm = smartEvents ? smartFigure(i, smartEvents, dur) : null; if (sm) st.sm = sm; else delete st.sm;
     emit('pattern', i); commitSoon(300);
     return { i, k, t: now, dur, st };
   }
-  // fin d'une note enregistrée : sa durée tenue devient la durée du pas (synthés)
+  // fin d'une note enregistrée : sa durée tenue devient la durée du pas (synthés et batteries : la batterie
+  // n'a pas de note-off, mais le pas enregistré garde la durée tenue pour son GATE)
   const GTS = [0.25, 0.5, 1, 2, 3, 4, 8, 16];
   function recordEnd(r) {
-    if (!r || !TB.ctx || TB.KIND[r.i] === 'drum') return;
+    if (!r || !TB.ctx) return;
     const n = (TB.ctx.currentTime - r.t) / r.dur; let best = 1, bd = 1e9;
     for (const g of GTS) { const d = Math.abs(Math.log(Math.max(0.05, n) / g)); if (d < bd) { bd = d; best = g; } }
     r.st.gt = best; emit('pattern', r.i); commitSoon(300);
