@@ -1,6 +1,9 @@
 /* TAMBOUR·5 — nouvelle interface : TIERS ONDE (forme d'onde du tiers haut, maquettes validées).
  * Barres magenta dans la zone jouée (entre DÉBUT et FIN), sombres en dehors ; zone teintée ; marqueur DÉBUT (vert) et FIN
  * (orange) à déplacer au doigt ; échelle en millisecondes dessous.
+ * [ZOOM TACTILE] deux doigts = zoom autour de leur milieu (et déplacement de la vue) ; un doigt loin des
+ * poignées déplace la vue quand elle est zoomée ; un doigt sur une poignée la déplace ; toucher loin des
+ * poignées hors zoom place la plus proche (comme avant).
  * KIT.onde({ get, move, fin }) :
  *   get()            → null (pad vide) ou { buf: AudioBuffer, s0, e0 (bornes du son en échantillons), a, b (0–1 dans s0–e0), titre }
  *   move(quoi, x)    → quoi = 'a' ou 'b', x de 0 à 1 (déjà borné : DÉBUT reste avant FIN)
@@ -35,38 +38,92 @@ KIT.onde = (o) => {
     pk = out; return out;
   }
   let sig = '', cur = null;
+  // [ZOOM TACTILE] vue sur la zone s0–e0 : v0–v1 (0 à 1) ; remise à plein cadre quand le pad ou ses bornes changent
+  const zv = { id: '', v0: 0, v1: 1 };
+  const VMIN = 1 / 64;
+  const zoomed = () => zv.v1 - zv.v0 < 0.999;
   function draw() {
     const W = cv.width, H = cv.height, z = cur; if (!C) C = colors();
     cx.fillStyle = C.bg; cx.fillRect(0, 0, W, H);
     if (!z || !z.buf) { cx.fillStyle = C.dim; cx.font = '700 ' + Math.round(H * 0.1) + 'px monospace'; cx.textAlign = 'center'; cx.fillText('PAD VIDE · IMPORTER OU ENREGISTRER', W / 2, H / 2); cx.textAlign = 'left'; return; }
-    const s0 = z.s0 || 0, e0 = z.e0 || z.buf.length, a = z.a || 0, b = z.b == null ? 1 : z.b;
-    const N = Math.max(40, Math.round(W / 5)), bw = W / N, P = peaks(z.buf, s0, e0, N), mid = H / 2, amp = H / 2 - H * 0.04;
-    cx.fillStyle = C.on; cx.globalAlpha = 0.08; cx.fillRect(a * W, 0, (b - a) * W, H); cx.globalAlpha = 1;
-    for (let k = 0; k < N; k++) { const x = k / N, hh = Math.max(1, P[k] * amp); cx.fillStyle = x >= a && x <= b ? C.on : C.off; cx.fillRect(k * bw, mid - hh, Math.max(1, bw - 2), hh * 2); }
+    const s0 = z.s0 || 0, e0 = z.e0 || z.buf.length, w = Math.max(1, e0 - s0), a = z.a || 0, b = z.b == null ? 1 : z.b;
+    const v0 = zv.v0, v1 = zv.v1, len = Math.max(1e-6, v1 - v0), fx = (f) => (f - v0) / len * W;
+    const N = Math.max(40, Math.round(W / 5)), bw = W / N, P = peaks(z.buf, Math.round(s0 + w * v0), Math.round(s0 + w * v1), N), mid = H / 2, amp = H / 2 - H * 0.04;
+    cx.fillStyle = C.on; cx.globalAlpha = 0.08; cx.fillRect(fx(a), 0, fx(b) - fx(a), H); cx.globalAlpha = 1;
+    for (let k = 0; k < N; k++) { const x = k / N, xf = v0 + x * len, hh = Math.max(1, P[k] * amp); cx.fillStyle = xf >= a && xf <= b ? C.on : C.off; cx.fillRect(k * bw, mid - hh, Math.max(1, bw - 2), hh * 2); }
     const lw = Math.max(2, Math.round(W / 320)), fs = Math.max(20, Math.round(H * 0.075));
-    cx.fillStyle = C.deb; cx.fillRect(a * W - lw / 2, 0, lw, H); cx.fillStyle = C.fin; cx.fillRect(b * W - lw / 2, 0, lw, H);
+    const pa = fx(a), pb = fx(b);
+    if (pa >= -lw && pa <= W + lw) { cx.fillStyle = C.deb; cx.fillRect(pa - lw / 2, 0, lw, H); }
+    if (pb >= -lw && pb <= W + lw) { cx.fillStyle = C.fin; cx.fillRect(pb - lw / 2, 0, lw, H); }
     cx.font = '700 ' + fs + 'px monospace';
-    cx.fillStyle = C.deb; cx.fillText('DÉBUT', Math.min(a * W + lw * 2, W - fs * 3.5), fs * 1.3);
-    cx.fillStyle = C.fin; cx.fillText('FIN', Math.max(0, b * W - fs * 2.2), fs * 1.3);
+    if (pa >= 0 && pa <= W) { cx.fillStyle = C.deb; cx.fillText('DÉBUT', Math.min(pa + lw * 2, W - fs * 3.5), fs * 1.3); }
+    if (pb >= 0 && pb <= W) { cx.fillStyle = C.fin; cx.fillText('FIN', Math.max(0, pb - fs * 2.2), fs * 1.3); }
   }
   function ruler(z) {
     if (!z || !z.buf) { KIT.txt(rule, ''); return; }
-    const ms = ((z.e0 || z.buf.length) - (z.s0 || 0)) / z.buf.sampleRate * 1000, sec = ms >= 2000;
-    const t = [0, 1, 2, 3, 4, 5].map((k) => { const v = ms * k / 5; return sec ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + (k === 5 || k === 0 ? ' s' : '') : Math.round(v) + (k === 5 || k === 0 ? ' ms' : ''); });
+    const full = ((z.e0 || z.buf.length) - (z.s0 || 0)) / z.buf.sampleRate * 1000, t0 = full * zv.v0, t1 = full * zv.v1, ms = t1 - t0, sec = ms >= 2000;
+    const t = [0, 1, 2, 3, 4, 5].map((k) => { const v = t0 + ms * k / 5; return sec ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + (k === 5 || k === 0 ? ' s' : '') : (v >= 100 ? Math.round(v) : (Math.round(v * 10) / 10)) + (k === 5 || k === 0 ? ' ms' : ''); });
     KIT.txt(rule, t.join(' · '));
   }
   // marqueurs au doigt : le plus proche du doigt suit
-  let wd = null;
-  const pos = (e) => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
-  const place = (x) => { const z = cur; if (!z) return; const a = z.a || 0, b = z.b == null ? 1 : z.b; o.move(wd, wd === 'a' ? Math.min(x, b - 0.005) : Math.max(x, a + 0.005)); sig = ''; };
+  const place = (quoi, x) => { const z = cur; if (!z || !quoi) return; const a = z.a || 0, b = z.b == null ? 1 : z.b; o.move(quoi, quoi === 'a' ? Math.min(x, b - 0.005) : Math.max(x, a + 0.005)); sig = ''; };
+  // [ZOOM TACTILE] gestes : un doigt sur une poignée (ou n'importe où hors zoom) = poignée ; deux doigts = zoom / déplacement
+  const ptrs = new Map();
+  let gest = null;
+  const near = (fx) => {
+    const z = cur; if (!z) return ''; const a = z.a || 0, b = z.b == null ? 1 : z.b, r = cv.getBoundingClientRect(), len = Math.max(1e-6, zv.v1 - zv.v0);
+    const da = Math.abs(fx - a) / len * r.width, db = Math.abs(fx - b) / len * r.width;
+    return Math.min(da, db) <= 26 ? (da <= db ? 'a' : 'b') : '';
+  };
+  const nearest = (fx) => { const z = cur; if (!z) return ''; const a = z.a || 0, b = z.b == null ? 1 : z.b; return Math.abs(fx - a) <= Math.abs(fx - b) ? 'a' : 'b'; };
   cv.addEventListener('pointerdown', (e) => {
     const z = cur; if (!z || !z.buf || e.button > 0) return; e.preventDefault(); e.stopPropagation();
     try { cv.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
-    const x = pos(e), a = z.a || 0, b = z.b == null ? 1 : z.b; wd = Math.abs(x - a) <= Math.abs(x - b) ? 'a' : 'b'; place(x);
+    const r = cv.getBoundingClientRect(), w = Math.max(1, r.width), px = clamp(e.clientX - r.left, 0, w), fx = zv.v0 + px / w * (zv.v1 - zv.v0);
+    ptrs.set(e.pointerId, px);
+    if (ptrs.size === 2) {
+      // pincement : le premier doigt n'a pas encore déplacé de poignée ; on abandonne son geste
+      if (gest && gest.type === 'single' && gest.changed && o.fin) o.fin();
+      const ks = [...ptrs.keys()], x0 = ptrs.get(ks[0]), x1 = ptrs.get(ks[1]);
+      const mid = (x0 + x1) / 2, d0 = Math.max(1, Math.abs(x0 - x1));
+      gest = { type: 'pinch', ids: ks, d0, midF: zv.v0 + mid / w * (zv.v1 - zv.v0), len0: zv.v1 - zv.v0, changed: false };
+      return;
+    }
+    if (ptrs.size > 2) return;
+    const h = near(fx), pan = !h && zoomed();
+    gest = { type: 'single', id: e.pointerId, px0: px, v0: zv.v0, len: zv.v1 - zv.v0, target: h || (pan ? '' : nearest(fx)), pan, moved: false, changed: false };
   });
-  cv.addEventListener('pointermove', (e) => { if (wd) place(pos(e)); });
-  const up = () => { if (wd) { wd = null; if (o.fin) o.fin(); } };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId) || !gest) return;
+    const r = cv.getBoundingClientRect(), w = Math.max(1, r.width), px = clamp(e.clientX - r.left, 0, w);
+    ptrs.set(e.pointerId, px);
+    if (gest.type === 'pinch') {
+      const x0 = ptrs.get(gest.ids[0]), x1 = ptrs.get(gest.ids[1]); if (x0 == null || x1 == null) return;
+      const mid = (x0 + x1) / 2, d = Math.max(1, Math.abs(x0 - x1)), len = clamp(gest.len0 * gest.d0 / d, VMIN, 1);
+      let v0 = gest.midF - mid / w * len; v0 = clamp(v0, 0, 1 - len);
+      zv.v0 = v0; zv.v1 = v0 + len; sig = ''; gest.changed = true;
+      return;
+    }
+    if (e.pointerId !== gest.id) return;
+    const dx = px - gest.px0; if (!gest.moved && Math.abs(dx) < 4) return;
+    gest.moved = true;
+    if (gest.pan) { let v0 = gest.v0 - dx / w * gest.len; v0 = clamp(v0, 0, 1 - gest.len); zv.v0 = v0; zv.v1 = v0 + gest.len; sig = ''; gest.changed = true; return; }
+    if (gest.target) { place(gest.target, zv.v0 + px / w * (zv.v1 - zv.v0)); gest.changed = true; }
+  });
+  const release = (e, cancel) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    const g = gest; if (!g) return;
+    if (g.type === 'pinch') { gest = null; return; }
+    if (g.id !== e.pointerId) return;
+    const r = cv.getBoundingClientRect(), w = Math.max(1, r.width);
+    if (!g.moved && !cancel && !g.pan && g.target) { const px = clamp(e.clientX - r.left, 0, w); place(g.target, zv.v0 + px / w * (zv.v1 - zv.v0)); g.changed = true; }
+    gest = null;
+    if (g.changed && o.fin) o.fin();
+  };
+  cv.addEventListener('pointerup', (e) => release(e, false));
+  cv.addEventListener('pointercancel', (e) => release(e, true));
+  cv.addEventListener('lostpointercapture', (e) => release(e, true));
   return {
     el,
     sync() {
@@ -74,8 +131,12 @@ KIT.onde = (o) => {
       const W = Math.round(cv.clientWidth * 2), H = Math.round(cv.clientHeight * 2);
       if (W > 0 && H > 0 && (cv.width !== W || cv.height !== H)) { cv.width = W; cv.height = H; sig = ''; }
       const z = o.get(); cur = z;
+      if (z && z.buf) {
+        const id = idOf(z.buf) + '|' + (z.s0 || 0) + '|' + (z.e0 || z.buf.length);
+        if (id !== zv.id) { zv.id = id; zv.v0 = 0; zv.v1 = 1; }
+      }
       KIT.txt(tl, (z && z.titre) || '');
-      const s = z && z.buf ? [idOf(z.buf), z.s0, z.e0, z.a, z.b, cv.width, cv.height].join('|') : 'vide|' + cv.width;
+      const s = z && z.buf ? [idOf(z.buf), z.s0, z.e0, z.a, z.b, zv.v0.toFixed(6), zv.v1.toFixed(6), cv.width, cv.height].join('|') : 'vide|' + cv.width;
       if (s === sig) return; sig = s; draw(); ruler(z);
     },
     redraw() { sig = ''; }

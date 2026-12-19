@@ -40,7 +40,8 @@ KIT.matrice = (o) => {
     press(b, {
       down: (e) => { if (o.efface && sh(e)) { erasing = true; o.efface(k); return; } erasing = false; o.down(k, vel(e)); },
       up: () => { if (erasing) { erasing = false; return; } o.up(k); },
-      long: o.long ? () => { if (!erasing) o.long(k, b); } : null, id: o.id ? () => o.id(k) : null
+      long: o.long ? () => { if (!erasing) o.long(k, b); } : null,
+      longMs: o.longMs, longMove: o.longMove, id: o.id ? () => o.id(k) : null
     });
     el.append(b); cells.push({ b, nm, sig: '' });
   }

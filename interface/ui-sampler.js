@@ -315,12 +315,13 @@ const SAMPLER = (() => {
     const matrice = (nFn) => KIT.matrice({
       n: nFn, id: (k) => 'ech:case:' + k,
       etat: (k) => jeu.etat(k), down: (k, v) => jeu.down(k, v), up: (k) => jeu.up(k),
+      longMs: 380, longMove: 24,
       long: (k, b) => { if (jeu.J().mode === 'pads') menuPad(b); },
       efface: (k) => { if (jeu.J().mode === 'pads') effacePad(padOf(k)); }
     });
     // pads 4 × 4 de la vue 3 : toujours des pads (la banque choisie)
     const pad4 = (k) => E().bank * 16 + k;
-    const matrice4 = () => KIT.matrice({ n: () => 4, id: (k) => 'ech:pad:' + pad4(k), etat: (k) => padEtat(pad4(k)), down: (k, v) => hit(pad4(k), true, v), up: (k) => hit(pad4(k), false), long: (k, b) => menuPad(b), efface: (k) => effacePad(pad4(k)) });
+    const matrice4 = () => KIT.matrice({ n: () => 4, id: (k) => 'ech:pad:' + pad4(k), etat: (k) => padEtat(pad4(k)), down: (k, v) => hit(pad4(k), true, v), up: (k) => hit(pad4(k), false), longMs: 380, longMove: 24, long: (k, b) => menuPad(b), efface: (k) => effacePad(pad4(k)) });
     const tailles = KIT.puces(TAILLES.map((n) => ({ n: n + '×' + n, v: n, id: 'ech:taille:' + n })), () => E().n, (v) => CTRL.fire('ech:taille:' + v));
     const bankP = KIT.puces([0, 1, 2, 3].map((b) => ({ n: BK[b], v: b, id: 'ech:banque:' + b })), () => E().bank, (v) => CTRL.fire('ech:banque:' + v));
     const transp = () => { const el = h('div', { class: 'ech-transp' }), v = h('span', { class: 'ech-tv' });
@@ -522,7 +523,10 @@ const SAMPLER = (() => {
       pop(anchor, (p) => {
         p.append(h('div', { class: 'pop-t' }, 'PAD ' + nomPad()), h('div', { class: 'pop-row' },
           pbtn('IMPORTER', () => { UI.closePop(); outils.importer(); }), pbtn('ENREGISTRER…', () => outils.enregistrer(anchor)),
-          pbtn('DÉCOUPER…', () => outils.decouper(anchor)), pbtn('RÉGLAGES', () => { UI.closePop(); CTRL.fire('ech:vue:2'); }), pbtn('EFFACER', () => { UI.closePop(); outils.effacer(); })));
+          pbtn('DÉCOUPER…', () => outils.decouper(anchor)),
+          pbtn('NORMALISER', async () => { if (!need()) return; UI.closePop(); await outils.normaliser(); o1.redraw(); o3.redraw(); }),
+          pbtn('CROP SAMPLE', async () => { if (!need()) return; UI.closePop(); await outils.recadrer(); }),
+          pbtn('RÉGLAGES', () => { UI.closePop(); CTRL.fire('ech:vue:2'); }), pbtn('EFFACER', () => { UI.closePop(); outils.effacer(); })));
       });
     }
 

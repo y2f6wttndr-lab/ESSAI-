@@ -2579,3 +2579,77 @@ l'écran PARAMÈTRES du cube affichent alors les valeurs de ce pad, et les molet
 | `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,1 Mo) |
 | `node outils/tester.js` | 10 suites de tests réussies |
 | Rendu navigateur | non vérifié ici (Chrome headless bloqué par le bac à sable de la session) |
+
+## 51. PADS — APPUI LONG SUR UN PAD, NORMALISER ET CROP SAMPLE (2026-12-20)
+
+Sur la **page PADS** (SAMPLER, vue BANQUE ou MATRICE, mode PADS), l'appui long sur un pad ouvre
+le menu de ses outils. Le menu (`menuPad`) contient désormais **NORMALISER** et **CROP SAMPLE**,
+à côté d'IMPORTER, ENREGISTRER…, DÉCOUPER…, RÉGLAGES et EFFACER.
+
+L'appui long des pads du SAMPLER est rendu plus tolérant au doigt (iPad) : il se déclenche à
+380 ms au lieu de 520 ms, accepte un déplacement de 24 px au lieu de 10 px, et se rabat sur
+`contextmenu` ou sur un `pointercancel` reçu après une tenue complète si le navigateur tactile
+coupe le pointeur. Le reste de l'interface garde son délai et sa tolérance habituels.
+
+L'ancien écran PADS n'est pas modifié.
+
+**CROP SAMPLE** garde uniquement la partie sélectionnée sur le pad : `SMP.padCrop` ramène les
+bornes du pad au début et à la fin choisis sur la forme d'onde, puis remet les deux poignées à
+0 et 1. Le son d'origine n'est pas découpé dans la banque. **NORMALISER** appelle
+`SMP.padNormalize` (gain réglé pour un pic à −0,4 dB, plafonné à ×4).
+
+### 51.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/ui-sampler.js` | `menuPad` : ajout de **NORMALISER** et **CROP SAMPLE** ; matrices du PADS : `longMs: 380`, `longMove: 24` |
+| `interface/composants/matrice.js` | transmet `longMs` et `longMove` à `UI.press` |
+| `interface/ui-base.js` | `UI.press` : délai et tolérance d'appui long réglables, repli `pointercancel` et `contextmenu` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 51.2 Vérification faite ici (Windows, 2026-12-20)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/ui-sampler.js`, `node --check interface/ui-base.js`, `node --check interface/composants/matrice.js` | OK |
+| `node outils/verifier.js` | ✓ app complète |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Chrome headless, page PADS, appui long sur un pad | menu ouvert après 380 ms, **NORMALISER** et **CROP SAMPLE** présents |
+| Chrome headless, appui long avec déplacement du doigt (15 px) | menu ouvert (tolérance 24 px) |
+| Chrome headless, `pointercancel` après une tenue complète | menu ouvert |
+| Chrome headless, clic **CROP SAMPLE** | sélection 25–75 % → bornes du pad à 50 % de la durée, poignées remises à 0 et 1 |
+| Chrome headless, clic **NORMALISER** | gain porté à 4 sur un son de pic 0,1 |
+
+## 52. FORME D'ONDE — ZOOM TACTILE (2026-12-20)
+
+La forme d'onde du tiers haut (SAMPLER, vues BANQUE et ACCORDAGE, composant `KIT.onde`) accepte
+un zoom tactile :
+
+- **deux doigts** : pincement pour zoomer / dézoomer autour du milieu des doigts ; leurs
+  déplacements communs font aussi glisser la vue. Le zoom va jusqu'à ×64.
+- **un doigt loin des poignées** dans une vue zoomée : déplacement de la vue (panoramique).
+- **un doigt sur une poignée** (à moins de 26 px) : déplacement de DÉBUT ou FIN, comme avant.
+- **hors zoom**, toucher ou glisser loin des poignées place toujours la poignée la plus proche,
+  comme avant ; le premier doigt d'un pincement ne déplace plus une poignée avant que le second
+  doigt n'arrive.
+
+L'échelle en millisecondes suit la portion visible. La vue revient au plein cadre quand le pad
+choisi ou ses bornes (recadrage, crop) changent. Le zoom lui-même est local à l'écran, il ne
+modifie ni le son ni les réglages du pad.
+
+### 52.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/composants/tiers-onde.js` | vue zoomée `zv`, pincement à deux doigts, panoramique, échelle et marqueurs calculés sur la portion visible |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 52.2 Vérification faite ici (Windows, 2026-12-20)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/composants/tiers-onde.js` | OK |
+| Chrome headless, pincement 25–75 % → 25–90 % | échelle 0–1000 ms → 57,7–827 ms ; DÉBUT/FIN inchangés (0,3 / 0,7) |
+| Chrome headless, panoramique d'un doigt | échelle 218–988 ms, poignées inchangées |
+| Chrome headless, glissement de la poignée DÉBUT | `a` passe de 0,3 à 0,34 |
+| Chrome headless, toucher hors zoom loin des poignées | la poignée la plus proche se place au doigt (0,3 → 0,1) |

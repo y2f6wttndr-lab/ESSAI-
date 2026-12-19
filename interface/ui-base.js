@@ -89,23 +89,30 @@ const UI = (() => {
       // appui précédent jamais relâché (doigt perdu) : on le relâche d'abord (sinon un bouton « tenir » resterait enfoncé)
       if (st && st.id !== e.pointerId) { clearTimeout(lt); el.classList.remove('down'); st = null; if (o.up) o.up(e); }
       try { el.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
-      st = { id: e.pointerId, x: e.clientX, y: e.clientY, long: false, moved: false };
+      st = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), long: false, moved: false };
       el.classList.add('down');
       if (o.down) o.down(e);
-      if (o.long) { clearTimeout(lt); lt = setTimeout(() => { if (st && !st.moved) { st.long = true; el.classList.remove('down'); o.long(e); } }, 520); }
+      if (o.long) { clearTimeout(lt); lt = setTimeout(() => { if (st && !st.moved) { st.long = true; el.classList.remove('down'); o.long(e); } }, o.longMs || 520); }
     });
-    el.addEventListener('pointermove', (e) => { if (st && e.pointerId === st.id && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10 * U.scale) { st.moved = true; clearTimeout(lt); } });
+    el.addEventListener('pointermove', (e) => { if (st && e.pointerId === st.id && Math.hypot(e.clientX - st.x, e.clientY - st.y) > (o.longMove || 10) * U.scale) { st.moved = true; clearTimeout(lt); } });
     const end = (e, cancel) => {
       if (!st || e.pointerId !== st.id) return;
       clearTimeout(lt); el.classList.remove('down');
       const s = st; st = null;
       if (o.up) o.up(e);
+      if (s.long) return;
+      // [APPUI LONG] doigt perdu (pointercancel) après une tenue complète : le menu s'ouvre quand même
+      if (cancel && o.long && !s.moved && performance.now() - s.t0 >= (o.longMs || 520) * 0.8) { s.long = true; o.long(e); return; }
       if (!cancel && !s.long && !s.moved && o.tap) o.tap(e);
     };
     el.addEventListener('pointerup', (e) => end(e, false));
     el.addEventListener('pointercancel', (e) => end(e, true));
     el.addEventListener('lostpointercapture', (e) => end(e, true));
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      // [APPUI LONG] certains navigateurs tactiles envoient contextmenu au lieu d'un simple maintien
+      if (st && o.long && !st.long && !st.moved) { clearTimeout(lt); st.long = true; el.classList.remove('down'); o.long(e); }
+    });
   }
   // réglage continu : glisser (vertical par défaut), 2e doigt ou Maj = réglage fin, double tap = valeur par défaut, appui long = menu
   function drag(el, getId, o = {}) {
