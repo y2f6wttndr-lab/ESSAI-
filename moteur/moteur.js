@@ -79,17 +79,17 @@ function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:
  p:Object.assign({tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,velb:0,pan:0,cutoff:1,drive:0,send:0,level:.8},p)};}
 function synthDef(kind,root,mix){return{type:kind,root,mix:Object.assign({drive:0,send:0,level:.7},mix),p:DEFS[kind](),fx:fxDef()};}
 const defKit=()=>({v:[
- synthDef('fm',48,{drive:.1,send:.15,level:.7}),
- synthDef('voix',57,{send:.25,level:.65}),
- synthDef('acid',36,{drive:.2,send:.1,level:.65}),
- synthDef('bassline',36,{drive:.1,send:.15,level:.7}),
+ drumDef('fold',0,0,{tune:.2,decay:.4,p1:.25,p2:.55,click:.25,punch:.55,pcurve:.35,sat:.25,var:.08,cutoff:.9,drive:.08,send:0,level:.8}),
+ drumDef('complex',0,0,{tune:.35,decay:.4,p1:.25,p2:.45,click:.15,punch:.15,pcurve:.55,sat:.1,noise:.03,ndec:.25,ncol:.6,cutoff:.85,drive:.05,send:.05,level:.75}),
+ drumDef('reso',0,0,{tune:.48,decay:.35,p1:.55,p2:.35,click:.2,punch:.25,pcurve:.5,sat:.12,noise:.4,ndec:.24,ncol:.68,cutoff:.9,drive:.05,send:.08,level:.8}),
+ drumDef('achat',0,0,{tune:.8,decay:.2,click:.55,p1:.8,p2:.35,noise:.15,ndec:.2,ncol:.7,sat:.05,var:.12,cutoff:.9,drive:0,send:.05,level:.75}),
  synthDef('nappe',60,{send:.4,level:.55}),
  synthDef('animal',72,{send:.3,level:.55}),
  synthDef('tts',48,{send:.2,level:.7}),
  synthDef('fm',60,{drive:.1,send:.1,level:.6})],
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
- lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,5,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
+ lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,3,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
  // [ENVOIS] au démarrage, les huit pistes sont en DIRECT : les effets globaux (delay BBD, réverb master, effets de jeu)
  // ne reçoivent rien tant qu'on ne monte pas leur envoi. Seule la ligne RETOURS part aux effets de jeu.
  pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
@@ -106,7 +106,7 @@ function demoPat(){const p=newPat(),on=(t,i,o={})=>Object.assign(p.t[t].s[i],{on
  [[0,0],[3,0],[6,12],[8,0],[11,7],[14,10]].forEach(([i,n])=>on(5,i,{nt:n,acc:i%8==0?1:0,gt:.8}));
  on(6,9,{pr:2,gt:4});on(7,0,{nt:0,gt:7.5});on(7,8,{nt:5,gt:7.5});
  p.shuf=.12;p.grv=.35;return p;}
-let S={bpm:120,quant:0,kit:defKit(),pat:demoPat(),midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},bank:null,slot:-1,bankNew:0};
+let S={bpm:120,quant:0,kit:defKit(),pat:demoPat(),midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},bank:null,slot:-1,bankNew:0,fcurve:0};
 /* TAMBOUR·5 — moteur · Historique : annuler / rétablir.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -167,7 +167,7 @@ let apT=0;function applyParamsSoon(){if(O||!G||G!==LIVE){applyParams();return;}i
 function applyParams(){
  if(!G||!G.moteur)return;const m=G.moteur,K=S.kit;
  K.v.forEach((kv,i)=>{const t=m.noeud('t'+(i+1));if(!t)return;const mix=kv.type==='drum'?{drive:kv.p.drive||0,send:kv.p.send||0,level:kv.p.level==null?.8:kv.p.level}:kv.mix||{drive:0,send:0,level:.7};
-  t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
+   t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,fcurve:S.fcurve==null?0:S.fcurve,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
   if(kv.fx)t.regler('fx',kv.fx);});
  m.regler('bbd',Object.assign({},K.bbd||{},{bpm:S.bpm}));
  m.regler('reverb',K.rev||{});
@@ -986,6 +986,10 @@ function chainOnSet(i,on){const T=mfix(S.pat.t[i]);T.chainOn=on?1:0;trk[i].con=0
 function motifGet(i){const T=S.pat.t[i],sl=Array.isArray(T.slots)?T.slots:[];
  return{slots:Array.from({length:64},(_,k)=>{const m=sl[k],q=m&&(m.trk||m);return q?{len:q.len,notes:(q.s||[]).slice(0,q.len).filter(x=>x&&x.on).length}:null;}),
   slot:T.slot|0,chain:Array.isArray(T.chain)?T.chain.slice():Array(16).fill(0),chainOn:T.chainOn?1:0,pos:chainLen(T)?trk[i].cp:-1};}
+// [MÉMOIRE › MOTIF] les 64 mémoires d'une piste s'exportent et s'importent en bloc (fichier .json).
+function motifDump(i){const T=mfix(S.pat.t[i]);return clone(T.slots);}
+function motifRestore(i,a){if(!Array.isArray(a))return false;const T=mfix(S.pat.t[i]);
+ T.slots=Array.from({length:64},(_,k)=>a[k]&&typeof a[k]==='object'?clone(a[k]):null);emit({type:'motif',v:i});return true;}
 /* TAMBOUR·5 — moteur · Arpégiateur des pistes synthé (toutes les pistes non batterie, 1 à 8).
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -1205,8 +1209,8 @@ function ambientMotif(id){
  */
 /* ============================ SAUVEGARDE ============================ */
 const KEY='tambour5.v1';
-function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
-function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
+function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,fcurve:S.fcurve==null?0:S.fcurve,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
+function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;S.fcurve=j.fcurve==null?0:clamp(+j.fcurve||0,0,1);if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
  if(j.dj&&typeof j.dj==='object'){if(isFinite(+j.dj.xf))DJ.xf=clamp(+j.dj.xf);if(isFinite(+j.dj.cut)){DJ.cut=Math.max(0,Math.min(1,+j.dj.cut));DJ.curve=DJ.cut>0?1:0;}if(j.dj.curve!=null)DJ.curve=j.dj.curve?1:0;if(j.dj.ham!=null)DJ.ham=j.dj.ham?1:0;djXf();}
  // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
  PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
@@ -1218,6 +1222,20 @@ function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.ki
  for(let k=0;k<64;k++){const e=S.bank[k];if(e!=null&&(typeof e!=='object'||!Array.isArray(e.t))){corr.push('séquence '+(k+1)+' invalide retirée');S.bank[k]=null;}}
  if(corr.length&&typeof console!=='undefined')console.warn('[TAMBOUR] chargement corrigé : '+corr.join(', '));
  pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);if(typeof TB_REPETITION!=='undefined')TB_REPETITION.importer(j.repetition);pushAllParams();applyParams();commit();}
+// [NOUVEAU PROJET VIDE] remet tous les réglages de piste, les effets globaux, les sons et les séquences à zéro.
+// Les bibliothèques (SONS, KITS, PATTERNS, SONGS) restent en place ; ↶ ramène le projet d'avant.
+function projetVide(){
+ const p={format:'tambour5',version:1,bpm:120,quant:0,kit:defKit(),pat:newPat(),
+  midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},
+  bank:null,slot:-1,bankNew:0,bankKit:1,launch:2,djfx:[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12],
+  pfxl:Array.from({length:16},(_,k)=>k),lay:null,act:null,fcurve:0,repetition:null,
+  dj:{xf:.5,cut:1,curve:1,ham:0}};
+ load(p);
+ PFX.on.fill(0);PFX.x.fill(.5);
+ if(typeof DJFX!=='undefined'){DJFX.on.fill(0);DJFX.x.fill(.5);DJFX.hold=0;DJFX.slot=[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12];}
+ emit({type:'kit',v:-1});emit({type:'pfx',k:-1});emit({type:'djfx',k:-1});
+ return true;
+}
 // [STOCKAGE] le projet est sauvé dans IndexedDB (store « projet ») : plus de limite de ~5 Mo du localStorage.
 // Le localStorage reste écrit en secours (et lu pour reprendre les anciennes sauvegardes) ; les écritures
 // IndexedDB sont regroupées : une seule copie en attente, la plus récente.
@@ -1748,12 +1766,13 @@ function djInputNode(nd){if(!DJ_ON)return;if(DJ.inp){try{DJ.inp.disconnect();}ca
  */
 /* ============================ BIBLIOTHÈQUE ============================ */
 const LIB_KINDS=['kit','pattern','song'];
-function libPut(kind,name,data){if(!LIB_KINDS.includes(kind))return Promise.reject(new Error('Type inconnu'));name=String(name||'').trim().toUpperCase().slice(0,32);if(!name)return Promise.reject(new Error('Nom vide'));
- return idbTx('readwrite',st=>st.put({id:kind+'/'+name,kind,name,date:Date.now(),bpm:Math.round(S.bpm),data}),'lib').then(()=>name);}
+function libPut(kind,name,data,meta){if(!LIB_KINDS.includes(kind))return Promise.reject(new Error('Type inconnu'));name=String(name||'').trim().toUpperCase().slice(0,32);if(!name)return Promise.reject(new Error('Nom vide'));
+ const rec={id:kind+'/'+name,kind,name,date:Date.now(),bpm:Math.round(S.bpm),data};if(meta&&meta.pistes!=null)rec.pistes=+meta.pistes;
+ return idbTx('readwrite',st=>st.put(rec),'lib').then(()=>name);}
 function libGet(kind,name){return idbTx('readonly',st=>st.get(kind+'/'+name),'lib');}
 function libDel(kind,name){return idbTx('readwrite',st=>st.delete(kind+'/'+name),'lib');}
 function libAll(){return idbTx('readonly',st=>st.getAll(),'lib').then(a=>a||[]);}
-function libList(kind){return libAll().then(a=>a.filter(x=>x.kind!=='doc'&&(!kind||x.kind===kind)).map(x=>({kind:x.kind,name:x.name,date:x.date,bpm:x.bpm})).sort((a,b)=>a.name<b.name?-1:1));}
+function libList(kind){return libAll().then(a=>a.filter(x=>x.kind!=='doc'&&(!kind||x.kind===kind)).map(x=>({kind:x.kind,name:x.name,date:x.date,bpm:x.bpm,pistes:x.pistes})).sort((a,b)=>a.name<b.name?-1:1));}
 // [COPIE COMPLÈTE] un PATTERN de la bibliothèque emporte tout l'état en cours qui le définit : séquence, sons et effets,
 // tempo, quantification, couches, pistes actives, lancement des patterns et affectation des effets DJ / de jeu.
 // Les 64 emplacements de séquences, le numéro d'emplacement, les modes « nouvelle séquence / les sons suivent » et les
@@ -1779,35 +1798,41 @@ function patApply(d){
  if(!d||typeof d!=='object'||!d.pat)throw new Error('Pattern invalide');
  S.pat=clone(d.pat);if(d.kit)S.kit=fixKit(clone(d.kit));patMetaApply(d);}
 function libSnap(kind){bankFix();return kind==='kit'?clone(S.kit):kind==='pattern'?patCopy():JSON.parse(toJSON());}
-function libSave(kind,name){return libPut(kind,name,libSnap(kind));}
-function libApply(kind,d){
+function libSave(kind,name,meta){return libPut(kind,name,libSnap(kind),meta);}
+function libApply(kind,d,meta){
  if(kind==='song'){load(d);return true;}
  if(kind==='pattern'){
   patApply(d);
   syncKinds();pushAllParams();applyParams();actApply();postClk();
   emit({type:'kit',v:-1});commit();return true;
  }
+ // [KIT 4 PISTES] un kit de batterie ne remplace que T1–T4 ; les pistes 5 à 8 gardent leurs sons.
+ if(kind==='kit'&&meta&&+meta.pistes===4){
+  const k=fixKit(clone(d));
+  for(let i=0;i<4;i++)if(k.v&&k.v[i])S.kit.v[i]=clone(k.v[i]);
+  syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;
+ }
  S.kit=fixKit(clone(d));
  syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;}
-function libLoad(kind,name){return libGet(kind,name).then(x=>{if(!x)throw new Error('Introuvable');libApply(kind,x.data);save();return true;});}
+function libLoad(kind,name){return libGet(kind,name).then(x=>{if(!x)throw new Error('Introuvable');libApply(kind,x.data,x);save();return true;});}
 // documents libres (par ex. la bibliothèque des SONS de l'interface) : id « doc/<nom> »
 function docGet(k){return idbTx('readonly',st=>st.get('doc/'+k),'lib').then(x=>x?x.data:null);}
 function docPut(k,data){return idbTx('readwrite',st=>st.put({id:'doc/'+k,kind:'doc',name:k,date:Date.now(),data}),'lib');}
 // [STOCKAGE] projet en cours : un seul document « courant » dans le magasin « projet »
 function projetGetRec(){return idbTx('readonly',st=>st.get('courant'),'projet');}
 function projetPut(txt,date){return idbTx('readwrite',st=>st.put({id:'courant',date:+date||Date.now(),txt}),'projet');}
-function libExport(){return libAll().then(items=>JSON.stringify({format:'tambour5-lib',version:1,date:Date.now(),items}));}
+function libExport(kind){return libAll().then(items=>{if(kind)items=items.filter(x=>x.kind===kind);return JSON.stringify({format:'tambour5-lib',version:1,date:Date.now(),items});});}
 // [BIBLIOTHÈQUE] import validé élément par élément : {format, items:[{kind, name, data}]}.
 // Les éléments invalides sont ignorés et comptés ; le résolveur rend { n, ignores }.
-function libImport(str){let j;try{j=typeof str=='string'?JSON.parse(str):str;}catch(e){return Promise.reject(new Error('Fichier de bibliothèque illisible'));}
+function libImport(str,kind){let j;try{j=typeof str=='string'?JSON.parse(str):str;}catch(e){return Promise.reject(new Error('Fichier de bibliothèque illisible'));}
  if(!j||j.format!=='tambour5-lib'||!Array.isArray(j.items))return Promise.reject(new Error('Fichier de bibliothèque invalide'));
  const ok=[],mauvais=[];for(const x of j.items){
-  if(!x||typeof x!=='object'||!(LIB_KINDS.includes(x.kind)||x.kind==='doc')||typeof x.name!=='string'||!x.name.trim()||!x.data||typeof x.data!=='object'||Array.isArray(x.data)){mauvais.push(x&&x.name?String(x.name):'?');continue;}
+  if(!x||typeof x!=='object'||!(LIB_KINDS.includes(x.kind)||x.kind==='doc')||(kind&&x.kind!==kind)||typeof x.name!=='string'||!x.name.trim()||!x.data||typeof x.data!=='object'||Array.isArray(x.data)){mauvais.push(x&&x.name?String(x.name):'?');continue;}
   ok.push(x);}
  if(!ok.length)return Promise.reject(new Error('Aucun élément valide'+(mauvais.length?' ('+mauvais.length+' ignoré'+(mauvais.length>1?'s':'')+')':'')));
- return idbTx('readwrite',st=>{for(const x of ok)st.put({id:x.kind+'/'+x.name,kind:x.kind,name:x.name,date:x.date||Date.now(),bpm:x.bpm,data:x.data});return null;},'lib').then(()=>{
-  if(mauvais.length&&typeof console!=='undefined')console.warn('[TAMBOUR] bibliothèque : '+mauvais.length+' élément(s) invalide(s) ignoré(s)',mauvais);
-  return{n:ok.length,ignores:mauvais.length};});}
+ return idbTx('readwrite',st=>{for(const x of ok)st.put({id:x.kind+'/'+x.name,kind:x.kind,name:x.name,date:x.date||Date.now(),bpm:x.bpm,pistes:x.pistes,data:x.data});return null;},'lib').then(()=>{
+   if(mauvais.length&&typeof console!=='undefined')console.warn('[TAMBOUR] bibliothèque : '+mauvais.length+' élément(s) invalide(s) ignoré(s)',mauvais);
+   return{n:ok.length,ignores:mauvais.length};});}
 /* TAMBOUR·5 — moteur · Effets DJ modulaires STRAWBERRY / VANILLA.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  * Deux blocs de 8 cases (0–7 STRAWBERRY, 8–15 VANILLA). Chaque case reçoit un des effets de jeu (PFXN, 17 dont ROLL), chacun au plus une fois ;
@@ -2025,7 +2050,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  lib:{KINDS:LIB_KINDS,list:libList,save:libSave,load:libLoad,del:libDel,get:libGet,export:libExport,import:libImport,doc:{get:docGet,put:docPut}},
  boucles:{rec:loopRec,cancel:loopCancel,state:loopState,list:loopList,get:loopGet,del:loopDel,toDeck:loopToDeck},
  motif:{store:(i,k)=>act(()=>motifStore(i,k)),load:(i,k)=>act(()=>motifLoad(i,k)),clear:(i,k)=>act(()=>motifClear(i,k)),
-  chain:(i,a)=>act(()=>chainSet(i,a)),chainOn:(i,on)=>act(()=>chainOnSet(i,on)),get:motifGet},
+  chain:(i,a)=>act(()=>chainSet(i,a)),chainOn:(i,on)=>act(()=>chainOnSet(i,on)),dump:motifDump,restore:(i,a)=>act(()=>motifRestore(i,a)),get:motifGet},
  seq:{double:()=>act(doubleSeq),clear:()=>act(clearAll),resync:resyncTrack,newStep,demo:()=>act(()=>{S.pat=demoPat();})},
  tonal:{SCALES:TONAL,NOTES:NOTES_FR,get:()=>TON(),set:o=>act(()=>setTonal(o)),snap:snapAbs,
   setMR:(i,v)=>act(()=>{const kv=S.kit.v[i];if(v==null)delete kv.mr;else kv.mr=((v|0)%12+12)%12;if(kv.type=='drum'&&TON().on)tuneDrums();emit({type:'ton'});}),inKey,tuneDrums:()=>act(tuneDrums),stepNote:(i,nt)=>stepNote(i,S.kit.v[i],nt),fixe:i=>noteFixe(S.kit.v[i])},
@@ -2046,6 +2071,8 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
   dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get manuels(){return Array.from(DMQ.mg,x=>+x.toFixed(2))},get piste(){return S.kit.v.map((_,i)=>dmqMan(i))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
- undo,redo,commit,save,load,toJSON,restoreLocal,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};
+ // [COURBE FADER] courbe commune aux huit faders de niveau (0 = DOUCE, 1 = SCRATCH), gardée avec le projet
+ get fcurve(){return S.fcurve==null?0:S.fcurve},setFaderCurve:c=>{S.fcurve=clamp(+c||0,0,1);applyParams();emit({type:'fcurve'});},
+ undo,redo,commit,save,load,toJSON,restoreLocal,projetVide,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};
 })();
 if(typeof self!=='undefined')self.TB=TB;

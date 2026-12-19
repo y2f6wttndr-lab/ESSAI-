@@ -39,12 +39,23 @@ const KEYS = (() => {
   const N = () => TB.tonal.NOTES;
   const noteName = (n) => N()[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   const save = () => { TB.commit(); TB.save(); };
+  // [PADS/TRANCHES] piste ÉCHANTILLONS dont le clavier joue des tranches fixes : la 1re touche est le pad A1
+  // (note 36) pour une banque de pads, ou la racine de la piste (note racine + k = tranche k) sinon.
+  const ancreClavier = (kv) => {
+    if (!kv || kv.type !== 'sample' || typeof SMP === 'undefined' || !SMP.get) return null;
+    const B = SMP.get(kv.p.bank); if (!B) return null;
+    if ((kv.p.tranches | 0) === 1) return clamp(kv.root | 0, 0, 96);
+    if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(kv.root | 0, 0, 96) : null);
+    return null;
+  };
   const baseOf = (i) => {
+    const kv = ETAT.kit.v[i], a = ancreClavier(kv);
+    if (a != null) return a;
     if (KB.base[i] != null) return KB.base[i];
-    const kv = ETAT.kit.v[i]; return kv.type === 'drum' ? 48 : 12 * Math.floor((kv.root - 6) / 12);
+    return kv.type === 'drum' ? 48 : 12 * Math.floor((kv.root - 6) / 12);
   };
   const tonOn = () => !!TB.tonal.get().on;
-  const played = (n, i = ST.sel) => (tonOn() && KB.snap ? TB.tonal.snap(n, ETAT.kit.v[i].mr) : n);
+  const played = (n, i = ST.sel) => (tonOn() && KB.snap && !TB.tonal.fixe(i) ? TB.tonal.snap(n, ETAT.kit.v[i].mr) : n);
   // [SMART KEY] note de la case col (0–7) de la rangée-piste i : 8 degrés de la gamme en cours,
   // ou 8 demi-tons si la tonalité est coupée. Sert à la matrice SMART KEY (ui-pistes.js).
   function smartKeyNote(i, col) {
@@ -320,9 +331,9 @@ const KEYS = (() => {
     press(recK, { tap: () => { CTRL.fire('arm:' + ST.sel); if (ST.arm[ST.sel] && !TB.playing && KB.mode === 0) toast('PISTE ARMÉE · LANCEZ LA LECTURE ▶ POUR ENREGISTRER EN DIRECT (OU CHOISISSEZ PAS À PAS ICI)'); } });
     const snapK = key(84, 44, 'k_sel', 'k_sel_on', 'SUR GAMME', { aria: 'Ramener les touches sur la gamme' });
     snapK.classList.add('kb-actbtn');
-    const memK = key(90, 44, 'k_small', 'k_small_on', 'MÉMOIRE', { aria: 'Mémoire : sons, kits, patterns, songs, boucles, ambiances' });
+    const memK = key(90, 44, 'k_small', 'k_small_on', 'MÉMOIRE', { aria: 'Mémoire : sons, kits, patterns, motif, songs, projet, boucles, ambiances' });
     memK.classList.add('kb-actbtn');
-    press(memK, { tap: () => MEM.open(memK), tip: 'MÉMOIRE : SONS, KITS, PATTERNS, SONGS, BOUCLES, AMBIANCES' });
+    press(memK, { tap: () => MEM.open(memK), tip: 'MÉMOIRE : SONS, KITS, PATTERNS, MOTIF, SONGS, PROJET, BOUCLES, AMBIANCES' });
     const ttsK = key(70, 44, 'k_small', 'k_small_on', 'TTS', { aria: 'Text to speech : phrase, voix, écoute, enregistrement sur le pad' });
     ttsK.classList.add('kb-actbtn');
     press(ttsK, { tap: () => {

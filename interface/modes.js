@@ -51,7 +51,11 @@ const MODES = (() => {
     else T.len = Math.max(1, Math.floor(L / 2));
     TB.seq.resync(i); save(); toast('T' + (i + 1) + ' · ' + T.len + ' PAS');
   }
-  function rot(i, d) { const T = TB.S.pat.t[i], L = T.len, a = T.s.slice(0, L); T.s.splice(0, L, ...a.map((_, k) => a[(k - d + L) % L])); save(); toast('T' + (i + 1) + ' DÉCALÉE ' + (d > 0 ? '▶' : '◀')); }
+  // [DÉCALAGE] le motif est physiquement tourné ; on garde en plus le nombre de pas de rotation par piste
+  // (affichage seulement) pour que le petit écran de la molette 4 montre une position et non un curseur figé.
+  const ROT = new Array(8).fill(0);
+  function rot(i, d) { const T = TB.S.pat.t[i], L = T.len, a = T.s.slice(0, L); T.s.splice(0, L, ...a.map((_, k) => a[(k - d + L) % L])); ROT[i] = ((ROT[i] | 0) + (d | 0)); save(); toast('T' + (i + 1) + ' DÉCALÉE ' + (d > 0 ? '▶' : '◀')); }
+  const rotInfo = () => { const T = stepT(), L = Math.max(1, T.len | 0), r = ((ROT[ST.sel] | 0) % L + L) % L; return { L, r }; };
 
   // encodeurs de la grille 8×8 : la page « PISTE · PAS » change avec le mode de la matrice (voir encSet plus bas) ;
   // la page « NOTES DE LA RANGÉE » garde la hauteur des 8 pas de la rangée active.
@@ -71,7 +75,7 @@ const MODES = (() => {
     { l: () => 'LONGUEUR', v: () => stepT().len + ' PAS', x: () => (stepT().len - 1) / 63, d: (s) => { const T = stepT(); T.len = clamp(T.len + s, 1, 64); TB.seq.resync(ST.sel); } },
     { l: () => 'RÉSOLUTION', v: () => span(ST.sel).n, x: () => PARAMS.resOf(stepT()) / (PARAMS.RESL.length - 1), d: (s) => res(ST.sel, s), slow: 2 },
     { l: () => 'SENS', v: () => MODEL[stepT().mode], x: () => stepT().mode / 3, d: (s) => { const T = stepT(); T.mode = (T.mode + s + 4) % 4; }, slow: 3 },
-    { l: () => 'DÉCALAGE', v: () => '◀ ▶', x: () => 0.5, d: (s) => rot(ST.sel, s), slow: 2 }];
+    { l: () => 'DÉCALAGE', v: () => { const o = rotInfo(); return o.r + ' PAS'; }, x: () => { const o = rotInfo(); return o.L > 1 ? o.r / (o.L - 1) : 0; }, d: (s) => rot(ST.sel, s), slow: 2 }];
   // [MATRICE · SEQ] déplacement d'un pas sur la grille 8×8 : échange la case du dernier pas touché avec sa voisine.
   function stepSwap(i, k, to) {
     if (k < 0 || k > 63 || to < 0 || to > 63 || to === k) return false;
@@ -81,23 +85,25 @@ const MODES = (() => {
     if (typeof CTRL !== 'undefined' && CTRL.emit) CTRL.emit('pattern', i);
     return true;
   }
-  // [MATRICE · SEQ · COPY] la molette COPY clone le dernier pas touché sur la première case libre dans le sens du geste,
-  // puis la copie sélectionnée se déplace comme un pas normal (échange de cases).
-  let copyState = null;
+  // [MATRICE · SEQ · COPY] la molette COPY clone le dernier pas touché sur la première case libre dans le sens du geste.
+  // Elle ne déplace pas le pas sélectionné : POSITION (molette 7) et COPY (molette 8) restent deux réglages distincts.
+  const LASTCOPY = new Array(8).fill(null);
   function stepCopy(i, k, dir) {
     const T = stepT();
-    if (k < 0 || k > 63) return false;
+    if (k < 0 || k > 63) return -1;
     let to = k + (dir > 0 ? 1 : -1);
-    if (to < 0 || to > 63) return false;
+    if (to < 0 || to > 63) return -1;
     if (T.s[to] && T.s[to].on) {
       let j = to;
       while (j >= 0 && j < 64 && T.s[j] && T.s[j].on) j += dir > 0 ? 1 : -1;
-      if (j >= 0 && j < 64) to = j;
+      if (j < 0 || j >= 64) return -1;
+      to = j;
     }
     T.s[to] = JSON.parse(JSON.stringify(T.s[k]));
-    ST.stepLast = to; ST.stepRow = to >> 3; copyState = { i, k: to };
+    LASTCOPY[i] = to;
     if (typeof CTRL !== 'undefined' && CTRL.commitSoon) CTRL.commitSoon(250);
-    return true;
+    if (typeof CTRL !== 'undefined' && CTRL.emit) CTRL.emit('pattern', i);
+    return to;
   }
   const SSEQ = [
     { l: () => 'PROBABILITÉ', v: () => { const st = lastStep(); return st ? PRL[st.pr | 0] : '—'; }, x: () => { const st = lastStep(); return st ? 1 - (st.pr | 0) / 4 : 0; }, d: (s) => { const st = lastStep(); if (st) st.pr = clamp((st.pr | 0) - s, 0, 4); }, slow: 3 },
@@ -115,16 +121,13 @@ const MODES = (() => {
     { l: () => 'POSITION', v: () => { const k = ST.stepLast | 0; return k >= 0 && k < 64 ? 'PAS ' + (k + 1) + '/64' : '—'; },
       x: () => { const k = ST.stepLast | 0; return k >= 0 && k < 64 ? k / 63 : 0; },
       d: (s) => { const i = ST.sel, k = ST.stepLast | 0; if (k < 0 || k > 63) return;
-        if (stepSwap(i, k, clamp(k + s, 0, 63)) && copyState && copyState.i === i && copyState.k === k) copyState.k = ST.stepLast | 0; }, slow: 2 },
-    { l: () => 'COPY', v: () => { const k = ST.stepLast | 0; if (k < 0 || k >= 64) return '—';
-        const surCopie = copyState && copyState.i === ST.sel && copyState.k === k; return (surCopie ? 'COPIE · PAS ' : 'CRÉER COPIE · PAS ') + (k + 1); },
-      x: () => { const k = ST.stepLast | 0; return k >= 0 && k < 64 ? k / 63 : 0; },
+        stepSwap(i, k, clamp(k + s, 0, 63)); }, slow: 2 },
+    { l: () => 'COPY', v: () => { const to = LASTCOPY[ST.sel]; return to == null ? 'PRÊT' : 'COPIE → ' + (to + 1); },
+      x: () => { const to = LASTCOPY[ST.sel]; return to == null ? 0.5 : to / 63; },
       d: (s) => { const i = ST.sel, k = ST.stepLast | 0; if (k < 0 || k > 63) return;
-        if (copyState && copyState.i === i && copyState.k === k) {
-          if (stepSwap(i, k, clamp(k + s, 0, 63))) copyState.k = ST.stepLast | 0;
-        } else if (stepCopy(i, k, s)) {
-          if (typeof toast === 'function') toast('COPIE DU PAS ' + (k + 1) + ' → ' + (ST.stepLast + 1) + ' · MOLETTE 8 POUR LA DÉPLACER');
-        } }, slow: 2 }];
+        const to = stepCopy(i, k, s);
+        if (to >= 0 && typeof toast === 'function') toast('COPIE DU PAS ' + (k + 1) + ' → ' + (to + 1));
+      }, slow: 2 }];
   // [MATRICE · CHAÎNE] les huit potentiomètres règlent la chaîne de motifs de la piste choisie :
   // n°1 = NUMÉRO DE LA SONG courante (slot 1–64), n°2 = TEMPO SUIT LA PREMIÈRE CASE ON/OFF,
   // n°3 = RÉSOLUTION DU SONG, n°4 = JUMP : départ à une division 1/16 du song.

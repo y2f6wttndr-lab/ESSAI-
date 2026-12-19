@@ -35,7 +35,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  lib:{KINDS:LIB_KINDS,list:libList,save:libSave,load:libLoad,del:libDel,get:libGet,export:libExport,import:libImport,doc:{get:docGet,put:docPut}},
  boucles:{rec:loopRec,cancel:loopCancel,state:loopState,list:loopList,get:loopGet,del:loopDel,toDeck:loopToDeck},
  motif:{store:(i,k)=>act(()=>motifStore(i,k)),load:(i,k)=>act(()=>motifLoad(i,k)),clear:(i,k)=>act(()=>motifClear(i,k)),
-  chain:(i,a)=>act(()=>chainSet(i,a)),chainOn:(i,on)=>act(()=>chainOnSet(i,on)),get:motifGet},
+  chain:(i,a)=>act(()=>chainSet(i,a)),chainOn:(i,on)=>act(()=>chainOnSet(i,on)),dump:motifDump,restore:(i,a)=>act(()=>motifRestore(i,a)),get:motifGet},
  seq:{double:()=>act(doubleSeq),clear:()=>act(clearAll),resync:resyncTrack,newStep,demo:()=>act(()=>{S.pat=demoPat();})},
  tonal:{SCALES:TONAL,NOTES:NOTES_FR,get:()=>TON(),set:o=>act(()=>setTonal(o)),snap:snapAbs,
   setMR:(i,v)=>act(()=>{const kv=S.kit.v[i];if(v==null)delete kv.mr;else kv.mr=((v|0)%12+12)%12;if(kv.type=='drum'&&TON().on)tuneDrums();emit({type:'ton'});}),inKey,tuneDrums:()=>act(tuneDrums),stepNote:(i,nt)=>stepNote(i,S.kit.v[i],nt),fixe:i=>noteFixe(S.kit.v[i])},
@@ -56,6 +56,8 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
   dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get manuels(){return Array.from(DMQ.mg,x=>+x.toFixed(2))},get piste(){return S.kit.v.map((_,i)=>dmqMan(i))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
- undo,redo,commit,save,load,toJSON,restoreLocal,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};
+ // [COURBE FADER] courbe commune aux huit faders de niveau (0 = DOUCE, 1 = SCRATCH), gardée avec le projet
+ get fcurve(){return S.fcurve==null?0:S.fcurve},setFaderCurve:c=>{S.fcurve=clamp(+c||0,0,1);applyParams();emit({type:'fcurve'});},
+ undo,redo,commit,save,load,toJSON,restoreLocal,projetVide,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};
 })();
 if(typeof self!=='undefined')self.TB=TB;

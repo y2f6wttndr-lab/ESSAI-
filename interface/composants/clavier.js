@@ -15,7 +15,19 @@ KIT.clavier = (o) => {
   const { h, press, clamp } = UI;
   const WHITE = [0, 2, 4, 5, 7, 9, 11], N = () => TB.tonal.NOTES;
   const nom = (n) => N()[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
-  const base = () => 48 + 12 * (ST.kbOct | 0);
+  // [PADS/TRANCHES] piste ÉCHANTILLONS à tranches fixes : le clavier part du pad A1 (note 36) pour une banque
+  // de pads, ou de la racine de la piste (note racine + k = tranche k) ; les autres pistes gardent l'octave choisie.
+  const base = () => {
+    const i = o.piste(), kv = i != null && ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+    if (kv && kv.type === 'sample' && typeof SMP !== 'undefined' && SMP.get) {
+      const B = SMP.get(kv.p.bank);
+      if (B) {
+        if ((kv.p.tranches | 0) === 1) return clamp(kv.root | 0, 0, 96);
+        if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(kv.root | 0, 0, 96) : 48 + 12 * (ST.kbOct | 0));
+      }
+    }
+    return 48 + 12 * (ST.kbOct | 0);
+  };
   // couleurs du clavier : NOTE = une couleur fixe par demi-ton ; ACCORD = la couleur de l'accord tenu
   const COUL = ['note', 'accord', 'classique'];
   const CHORDS = [

@@ -14,6 +14,15 @@ const SONS = (() => {
   const toast = (t) => UI.toast(t);
   const mb = (b) => (b / 1048576 < 0.1 ? '<0,1' : (b / 1048576).toFixed(1).replace('.', ',')) + ' Mo';
   let busy = false;
+  // [SAMPLE → PADS] découpe du sample sélectionné (bouton LOAD, ou CLAVIER pour un loop) : AUTO = points de coupe
+  // analysés, 1/2 à 1/64 = nombre de morceaux égaux (2 à 64), répartis sur les pads du sampler.
+  const DECOUPES = [{ n: 'AUTO', v: 'auto' }, { n: '1/2', v: 2 }, { n: '1/4', v: 4 }, { n: '1/8', v: 8 }, { n: '1/16', v: 16 }, { n: '1/32', v: 32 }, { n: '1/64', v: 64 }];
+  const decoupe = () => { const v = ST.sonsDecoupe; return v === 'auto' || [2, 4, 8, 16, 32, 64].includes(v) ? v : 'auto'; };
+  const estLoop = (B) => !!B && !!B.zones && B.zones.filter((z) => z && z.smp >= 0).length === 1;
+  const aUnSon = (B) => !!B && !!B.zones && B.zones.some((z) => z && z.smp >= 0);
+  // zone réellement choisie dans la banque : le sample sélectionné s'il sonne, sinon le premier sample plein
+  const zoneSel = (i, B) => { const si = (ETAT.kit.v[i].p.smp | 0), z = B && B.zones[si]; return z && z.smp >= 0 ? si : (B && B.zones ? B.zones.findIndex((x) => x && x.smp >= 0) : -1); };
+  let sliceBusy = false;
 
   // ---------- choisir un preset dans une SoundFont ----------
   function presetPicker(list, name) {
@@ -49,6 +58,40 @@ const SONS = (() => {
     if (i >= 4) { TB.setParam(i, 'map', inst ? 1 : 0); TB.setParam(i, 'mode', inst ? 1 : 0); }
     TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
   }
+  // JEU = CLAVIER : un loop (banque à un seul son) est découpé et copié sur les pads du sampler ; une banque
+  // déjà découpée ou multi-zones garde le jeu normal des zones de la banque.
+  // LOAD : charge toujours le sample sélectionné (zone choisie), même dans une banque multi-zones.
+  function setClavier(i, v, reopen) {
+    TB.setParam(i, 'map', v);
+    if (v && estLoop(SMP.get(ETAT.kit.v[i].p.bank))) { TB.setParam(i, 'smp', 0); }
+    TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+    if (reopen) reopen();
+  }
+  async function clavierLoop(i, B, reopen, ziChoisi) {
+    if (sliceBusy) return;
+    const zi = ziChoisi == null ? zoneSel(i, B) : ziChoisi, z = B.zones[zi];
+    if (zi < 0 || !z || !B.samples[z.smp] || typeof PADS === 'undefined' || !PADS.ensure || typeof SMP.padSliceTo !== 'function') { setClavier(i, 1, reopen); return; }
+    sliceBusy = true;
+    try {
+      await PADS.ensure();
+      const pb = PADS.banks, srcIdx = pb.findIndex((x) => x && x.id === B.id);
+      const es = ST.ech && typeof ST.ech === 'object' ? ST.ech : null;
+      const target = srcIdx >= 0 ? srcIdx : es ? Math.max(0, Math.min(3, es.bank | 0)) : 0, dst = pb[target];
+      if (!dst) throw new Error('banque de pads indisponible');
+      const start = srcIdx === target ? zi : 0, suite = [];
+      for (let k = 1; k < 4; k++) { const X = pb[(target + k) % 4]; if (X && X !== dst) suite.push(X); }
+      const v = decoupe(), mode = v === 'auto' ? 'attaques' : 'grille', n = v === 'auto' ? 64 : v;
+      const c = await SMP.padSliceTo(B, zi, mode, n, dst, start, suite, true);
+      if (!c) { setClavier(i, 1, null); return; }
+      if (ETAT.kit.v[i].type !== 'sample') TB.setType(i, 'sample');
+      TB.setParam(i, 'bank', dst.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', 0);
+      TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      // le sampler montre la banque qui vient de recevoir les tranches, premier pad de la découpe choisi
+      if (es) { es.bank = target; es.sel = target * 16 + Math.min(15, start); if (i >= 4) es.track = i; }
+      CTRL.saveSoon(); CTRL.audition(i);
+    } catch (e) { console.warn('DÉCOUPE DU SAMPLE → PADS', e); setClavier(i, 1, null); }
+    finally { sliceBusy = false; reopen(); }
+  }
   // KIT → pistes 1–4 : grosse caisse, tom, caisse claire, charleston d'après les noms
   function kitToDrums(B) { const ord = SMP.kitOrder(B); for (let t = 0; t < 4; t++) assign(t, B, ord[t]); toast('KIT « ' + B.name.toUpperCase() + ' » SUR LES PISTES 1–4'); }
   function pick(dir, i) {
@@ -74,13 +117,160 @@ const SONS = (() => {
       B && B.kind === 'kit' && B.zones.length > 1 ? UI.pbtn('KIT → PISTES 1–4', () => { kitToDrums(B); reopen(); }) : null));
     if (B && B.pack) p.append(UI.h('div', { class: 'pop-v' }, 'SOUNDBANK · ' + B.packNom.toUpperCase() + (B.cat ? ' · ' + B.cat : '') + ' · ' + B.zones.length + ' SON' + (B.zones.length > 1 ? 'S' : '')));
     if (!B) return;
-    if (i >= 4) p.append(UI.h('div', { class: 'pop-s' }, 'JEU'), UI.seg([{ n: 'UN ÉCHANTILLON (TRANSPOSÉ)', v: 0 }, { n: 'CLAVIER (ZONES DE LA BANQUE)', v: 1 }], kv.p.map | 0, (v) => { TB.setParam(i, 'map', v); TB.commit(); UI.kitRev++; }));
+    if (i >= 4) {
+      const loop = estLoop(B);
+      // LOAD reste sur la ligne JEU, visible sans faire défiler le panneau ; la découpe choisie juste en dessous s'applique.
+      p.append(UI.h('div', { class: 'pop-s' }, 'JEU'), UI.h('div', { class: 'pop-row' },
+        UI.seg([{ n: 'UN ÉCHANTILLON (TRANSPOSÉ)', v: 0 }, { n: 'CLAVIER (ZONES DE LA BANQUE)', v: 1 }], kv.p.map | 0,
+          (v) => { if (v === 1 && loop) clavierLoop(i, B, reopen); else setClavier(i, v, reopen); }),
+        aUnSon(B) ? UI.pbtn('LOAD', () => clavierLoop(i, B, reopen, zoneSel(i, B))) : null));
+      if (aUnSon(B)) {
+        p.append(UI.h('div', { class: 'pop-s' }, 'DÉCOUPE DU SAMPLE'), UI.seg(DECOUPES, decoupe(), (v) => { ST.sonsDecoupe = v; CTRL.saveSoon(); }));
+      }
+    }
     if (B.zones.length > 1 && !(i >= 4 && kv.p.map === 1)) {
       p.append(UI.h('div', { class: 'pop-s' }, 'ÉCHANTILLON'));
       const g = UI.h('div', { class: 'pk-g smpl' });
       B.zones.slice(0, 128).forEach((z, k) => { const b = UI.pbtn(z.n.toUpperCase().slice(0, 18), () => { TB.setParam(i, 'smp', k); TB.commit(); UI.kitRev++; CTRL.audition(i); [...g.children].forEach((c, j) => c.classList.toggle('on', j === k)); }); b.classList.toggle('on', (kv.p.smp | 0) === k); g.append(b); });
       p.append(g);
     }
+  }
+
+  // ---------- [SAMPLES] arborescence du dossier TAMBOUR/SAMPLES + PRÉCOUTER ----------
+  // Sur iPad : Documents/TAMBOUR/SAMPLES (Capacitor Filesystem, comme ui-dossier.js). Le dossier est
+  // créé s'il manque, pour que les sons y soient déposés depuis l'app Fichiers.
+  // Hors iPad : le bouton CHOISIR LE DOSSIER SAMPLES… demande un dossier au navigateur et en montre
+  // l'arborescence. Toucher un son le charge sur la piste puis le joue ; PRÉCOUTER rejoue la piste.
+  const AUDIO = /\.(wav|wave|aif|aiff|aifc|mp3|ogg|oga|opus|flac|m4a|aac|caf|webm)$/i;
+  const SM_ROOT = 'TAMBOUR/SAMPLES';
+  const smImported = new Map();            // « source|chemin » → id de la banque déjà importée
+  let smProv = null, smTree = null, smLoading = false, smSel = '', smOpen = new Set(), smSeq = 0;
+  const smFS = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) || window.TAMBOUR_FS_ESSAI || null;
+  function smB64(s) {
+    const t = atob(String(s || '')), u = new Uint8Array(t.length);
+    for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k);
+    return u.buffer;
+  }
+  function smFsProvider() {
+    const F = smFS(); if (!F) return null;
+    const pret = Promise.resolve().then(() => F.mkdir({ path: SM_ROOT, directory: 'DOCUMENTS', recursive: true })).catch(() => { /* déjà là */ });
+    return {
+      id: 'fs', kind: 'fs',
+      async list(rel) { await pret; const r = await F.readdir({ path: SM_ROOT + (rel ? '/' + rel : ''), directory: 'DOCUMENTS' }); return (r && r.files) || []; },
+      async get(rel) { await pret; const r = await F.readFile({ path: SM_ROOT + '/' + rel, directory: 'DOCUMENTS' }); return smB64(r && r.data); }
+    };
+  }
+  // arborescence du dossier sur le disque : dossiers puis sons, triés par nom
+  async function smWalk(prov, rel, depth, budget) {
+    let L = []; try { L = await prov.list(rel); } catch (e) { L = []; }
+    const dirs = [], files = [];
+    for (const x of L || []) {
+      const nm = typeof x === 'string' ? x : x && x.name; if (!nm || nm.charAt(0) === '.') continue;
+      const dir = typeof x === 'string' ? !/\.[a-z0-9]+$/i.test(nm) : x.type === 'directory';
+      if (dir) dirs.push(nm); else if (AUDIO.test(nm)) files.push(nm);
+    }
+    const tri = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+    dirs.sort(tri); files.sort(tri);
+    const out = [];
+    for (const d of dirs) {
+      if (++budget.n > 2000 || depth >= 8) break;
+      const r2 = rel ? rel + '/' + d : d;
+      out.push({ name: d, dir: true, rel: r2, kids: await smWalk(prov, r2, depth + 1, budget) });
+    }
+    for (const f of files) out.push({ name: f, dir: false, rel: rel ? rel + '/' + f : f });
+    return out;
+  }
+  // arborescence depuis une liste de chemins (dossier choisi dans le navigateur)
+  function smTreeOf(paths) {
+    const root = { kids: [] };
+    for (const rel of paths.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))) {
+      const seg = rel.split('/'); let n = root, sofar = '';
+      for (let k = 0; k < seg.length; k++) {
+        sofar = sofar ? sofar + '/' + seg[k] : seg[k];
+        const leaf = k === seg.length - 1;
+        let c = n.kids.find((x) => x.name === seg[k] && x.dir === !leaf);
+        if (!c) { c = leaf ? { name: seg[k], dir: false, rel: sofar } : { name: seg[k], dir: true, rel: sofar, kids: [] }; n.kids.push(c); }
+        n = c;
+      }
+    }
+    return root.kids;
+  }
+  function smDraw(nodes, box, i, reopen) {
+    for (const nd of nodes) {
+      if (nd.dir) {
+        const det = UI.h('details', { class: 'sm-d' });
+        det.append(UI.h('summary', { class: 'sm-dir' }, nd.name.toUpperCase()));
+        if (smOpen.has(nd.rel)) det.open = true;
+        det.addEventListener('toggle', () => { if (det.open) smOpen.add(nd.rel); else smOpen.delete(nd.rel); });
+        const kids = UI.h('div', { class: 'sm-kids' });
+        if (nd.kids && nd.kids.length) smDraw(nd.kids, kids, i, reopen); else kids.append(UI.h('div', { class: 'sm-v' }, 'DOSSIER VIDE'));
+        det.append(kids); box.append(det);
+      } else {
+        const b = UI.h('button', { class: 'sm-f' + (smSel === nd.rel ? ' on' : '') }, nd.name.toUpperCase());
+        UI.press(b, { tap: () => smPick(nd.rel, i, reopen) });
+        box.append(b);
+      }
+    }
+  }
+  async function smPick(rel, i, reopen) {
+    if (busy) { toast('IMPORT EN COURS…'); return; }
+    const prov = smProv; if (!prov) return;
+    smSel = rel; busy = true;
+    try {
+      const cle = prov.id + '|' + rel;
+      let B = smImported.has(cle) ? SMP.get(smImported.get(cle)) : null;
+      if (!B) {
+        toast('LECTURE · ' + rel.toUpperCase());
+        const data = await prov.get(rel);
+        const out = await SMP.importFiles([{ name: rel, get: async () => data }], { progress: (t) => toast(t) });
+        B = out && out[0]; if (!B) throw new Error('aucun son lisible');
+        smImported.set(cle, B.id);
+      }
+      assign(i, B); CTRL.audition(i);
+    } catch (e) { toast('ÉCHANTILLON ILLISIBLE : ' + String(e.message || e).toUpperCase()); console.warn(e); }
+    finally { busy = false; reopen(); }
+  }
+  function smPickFolder(reopen) {
+    const inp = UI.h('input', { type: 'file', multiple: true, accept: ACCEPT, style: 'display:none' });
+    inp.webkitdirectory = true; inp.setAttribute('webkitdirectory', '');
+    inp.addEventListener('change', () => {
+      const aud = [...inp.files].filter((f) => AUDIO.test(f.name)); inp.remove();
+      if (!aud.length) { toast('AUCUN SON DANS CE DOSSIER'); return; }
+      const map = new Map();
+      for (const f of aud) {
+        const parts = String(f.webkitRelativePath || f.name).split('/').filter(Boolean);
+        if (parts.length > 1) parts.shift();            // retire le nom du dossier choisi
+        map.set(parts.join('/'), f);
+      }
+      const id = 'local' + (++smSeq);
+      smProv = { id, kind: 'local', get: async (rel) => { const f = map.get(rel); if (!f) throw new Error('fichier absent'); return await f.arrayBuffer(); } };
+      smTree = smTreeOf([...map.keys()]); smSel = ''; smOpen = new Set(); reopen();
+    });
+    document.body.append(inp); inp.click();
+  }
+  function samplesUI(p, i, reopen) {
+    const kv = ETAT.kit.v[i]; if (kv.type !== 'sample') return;
+    const F = smFsProvider(); if (!smProv && F) smProv = F;
+    if (smProv && !smTree && !smLoading) {
+      const prov = smProv; smLoading = true;
+      smWalk(prov, '', 0, { n: 0 })
+        .then((t) => { if (smProv === prov) smTree = t; })
+        .catch((e) => { if (smProv === prov) smTree = []; console.warn('dossier SAMPLES', e); })
+        .finally(() => { smLoading = false; try { reopen(); } catch (e) { /* panneau fermé */ } });
+    }
+    const rf = UI.h('button', { class: 'sm-r' }, 'RAFRAÎCHIR');
+    UI.press(rf, { tap: () => { smProv = smFsProvider() || smProv; smTree = null; smLoading = false; reopen(); } });
+    p.append(UI.h('div', { class: 'sm-hd' }, UI.h('div', { class: 'pop-s' }, 'SAMPLES · TAMBOUR/SAMPLES'), rf));
+    const box = UI.h('div', { class: 'sm-tree' });
+    if (smTree && smTree.length) smDraw(smTree, box, i, reopen);
+    else if (!smProv) box.append(UI.h('div', { class: 'sm-v' }, 'Dossier TAMBOUR/SAMPLES indisponible ici : choisissez le dossier « samples » sur l’appareil.'));
+    else if (smLoading) box.append(UI.h('div', { class: 'sm-v' }, 'LECTURE DU DOSSIER SAMPLES…'));
+    else box.append(UI.h('div', { class: 'sm-v' }, 'AUCUN SON DANS TAMBOUR/SAMPLES (WAV, AIFF, MP3, OGG, FLAC…)'));
+    p.append(box);
+    const row = UI.h('div', { class: 'pop-row' });
+    row.append(UI.pbtn('▶ PRÉCOUTER', () => CTRL.audition(i)));
+    if (!F) row.append(UI.pbtn('CHOISIR LE DOSSIER SAMPLES…', () => smPickFolder(reopen)));
+    p.append(row, UI.h('div', { class: 'sm-cur' }, smSel ? 'SON · ' + smSel.toUpperCase() : 'AUCUN SON CHOISI DANS LE DOSSIER'));
   }
 
   // ---------- SONS DnB : générateur de basses Drum & Bass (moteur/dnb-presets.js) ----------
@@ -149,5 +339,5 @@ const SONS = (() => {
     };
     draw(); return { el: box, frame: draw };
   }
-  return { engineRow, bankUI, dnbUI, importTo, assign, kitToDrums, pick, dropZone, manager, presetPicker };
+  return { engineRow, bankUI, dnbUI, samplesUI, importTo, assign, kitToDrums, pick, dropZone, manager, presetPicker };
 })();

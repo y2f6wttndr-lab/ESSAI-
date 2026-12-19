@@ -55,7 +55,7 @@ html[data-metal="anodise"] {
 }
 .scr.pistes .strip .sfader .fzone .fplate { display: none !important; }
 /* la fente garde en fond le démasquage de la piste : couleur = FREQ. ciblée (var --led), intensité = GAIN (var --ledk,
-   presque éteinte en atténuation, vive en boost) ; par-dessus, le VU-mètre (.fvu) monte dans la couleur de la piste */
+   presque éteinte en atténuation, vive en boost) ; par-dessus, le VU-mètre (.fvu) monte dans la couleur de la matrice */
 .scr.pistes .strip .sfader .fled {
   display: block !important; position: absolute; left: 38px; top: 26px; width: 8px; height: 134px; border-radius: 4px;
   pointer-events: none; z-index: 1;

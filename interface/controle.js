@@ -19,7 +19,8 @@ const ST = {
   kbZone: 1, kbZonePage: 0, kbPin: 0, kbCouleur: 'note', auTool: 0, auLay: null, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],   // auLay = couche d'automation armée {i,k}
   clavSeq: 0, clavSeqPage: 0,   // [SÉQUENCEUR 32 PAS] page CLAVIER du SMC : 0 = clavier 32 notes, 1 = les 32 pas de la piste (page 0 = pas 1–32, 1 = 33–64)
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false, linkRole: 'bi',   // [LINK] 'bi' = bidirectionnel (défaut), 'maitre' = cet iPad décide, 'esclave' = il obéit
-  pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
+  sonsDecoupe: 'auto',   // [LOOP → PADS] découpe du loop en CLAVIER : 'auto' (attaques analysées) ou 2, 4, 8, 16, 32, 64 morceaux égaux
+  pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role', cubeCols: null,
   listeners: [], dirty: false
 };
 const CTRL = (() => {
@@ -84,6 +85,8 @@ const CTRL = (() => {
         // comme les molettes ambre de l'écran (page virtuelle « COUCHE n » de relabel) ; les autres n'ont pas de cible.
         if ((ST.edGrid | 0) === 4) return (+a[1] | 0) < 3 ? { kind: 'ly', n: +a[1] | 0 } : null;
         const pgs = PARAMS.pages(ST.sel), pg = pgs[Math.min(ST.page, pgs.length - 1)], key = pg.k[+a[1]];
+        // clé déjà qualifiée (pad:… pour une tranche, ou @…/…) : cible directe, sinon réglage de la piste
+        if (key && key.indexOf(':') >= 0) return resolve(key);
         return key ? { kind: 'p', i: ST.sel, key } : null;
       }
       // [PAGES GLOBALES] « fx:#shuf » n'est pas un réglage du kit : le dièse renvoie à une cible résolue par son
@@ -181,6 +184,24 @@ const CTRL = (() => {
       if (src !== 'auto') ST.lastTouch = { id, t: performance.now() };
       if (src !== 'midi' && typeof MIDI !== 'undefined') MIDI.uncatch(r);
       emit('value', id); if (src === 'midi') commitSoon(600);
+    },
+    // [MOLETTES DU SMC · SÉQUENCEUR] un cran d'encodeur relatif = un pas de la cible discrète
+    // (LONGUEUR, RÉSOLUTION, SENS, PROBABILITÉ, RATCHET, DURÉE, ACCENT…). Passer par set01() / from01()
+    // annulait ce pas quand l'écart d'un état au suivant dépasse le delta d'un cran (0,5/64 en absolu).
+    step(id, dir) {
+      const r = resolve(id); if (!r) return;
+      const s = dir > 0 ? 1 : dir < 0 ? -1 : 0; if (!s) return;
+      if (r.kind === 'sq') {
+        const E = (typeof MODES !== 'undefined' && MODES.encSet) ? MODES.encSet(r.set)[r.n] : null;
+        if (!E) return;
+        if (typeof AUTO !== 'undefined' && AUTO.before) AUTO.before(id, r);
+        E.d(s);
+        ST.lastTouch = { id, t: performance.now() };
+        emit('value', id);
+        commitSoon(300);
+        return;
+      }
+      this.set01(id, this.get01(id) + s / 64, 'midi');
     },
     // valeur écrite par un modulateur (arpège, cible de réglage) : appliquée sans toucher à l'automation, à
     // l'historique ni au MIDI learn — c'est une modulation, pas un geste de l'utilisateur
@@ -337,6 +358,9 @@ const CTRL = (() => {
     }
     emit('state', id); saveSoon();
   }
+  function syncMidiTrack(old, n) {
+    if (TB.S.midi.mode === 0) { TB.S.midi.target = n; if (typeof MIDI !== 'undefined') MIDI.retarget(old, n); }
+  }
   function select(n) {
     const old = ST.sel; if (n === old) return;
     // [MATRICE · MOLETTES SÉQUENCEUR] changer de piste ne rend JAMAIS les molettes au moteur audio quand le mode
@@ -344,7 +368,13 @@ const CTRL = (() => {
     // réglages du pas · CHAÎNE : ses 4 réglages). ST.seqPots ne dépend pas de la piste, il survit à la sélection ;
     // seul setGm / EFFETS / reglagesSon(force) le change.
     ST.sel = n; ST.page = 0; ST.fxMode = false;
-    if (TB.S.midi.mode === 0) { TB.S.midi.target = n; if (typeof MIDI !== 'undefined') MIDI.retarget(old, n); }
+    syncMidiTrack(old, n);
+  }
+  // [MATRICE] toucher une rangée choisit sa piste sans remettre la page de molettes à zéro (SEQ : NOTES DE LA RANGÉE) ;
+  // le routage MIDI suit quand même la nouvelle piste.
+  function pickTrack(n) {
+    n = n | 0; if (n < 0 || n > 7 || n === ST.sel) return;
+    const old = ST.sel; ST.sel = n; syncMidiTrack(old, n);
   }
   function syncMutesFromUI() { applyMutes(); }
   function applyMutes() {
@@ -395,7 +425,7 @@ const CTRL = (() => {
     if (kv.type === 'nappe') { const sn = kv.style && TB_STYLES.NSTY[kv.style] ? TB_STYLES.NSTY[kv.style].n : ''; return kv.preset || (sn ? 'NAPPE · ' + sn.toUpperCase() : ['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase()); }
     return kv.preset || (['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase());
   };
-  api.presetStep = presetStep; api.select = select; api.applyMutes = applyMutes; api.syncFromPattern = syncFromPattern; api.audition = audition;
+  api.presetStep = presetStep; api.select = select; api.pickTrack = pickTrack; api.applyMutes = applyMutes; api.syncFromPattern = syncFromPattern; api.audition = audition;
   api.anySolo = () => ST.solo.some((x) => x);
   api.mutedNow = (i) => !!TB.S.pat.t[i].mute;
 
@@ -481,9 +511,9 @@ const CTRL = (() => {
   function saveUI() {
     try {
       const o = { sel: ST.sel, smc: ST.smc, smcNames: ST.smcNames, styles: ST.styles, chars: ST.chars, light: ST.light, autoSmc: ST.autoSmc, smcProfile: ST.smcProfile, smcSwap: ST.smcSwap,
-        clockIn: ST.clockIn, clockOut: ST.clockOut, linkRole: ST.linkRole, userMute: ST.userMute, kbZone: ST.kbZone, kbZonePage: ST.kbZonePage, kbPin: ST.kbPin, kbCouleur: ST.kbCouleur, auView: ST.auView, ctrls: ST.ctrls, ledMode: ST.ledMode, ledHold: ST.ledHold, pfxPage: ST.pfxPage, metro: ST.metro, clavSeq: ST.clavSeq, clavSeqPage: ST.clavSeqPage,
+        clockIn: ST.clockIn, clockOut: ST.clockOut, linkRole: ST.linkRole, userMute: ST.userMute, kbZone: ST.kbZone, kbZonePage: ST.kbZonePage, kbPin: ST.kbPin, kbCouleur: ST.kbCouleur, auView: ST.auView, ctrls: ST.ctrls, ledMode: ST.ledMode, ledHold: ST.ledHold, pfxPage: ST.pfxPage, metro: ST.metro, clavSeq: ST.clavSeq, clavSeqPage: ST.clavSeqPage, sonsDecoupe: ST.sonsDecoupe,
         mpage: ST.mpage, mixBank: ST.mixBank, tips: ST.tips, barBas: ST.barBas, hideT: ST.hideT, projet: ST.projet, ecran: ST.ecran, grille: ST.grille, onde: ST.onde, fxView: ST.fxView, fxEng: ST.fxEng, netOut: ST.netOut, persoId: ST.persoId, knobXY: ST.knobXY, xyA: ST.xyA, xyHold: ST.xyHold, p4mode: ST.p4mode, p4b: ST.p4b, ecranStyle: ST.ecranStyle, ech: ST.ech, kbOct: ST.kbOct, jeu: ST.jeu, netMode: ST.netMode, quatreAuto: ST.quatreAuto, padMirror: ST.padMirror,
-        entrees: ST.entrees, veille: ST.veille, facade: ST.facade, fondEcran: ST.fondEcran,   // options SANS MIDI, veille de l'iPad, couleur de façade, fond des écrans
+        entrees: ST.entrees, veille: ST.veille, facade: ST.facade, fondEcran: ST.fondEcran, cubeCols: ST.cubeCols,   // options SANS MIDI, veille de l'iPad, couleur de façade, fond des écrans, couleurs de l'écran 3D
         fre: ST.fre,                                                  // FREDONNE : entrée micro choisie, rôle, gain, sons appris
         p4selAlt: ST.p4selAlt,
         maps: typeof MIDI !== 'undefined' ? MIDI.exportMaps() : [] };
@@ -493,7 +523,7 @@ const CTRL = (() => {
   function loadUI() {
     try {
       const s = STORE.lireTexte(KEY); if (!s) return false; const o = JSON.parse(s);
-      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'linkRole', 'userMute', 'kbZone', 'kbZonePage', 'kbPin', 'kbCouleur', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fondEcran', 'fre', 'padMirror', 'clavSeq', 'clavSeqPage']) if (o[k] != null) ST[k] = o[k];
+      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'linkRole', 'userMute', 'kbZone', 'kbZonePage', 'kbPin', 'kbCouleur', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fondEcran', 'cubeCols', 'fre', 'padMirror', 'clavSeq', 'clavSeqPage', 'sonsDecoupe']) if (o[k] != null) ST[k] = o[k];
       // [ROTATION] une seule fois : les copies installées avant la rotation automatique gardaient p4mode 'oui'
       // (portrait forcé, y compris à plat). On repasse ce réglage en AUTO pour que l'iPad puisse pivoter ;
       // ensuite le choix de l'utilisateur (AUTO / TOUJOURS / JAMAIS) reste tel quel.
@@ -526,6 +556,7 @@ const CTRL = (() => {
     if (!coul(ST.ecran)) ST.ecran = '8 BITS';
     const c = coul(ST.ecran), r = document.documentElement.style;
     r.setProperty('--amb', c[0]); r.setProperty('--amb-rgb', c[1]);
+    if (typeof CUBECOL !== 'undefined' && CUBECOL.apply) CUBECOL.apply();   // [COULEURS ÉCRANS] le vert suit la couleur de l'écran
     if (typeof CRT !== 'undefined') CRT.apply();   // style de l'écran (CRT 80, 8 BITS)
   };
   // [FOND ÉCRAN] couleur de fond commune à tous les écrans de l'interface (grand écran, RÉGLAGES, CLAVIER, EFFETS,

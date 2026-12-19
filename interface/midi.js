@@ -114,7 +114,9 @@ const MIDI = (() => {
     if (ch === Mi.drumCh && NOTEMAP[note] != null) return { i: NOTEMAP[note], gm: 1 };
     if (tg != null && tg >= 0 && tg < 8) return { i: tg };
     if (Mi.mode === 1 && ch >= 1 && ch <= 8) return { i: ch - 1 };
-    return { i: Mi.target };
+    // [PISTE CHOISIE] la sélection affichée fait foi : une rangée de la matrice COUCHES/SEQ ou un chargement
+    // de projet peut changer ST.sel sans repasser par CTRL.select ; on ne dépend plus de Mi.target seul.
+    return { i: (typeof ST !== 'undefined' && ST && ST.sel != null) ? (ST.sel | 0) : Mi.target };
   }
   function state(k) { let s = src.get(k); if (!s) { s = { sus: 0, susT: new Set(), pb: 0, mw: 0, pbT: new Set(), mwT: new Set() }; src.set(k, s); } return s; }
 
@@ -312,6 +314,13 @@ const MIDI = (() => {
     if (m.mode === 'rel1' || m.mode === 'rel2') {
       const r = ev.raw, d = m.mode === 'rel1' ? (r < 64 ? r : -(r - 64)) : (r < 64 ? r : r - 128);
       if (!d) return;
+      // [MOLETTES DU SMC · MOTIF / SEQ / CHAÎNE] cible discrète du séquenceur : un cran = un vrai pas
+      // (LONGUEUR, RÉSOLUTION, SENS, PROBABILITÉ, RATCHET, DURÉE, ACCENT, POSITION, COPY…).
+      const rk = CTRL.resolve(tgt);
+      if (rk && rk.kind === 'sq') {
+        CTRL.step(tgt, Math.sign(d));
+        return;
+      }
       const a = Math.min(lo, hi), b = Math.max(lo, hi), steps = meta.type === 'enum' || meta.type === 'int' ? PARAMS.count(meta) : 0;
       if (steps && steps <= 32) {
         m.acc = (m.acc || 0) + d; const need = 3;
@@ -506,7 +515,13 @@ const MIDI = (() => {
     }
     if (ev.type === 'cc') {
       if (ev.num >= 16 && ev.num <= 23) {
-        const n = ev.num - 16, s = ev.raw < 64 ? ev.raw : -(ev.raw - 64), id = PAGES.vpot(page, n, s);
+        // [MOLETTES DU SMC ⇄ PETITS ÉCRANS] les 8 molettes suivent TOUJOURS la page affichée à l'écran
+        // (celle dont les 8 petits écrans affichent la cible et la valeur), même quand le SMC est en
+        // « mode clavier » ou réglé en « second » avec sa propre page : sinon ses molettes réglaient
+        // un autre réglage que celui montré par les écrans. PAGES.vpot et PAGES.vpotInfo partagent la
+        // même règle (page courante, ou séquenceur si le mode MOTIF / SEQ / CHAÎNE prend les molettes),
+        // donc les molettes restent systématiquement aux paramètres affichés.
+        const n = ev.num - 16, s = ev.raw < 64 ? ev.raw : -(ev.raw - 64), id = PAGES.vpot(PAGES.cur(), n, s);
         if (id) apply(SMC.vpot[n], ev, id);
         return true;
       }
@@ -531,7 +546,8 @@ const MIDI = (() => {
       return true;
     }
     if (n <= 31) { PAGES.button(page, n, ev.on, d.key); return true; }
-    if (n <= 39) { if (ev.on) PAGES.push(page, n - 32); return true; }
+    // le V-pot poussé remet par défaut le réglage affiché par le petit écran de même rang (même page que la molette)
+    if (n <= 39) { if (ev.on) PAGES.push(PAGES.cur(), n - 32); return true; }
     return false;
   }
 

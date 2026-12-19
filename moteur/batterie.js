@@ -42,7 +42,7 @@ const ALGOS=[
  {id:'karplus',n:'Karplus',        fam:'perc',  modes:['Doux','Standard','Drum'],p:['Edge','Twang'],rg:[80,900]},
  {id:'nhat',   n:'Noise hat',      fam:'hat',   modes:['White','Metallic','Pulse stack'],p:['Env amt','Attack'],mul:1},
  {id:'ntone',  n:'Noise/tone',     fam:'hat',   modes:['Cloche','Cluster','FM'],p:['Env amt','Mix'],mul:1},
- {id:'achat',  n:'Acoustic hats',  fam:'hat',   modes:['Closed','Open','Ride'],p:['Sample rate','Attack'],mul:1},
+ {id:'achat',  n:'Acoustic hats',  fam:'hat',   modes:['Closed','Open','Ride'],p:['Brillance','Réso'],mul:1},
  {id:'clap',   n:'Clap',           fam:'clap',  modes:['808','Mains','Foule'],p:['Salves','Écart'],rg:[500,2600]},
  {id:'snap',   n:'Snap',           fam:'snap',  modes:['Doigts','Langue','Rim'],p:['Brillance','Corps'],rg:[700,4500]},
  {id:'metal',  n:'Métal',          fam:'metal', modes:['Cloche','Tôle','Ressort','Gong'],p:['Inharm.','Brillance'],rg:[70,1800]},
@@ -100,11 +100,15 @@ function noiseTone(o,n,m,P,tau,mu){const T=tau*.8,mix=P.p2,amt=P.p1,h=BQ('hp',40
   else{ph[1]+=1530*mu/SR;ph[1]-=ph[1]|0;const md=Math.sin(TP*ph[1])*3*Math.exp(-t/(T*.5+.005));ph[0]+=980*mu/SR;ph[0]-=ph[0]|0;tone=Math.sin(TP*ph[0]+md);}
   o[i]=(tone*(1-mix)+h(rnd())*mix)*hatEnv(t,T,.002,amt);}}
 const acT=(m,tau)=>m==0?Math.min(tau,.15)*.5+.01:m==1?tau*1.2+.05:tau*2+.3;
-function acHat(o,n,m,P,tau,mu){const T=acT(m,tau),att=P.p2*.05,hold=1+Math.floor((1-P.p1)*16),
- F=(m==2?[2400,3900,5300,7600,9800]:[3200,4800,6400,8900,11300]).map(f=>BQ('bp',Math.min(f*mu,18000),m==2?6:3.5)),hp=BQ('hp',m==2?1500:2600,.7),ph=new Float64Array(3),BELL=[512,1287,2033];let held=0;
+// Hi-hat acoustique : p1 = brillance (coupure du passe-haut et échelle des bandes), p2 = résonance (Q des bandes).
+// L'attaque est fixe et très courte ; le clic, le bruit ajouté, la saturation et le lo-fi restent dans layers().
+function acHat(o,n,m,P,tau,mu){const T=acT(m,tau),att=.0015,br=clamp(P.p1),rs=clamp(P.p2),
+ brk=Math.pow(2,(br-.5)*1.3),hpf=(m==2?1500:2600)*Math.pow(2,(br-.5)*2.2),q=(m==2?2.2:1.2)+rs*6.5,
+ F=(m==2?[2400,3900,5300,7600,9800]:[3200,4800,6400,8900,11300]).map(f=>BQ('bp',Math.min(f*mu*brk,18000),q)),
+ hp=BQ('hp',Math.min(hpf,18000),.7),ph=new Float64Array(3),BELL=[512,1287,2033];
  for(let i=0;i<n;i++){const t=i/SR,w=rnd();let x=0;for(const f of F)x+=f(w);x=hp(x)*.6+w*(m==0?.12:.07);
   if(m==2)for(let k=0;k<3;k++){ph[k]+=BELL[k]*mu/SR;ph[k]-=ph[k]|0;x+=Math.sin(TP*ph[k])*.18*Math.exp(-t/(T*1.4));}
-  if(i%hold==0)held=x*(att>0?Math.min(1,t/att):1)*Math.exp(-t/T);o[i]=held;}}
+  o[i]=x*Math.min(1,t/att)*Math.exp(-t/T);}}
 
 /* ---------------- nouveaux algorithmes ---------------- */
 // CLAP : plusieurs salves de bruit filtré décalées de quelques ms, puis une queue
@@ -181,7 +185,7 @@ function zap(o,n,m,P,tau,f0){const sw=P.p1,sh=P.p2;let ph=0;
 function lenFor(P,tau){const id=ALGOS[P.algo].id,m=P.mode;let s=tau*7+.03;
  if(id=='slap')s+=P.p1*1.5;
  else if(id=='nhat')s=tau*.6*7+.03;else if(id=='ntone')s=tau*.8*7+.03;
- else if(id=='achat')s=acT(m,tau)*(m==2?1.4:1)*5+.03+P.p2*.05;
+ else if(id=='achat')s=acT(m,tau)*(m==2?1.4:1)*5+.03;
  else if(id=='metal')s=tau*(m==3?2.2:1.2)*6+.05;
  else if(id=='bois')s=Math.max(.08,tau*(m==2?6:m==3?4:1.5)*1.6)+.03;
  else if(id=='clap')s=(.02+P.p2*.1)+(.012+tau*.55)*6;

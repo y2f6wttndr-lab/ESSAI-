@@ -69,14 +69,73 @@ const SKIN = (() => {
       if (n) { const t = UI.src(n); if (t !== s0) im.setAttribute('src', t); }
     });
   }
+  // [ENREGISTRER LE SKIN] copie complète de l'apparence en cours : skin + tous les réglages d'APPARENCE.
+  // Les champs sont rangés dans S.app (rétrocompatible : un skin perso ancien n'a pas de champ app).
+  function snapApp() {
+    const cs = getComputedStyle(document.documentElement), clone = (v) => (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v;
+    return {
+      facade: ST.facade || '', p4mode: ST.p4mode || 'auto', p4b: ST.p4b | 0, hideT: ST.hideT ? clone(ST.hideT) : null,
+      ecran: ST.ecran || '', fondEcran: ST.fondEcran || '', ecranStyle: ST.ecranStyle || '',
+      grille: ST.grille || 'petite', onde: ST.onde || 'oui', barBas: ST.barBas !== false, light: !!ST.light, veille: ST.veille !== false,
+      cubeCols: ST.cubeCols ? clone(ST.cubeCols) : null,
+      metal: (typeof METAL !== 'undefined' && METAL.cur) ? METAL.cur() : '',
+      amb: cs.getPropertyValue('--amb').trim(), ambRgb: cs.getPropertyValue('--amb-rgb').trim(),
+      colors: (typeof COLORS !== 'undefined' && COLORS.current) ? Object.assign({}, COLORS.current) : null
+    };
+  }
+  function setFacade(c) {
+    const R = document.documentElement;
+    if (c) { R.style.setProperty('--facade', c); R.classList.add('facade-teinte'); }
+    else { R.style.removeProperty('--facade'); R.classList.remove('facade-teinte'); }
+  }
+  function applyApp(A, S) {
+    if (!A || typeof A !== 'object') return;
+    const R = document.documentElement, has = (k) => Object.prototype.hasOwnProperty.call(A, k);
+    // 1. valeurs ST (repli sur les défauts)
+    if (has('facade')) ST.facade = A.facade || '';
+    if (has('p4mode')) ST.p4mode = A.p4mode || 'auto';
+    if (has('p4b')) ST.p4b = A.p4b | 0;
+    if (has('hideT')) ST.hideT = A.hideT ? A.hideT.slice() : null;
+    if (has('ecran')) ST.ecran = A.ecran || '';
+    if (has('fondEcran')) ST.fondEcran = A.fondEcran || '';
+    if (has('ecranStyle')) ST.ecranStyle = A.ecranStyle || '';
+    if (has('grille')) ST.grille = A.grille || 'petite';
+    if (has('onde')) ST.onde = A.onde || 'oui';
+    if (has('barBas')) ST.barBas = A.barBas !== false;
+    if (has('light')) ST.light = !!A.light;
+    if (has('veille')) ST.veille = A.veille !== false;
+    if (has('cubeCols')) ST.cubeCols = A.cubeCols ? JSON.parse(JSON.stringify(A.cubeCols)) : null;
+    // 2. appliquer les styles et les modules
+    if (has('facade')) setFacade(ST.facade);
+    if (has('ecran') && typeof CTRL !== 'undefined' && CTRL.applyEcran) CTRL.applyEcran();
+    if (has('ecranStyle') && typeof CRT !== 'undefined') CRT.apply();
+    if (has('fondEcran') && typeof CTRL !== 'undefined' && CTRL.applyFondEcran) CTRL.applyFondEcran();
+    if (has('cubeCols') && typeof CUBECOL !== 'undefined') CUBECOL.apply();
+    if (A.metal && typeof METAL !== 'undefined' && METAL.set) METAL.set(A.metal);
+    if (A.colors && typeof COLORS !== 'undefined' && COLORS.import) COLORS.import(A.colors);
+    // 3. réappliquer l'apparence exacte capturée : les variables du skin et l'accent effectif priment sur les modules
+    if (S && S.vars) for (const v in S.vars) R.style.setProperty(v, S.vars[v]);
+    if (A.amb) R.style.setProperty('--amb', A.amb);
+    if (A.ambRgb) R.style.setProperty('--amb-rgb', A.ambRgb);
+    if (has('light')) document.body.classList.toggle('leger', !!ST.light);
+    if (has('barBas')) document.body.classList.toggle('barre-bas', ST.barBas !== false);
+    if (has('veille')) {
+      try { const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif; if (P && P.veille) P.veille({ bloquee: !!ST.veille }); } catch (e) { /* rien */ }
+    }
+    if (typeof QUATRE !== 'undefined') QUATRE.check();
+    if (typeof CTRL !== 'undefined' && CTRL.saveSoon) CTRL.saveSoon();
+    if (typeof UI !== 'undefined') UI.kitRev = (UI.kitRev || 0) + 1;
+  }
   function apply(id, demarrage) {
     const S = get(id), R = document.documentElement, avant = cur; cur = S.id; try { STORE.ecrireTexte(KEY, cur); } catch (e) { /* rien */ }
     // [PORTRAIT] quitter la façade : le mode 4 PISTES qu'elle avait forcé revient à AUTO (sinon l'app reste en portrait)
     if (avant === 'faceplate' && cur !== 'faceplate' && typeof ST !== 'undefined' && ST.p4mode === 'oui') { ST.p4mode = 'auto'; if (typeof CTRL !== 'undefined') CTRL.saveSoon(); }
-    setPack(S.pack || null);
+    // [ENREGISTRER LE SKIN] un skin perso peut référencer le pack d'images généré dont il vient (packId)
+    const P = S.pack || (S.packId ? (window.TB_PACKS || []).find((p) => p && p.id === S.packId) : null) || null;
+    setPack(P);
     // un skin généré choisit aussi l'écran (couleur et style) ; on peut les changer ensuite dans RÉGLAGES › PAGES DU SMC
-    if (!demarrage && S.pack && (S.pack.ecran || S.pack.ecranStyle) && typeof CTRL !== 'undefined') {
-      if (S.pack.ecran) ST.ecran = S.pack.ecran; if (S.pack.ecranStyle) ST.ecranStyle = S.pack.ecranStyle; CTRL.saveSoon(); UI.kitRev++;
+    if (!demarrage && P && (P.ecran || P.ecranStyle) && typeof CTRL !== 'undefined') {
+      if (P.ecran) ST.ecran = P.ecran; if (P.ecranStyle) ST.ecranStyle = P.ecranStyle; CTRL.saveSoon(); UI.kitRev++;
     }
     CL.forEach((c) => R.classList.toggle(c, c === S.base));
     VARS.forEach(([v]) => R.style.removeProperty(v)); R.style.removeProperty('--sk-img'); R.style.removeProperty('--amb');
@@ -85,14 +144,19 @@ const SKIN = (() => {
     else if (typeof CTRL !== 'undefined' && CTRL.applyEcran) CTRL.applyEcran();   // la couleur d'écran choisie reste
     if (typeof CTRL !== 'undefined' && CTRL.applyFondEcran) CTRL.applyFondEcran();   // le fond d'écran choisi reste
     if (S.img) R.style.setProperty('--sk-img', 'url(' + S.img + ')');
+    if (S.app) applyApp(S.app, S);   // copie complète : écran, fond, façade, couleurs 3D, métal, disposition, couleurs RVB…
     // [PORTRAIT] la façade n'écrit plus p4mode dans les réglages : sa classe sk-faceplate suffit à ui-quatre.js
     if (typeof QUATRE !== 'undefined') QUATRE.check();   // le nouveau skin s'applique tout de suite (portrait ou paysage)
   }
   async function boot() {
-    try { cur = STORE.lireTexte(KEY) || 'photo'; } catch (e) { cur = 'photo'; }
-    apply(cur, true);   // tout de suite (skins fournis), puis une seconde fois quand les skins perso sont lus
+    let voulu = 'photo';
+    try { voulu = STORE.lireTexte(KEY) || 'photo'; } catch (e) { voulu = 'photo'; }
+    // [SKINS PERSO] si le skin retenu n'est pas encore lu (document « skins »), on applique un skin fourni
+    // sans écraser la clé : sinon apply() remplacerait l'id du skin perso par « photo » avant sa lecture.
+    if (get(voulu).id === voulu) { cur = voulu; apply(voulu, true); }
+    else { apply('photo', true); try { STORE.ecrireTexte(KEY, voulu); } catch (e) { /* rien */ } }
     try { const d = await TB.lib.doc.get('skins'); if (Array.isArray(d)) mine = d; } catch (e) { /* rien */ }
-    apply(cur, true);
+    apply(voulu, true);
   }
   function copy(id, name) {
     const S = get(id), cs = getComputedStyle(document.documentElement), vars = Object.assign({}, S.vars || {});
@@ -100,8 +164,17 @@ const SKIN = (() => {
     const C = { id: 's' + Date.now().toString(36), n: String(name || S.n + ' (COPIE)').toUpperCase().slice(0, 28), base: S.base || 'sk-plat', d: 'Skin perso, copié de ' + S.n + '.', vars, img: S.img || '' };
     mine.push(C); persist(); return C;
   }
-  function edit(id, o) { const S = mine.find((s) => s.id === id); if (!S) return; if (o.vars) S.vars = Object.assign({}, S.vars, o.vars); if (o.img != null) S.img = o.img; if (o.base) S.base = o.base; persist(); if (cur === id) apply(id); }
+  // [ENREGISTRER LE SKIN] nouveau skin perso = copie complète de l'apparence en cours (skin + tout APPARENCE)
+  function saveComplete(fromId, name) {
+    const S = get(fromId), cs = getComputedStyle(document.documentElement), vars = Object.assign({}, S.vars || {});
+    VARS.forEach(([v]) => { const x = cs.getPropertyValue(v).trim(); if (x) vars[v] = x; });
+    const packId = S.pack ? S.pack.id : (S.packId || '');
+    const C = { id: 's' + Date.now().toString(36), n: String(name || (S.n + ' (PERSO)')).toUpperCase().slice(0, 28), base: S.base || '',
+      d: 'Skin perso, copie complète de ' + S.n + ' : skin, écrans, couleurs et disposition.', vars, img: S.img || '', packId, app: snapApp() };
+    mine.push(C); persist(); return C;
+  }
+  function edit(id, o) { const S = mine.find((s) => s.id === id); if (!S) return; if (o.vars) S.vars = Object.assign({}, S.vars, o.vars); if (o.img != null) S.img = o.img; if (o.base != null) S.base = o.base; persist(); if (cur === id) apply(id); }
   function del(id) { mine = mine.filter((s) => s.id !== id); persist(); if (cur === id) apply('photo'); }
   setTimeout(boot, 0);
-  return { BUILT, VARS, apply, copy, edit, del, list: all, get, cur: () => cur, reparerPortrait, isMine: (id) => mine.some((s) => s.id === id) };
+  return { BUILT, VARS, apply, copy, saveComplete, edit, del, list: all, get, cur: () => cur, reparerPortrait, isMine: (id) => mine.some((s) => s.id === id) };
 })();

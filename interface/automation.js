@@ -285,7 +285,7 @@ const AUTO = (() => {
       const c = canon(r); if (!c || !automatable(c)) return;
       const v = CTRL.get01(c); if (isFinite(v)) pre.set(c, v);
     };
-    const addKey = (k, fx) => { if (!k) return; if (fx) add('fx:' + k); else add('p:' + i + ':' + k); };
+    const addKey = (k, fx) => { if (!k) return; if (fx) add('fx:' + k); else add(k.indexOf(':') >= 0 ? k : 'p:' + i + ':' + k); };
     try { for (const pg of PARAMS.pages(i)) for (const k of pg.k) addKey(k, false); } catch (e) { /* rien */ }
     try { for (const pg of PARAMS.trackFxPages(i)) for (const k of pg.k) addKey(k, false); } catch (e) { /* rien */ }
     try { for (const pg of PARAMS.FXPAGES) for (const k of pg.k) addKey(k, true); } catch (e) { /* rien */ }

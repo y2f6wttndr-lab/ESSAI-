@@ -107,6 +107,20 @@ html.p4 .ed-inner.sons > .ed-sons { order: 2; flex: 1; min-height: 0; height: au
 .ed-sons .pop-x { border-color: rgba(var(--amb-rgb),.55); background: rgba(0,0,0,.25); color: var(--amb); }
 .ed-sons .pop-x:active { background: var(--amb); color: #170F06; }
 .ed-sons input.txt { background: rgba(0,0,0,.28); border-color: rgba(var(--amb-rgb),.55); color: #F2C27A; }
+/* [SAMPLES] arborescence du dossier TAMBOUR/SAMPLES et touche PRÉCOUTER, dans la colonne de droite du panneau SONS */
+.ed-sons .sm-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-sons .sm-r { background: rgba(var(--amb-rgb),.06); border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 4px; color: #F2C27A; font: 700 9px var(--lbl); letter-spacing: .06em; padding: 3px 7px; cursor: pointer; }
+.ed-sons .sm-tree { max-height: 210px; overflow-y: auto; overflow-x: hidden; border: 1px solid rgba(var(--amb-rgb),.35); border-radius: 4px; padding: 4px 6px; background: rgba(0,0,0,.22); color: #F2C27A; font: 700 11px var(--lbl); letter-spacing: .04em; box-sizing: border-box; }
+.ed-sons .sm-d { margin: 0; }
+.ed-sons .sm-dir { list-style: none; cursor: pointer; padding: 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #FFD79A; }
+.ed-sons .sm-dir::-webkit-details-marker { display: none; }
+.ed-sons .sm-dir::before { content: '▸'; display: inline-block; width: 12px; color: var(--amb); }
+.ed-sons .sm-d[open] > .sm-dir::before { content: '▾'; }
+.ed-sons .sm-kids { padding-left: 10px; border-left: 1px dashed rgba(var(--amb-rgb),.35); margin-left: 5px; }
+.ed-sons .sm-f { display: block; width: 100%; box-sizing: border-box; text-align: left; background: transparent; border: 0; border-radius: 3px; color: #F2C27A; font: 700 10px var(--lbl); letter-spacing: .03em; padding: 4px 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-sons .sm-f.on, .ed-sons .sm-f.down { background: var(--amb); color: #170F06; }
+.ed-sons .sm-v { padding: 4px 3px; color: #B99B67; font: 500 10px var(--lbl); letter-spacing: .02em; white-space: normal; }
+.ed-sons .sm-cur { color: #B99B67; font: 600 9px var(--lbl); letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-glass { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; pointer-events: none; }
 .ed-bezel { position: absolute; left: -14px; top: -14px; width: 1136px; height: 256px; pointer-events: none; }
 .ed-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -166,7 +180,7 @@ canvas.spark { flex: 1 1 auto; min-width: 0; height: 14px; position: relative; f
 .otx { position: relative; font: 400 11px var(--lcd); color: var(--amb); text-shadow: 0 0 4px rgba(var(--amb-rgb), .8); white-space: nowrap; overflow: hidden; }
 .otx.row { display: flex; justify-content: space-between; }
 .otx.pre { color: rgba(var(--amb-rgb), .82); }
-.pix { position: absolute; inset: 0; pointer-events: none; background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 2px), repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 1px, transparent 1px 2px); }
+.pix { position: absolute; inset: 0; pointer-events: none; }
 .pix::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,0) 40%); }
 .kfil { width: 122px; display: flex; align-items: center; gap: 4px; }
 /* [MIXEUR] les 8 boutons FILTRE des tranches sont plus petits (46 px au lieu de 62) */

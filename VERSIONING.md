@@ -1722,3 +1722,639 @@ entre pistes, légende « DÉMASQUAGE / MASTERING 3D »). Le graphe habituel rev
 | `node outils/assembler.js` | 8 sorties générées depuis `sources/` |
 | `node outils/verifier.js` | app complète — 108 références HTML, 130 assets CSS, 83 scripts JS valides |
 | recherche `MORPH_`, `morphProj`, « DÉMASQUAGE / MASTERING 3D » dans `interface/ui-pistes.js` | plus aucune occurrence |
+
+## 34. MATRICE DES TRANCHES — LES 64 CASES JOUENT AU TOUCHER / AU CLIC (2026-12-19)
+
+Dans l'écran 8 PISTES (hors 4 PISTES), la matrice 8 × 8 des tranches de 10 ms du sample
+choisi est dessinée dans le grand graphe du cube. Le repérage des cases utilisait une
+inversion bilinéaire du quad projeté alors que l'image du graphe est plaquée sur le plan
+par une transformation **affine** (coins q0, q1, q3). Les cases du bas et de droite
+(surtout quand la face du cube est agrandie) ne tombaient donc pas sur la case touchée :
+la matrice semblait non tactile.
+
+- `cubeAffineUV()` inverse exactement la transformation utilisée pour dessiner le graphe ;
+  chaque case touchée ou cliquée (y compris dans le cube 3D) joue sa tranche (racine + k),
+  et glisser d'une case à l'autre enchaîne les tranches.
+- Un appui bref laisse au moins 80 ms à la tranche pour s'entendre (même geste que dans la
+  matrice de l'écran SAMPLER).
+- La matrice de l'écran SAMPLER (vue 1, à la place de la forme d'onde) joue aussi la
+  tranche pour l'ancien module SAMPLER SLICE (`type === 'slice'`), comme pour
+  ÉCHANTILLONS en TRANCHES 10 ms.
+- Le mode 4 PISTES n'est pas modifié.
+
+### 34.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01b-cube-morph.js` | `cubeAffineUV()` ; `cubeSliceCellAt()` s'en sert pour la matrice du grand graphe (64 cases jouables au doigt et à la souris) |
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js` | relâchement de la note de tranche 80 ms après le relâchement du doigt (appui bref / clic audible) |
+| `interface/ui-sampler.js` | la case de la matrice des tranches joue aussi pour `type === 'slice'` |
+| `interface/ui-pistes.js`, `tambour-batterie.html` | réassemblés / reconstruits |
+
+### 34.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| contrôle géométrique (Node) : 27 réglages taille × profondeur × niveau, 64 cases | 0 case mal repérée avec `cubeAffineUV` |
+| `node outils/assembler.js` | 8 sorties générées depuis `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+
+## 35. MOLETTES DU SMC — TOUJOURS SUR LES PARAMÈTRES DES PETITS ÉCRANS (2026-12-19)
+
+Les 8 molettes (V-pots, CC 16–23) du SMC-Mixer suivent désormais **toujours la page affichée à
+l'écran**, donc exactement le réglage et la valeur que montrent les 8 petits écrans des tranches
+(`PAGES.vpotInfo(PAGES.cur(), n)`). Les petits écrans utilisent maintenant cette même table
+unique pour toutes les pages (y compris ÉDITION et CLAVIER, où ils passaient par l'état des
+anciennes molettes ambre). Deux cas détournaient auparavant les molettes du SMC : le « mode
+clavier » du SMC (SHIFT + CLAVIER) et un SMC réglé en « second » avec sa propre page ; ses
+molettes tournaient alors un autre réglage que celui affiché. Les boutons, faders et voyants du
+SMC gardent leur page habituelle. Le V-pot poussé (note 32–39) remet lui aussi par défaut le
+réglage montré par le petit écran de même rang.
+
+### 35.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/midi.js` | routage des CC 16–23 sur `PAGES.cur()` ; push 32–39 sur `PAGES.cur()` ; commentaire de règle |
+| `sources/ui/ui-pistes/03-sons-tranches.js`, `interface/ui-pistes.js` | les petits écrans lisent `PAGES.vpotInfo(pg, i)` pour toutes les pages (source unique) |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 35.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/midi.js` | OK |
+| `node outils/assembler.js --check` | 8 sorties générées conformes à `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+
+## 36. MOLETTES DU SMC — ASSIGNATION AUX MODES MOTIF, SEQ ET CHAÎNE (2026-12-19)
+
+Quand la matrice 8×8 est en **MOTIF**, **SEQ** ou **CHAÎNE** (`CTRL.seqPotActive()`), les 8 molettes
+du SMC sont désormais affectées aux réglages de ce mode **sur toutes les pages**, et les 8 petits
+écrans affichent ces mêmes réglages. C'était la partie manquante du §35 : le routage par page
+ramenait les molettes sur FILTRE (MIXEUR), etc., au lieu de LONGUEUR, RÉSOLUTION, SENS, DÉCALAGE
+(MOTIF), PROBABILITÉ, RATCHET, TRANSPOSE, HAUTEUR, DURÉE, ACCENT, POSITION, COPY (SEQ), NUMÉRO SONG,
+TEMPO, RÉSOLUTION SONG, JUMP (CHAÎNE).
+
+- La règle est centralisée dans `interface/pages.js` : `vpot()`, `vpotInfo()`, `push()`, `ring()`,
+  `vlabel()` et le titre `info()` consultent tous le même prédicat unique `CTRL.seqPotActive()`.
+- Priorité : mode MOTIF / SEQ / CHAÎNE (hors FX de l'écran d'édition) **avant** la cible de la page.
+  En MOTIF et CHAÎNE, seules les molettes 1–4 ont un réglage ; les autres n'ont rien (leur petit
+  écran reste muet), comme pour les molettes de l'écran.
+- Les molettes du SMC appellent toujours `PAGES.vpot(PAGES.cur(), n, s)` depuis le §35 : elles
+  lisent donc automatiquement cette affectation, sans code spécifique au SMC.
+
+### 36.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/pages.js` | `seqPot()` partagé ; `vpot`, `vpotInfo`, `push`, `ring`, `vlabel`, `info` basculent sur `slot:n` quand un mode séquenceur prend les molettes |
+| `interface/midi.js` | commentaire de routage mis à jour (aucune logique changée ici) |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 36.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/pages.js`, `node --check interface/midi.js` | OK |
+| `node outils/assembler.js` | 8 sorties générées depuis `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,05 Mo) |
+
+## 37. MOLETTES SMC — CORRECTION DES PAS EN MOTIF / SEQ / CHAÎNE (2026-12-19)
+
+Deux défauts restaient après le §36 :
+
+- Les cibles discrètes du séquenceur (RÉSOLUTION, SENS, PROBABILITÉ, RATCHET, DURÉE, ACCENT…)
+  ne bougeaient pas d'un cran : le chemin relatif passait par la conversion absolue 0..1
+  (`set01` / `from01`) puis par `setV`, qui annulait le pas quand l'écart entre deux états dépasse
+  le delta d'un cran (0,5/64 en absolu). Un cran d'encodeur appelle maintenant directement
+  `E.d(±1)` via `CTRL.step()`. Les molettes 1–8 de SEQ et 1–4 de MOTIF / CHAÎNE fonctionnent donc.
+- En SEQ, POSITION et COPY partageaient le même pas sélectionné : COPY déplaçait la copie et les
+  deux petits écrans suivaient la même position. COPY copie maintenant le pas sélectionné sur la
+  première case libre dans la direction du geste, **sans** déplacer la sélection ; son petit écran
+  affiche la destination (`COPIE → n`). POSITION reste sur le pas sélectionné. Si aucune case libre
+  n'existe dans cette direction, rien n'est écrasé.
+- Le petit écran de DÉCALAGE restait figé au centre (valeur « ◀ ▶ », x constant 0,5). Le nombre de
+  pas de rotation est désormais suivi par piste (affichage seulement) : le petit écran montre
+  « n PAS » et son curseur avance ; il revient à 0 après un tour complet du motif.
+
+### 37.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/controle.js` | `CTRL.step(id, dir)` : pas direct pour les cibles `sq` (`E.d(±1)`), utilisé par les encodeurs relatifs |
+| `interface/midi.js` | branche relative : `CTRL.step` pour une cible `sq` au lieu de `set01` |
+| `interface/modes.js` | DÉCALAGE : suivi `ROT`, valeur « n PAS », curseur mobile ; COPY : ne déplace plus la sélection, affiche la dernière destination, pas d'écrasement si aucune case libre |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 37.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/modes.js`, `interface/controle.js`, `interface/midi.js` | OK |
+| `node outils/assembler.js` | 8 sorties générées depuis `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| simulation Node du séquenceur | MOTIF : LONGUEUR 16→17, SENS et DÉCALAGE (« 1 PAS », x 0→0,0625) ; SEQ : les molettes 1–6 modifient bien pr/rat/tr/nt/gt/acc, POSITION 5→6, COPY laisse la sélection à 6 et affiche « COPIE → n » |
+
+## 38. ÉCRAN SONS · ÉCHANTILLONS — ARBORESCENCE DU DOSSIER TAMBOUR/SAMPLES ET TOUCHE PRÉCOUTER (2026-12-19)
+
+En mode ÉCHANTILLONS, la colonne de droite de l'écran SONS affiche désormais l'arborescence du dossier
+`Documents/TAMBOUR/SAMPLES` (app iPad, module `@capacitor/filesystem`, comme `ui-dossier.js`), juste sous
+les PRESETS. Le dossier est créé s'il manque (`mkdir` récursif, erreurs ignorées).
+
+- Les sous-dossiers s'ouvrent et se ferment (éléments `details`), seuls les fichiers audio reconnus
+  (WAV, AIFF, MP3, OGG, OPUS, FLAC, M4A, AAC, CAF, WEBM) sont listés ; tri dossiers puis sons, par nom
+  numérique ; limite de 2 000 entrées et 8 niveaux.
+- Toucher un son le charge sur la piste (banque d'un son, import mis en cache par chemin) puis le joue ;
+  la touche **▶ PRÉCOUTER** rejoue la piste ; **RAFRAÎCHIR** relit le dossier.
+- Hors iPad (pas de module Fichiers), la section propose **CHOISIR LE DOSSIER SAMPLES…** (sélecteur de
+  dossier du navigateur) et affiche la même arborescence.
+- La section n'existe que lorsque le moteur de la piste est ÉCHANTILLONS.
+
+### 38.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/ui-sons.js` | `samplesUI()` : arborescence TAMBOUR/SAMPLES (FS natif ou dossier choisi), chargement d'un son sur la piste, PRÉCOUTER, RAFRAÎCHIR ; export `SONS.samplesUI` |
+| `sources/ui/ui-pistes/03-sons-tranches.js`, `interface/ui-pistes.js` | appel `SONS.samplesUI(colR, i, reopen)` en mode ÉCHANTILLONS, sous les PRESETS |
+| `interface/style.css` | styles `.sm-*` (arborescence, dossiers, sons, PRÉCOUTER) dans `.ed-sons` |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 38.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/ui-sons.js`, `node --check interface/ui-pistes.js` | OK |
+| `node outils/assembler.js --check` | 8 sorties générées conformes à `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Chrome headless + faux `TAMBOUR_FS_ESSAI` | arborescence DRUMS/LOOPS affichée, DRUMS dépliable, `KICK.WAV` chargé sur la piste (banque KICK, 1 zone), PRÉCOUTER appelle `CTRL.audition` ; hors ÉCHANTILLONS la section disparaît |
+| Chrome headless sans module Fichiers | message + bouton CHOISIR LE DOSSIER SAMPLES… |
+
+## 39. LOOP → CLAVIER — DÉCOUPE AUTOMATIQUE OU 1/2 À 1/64 SUR LES PADS DU SAMPLER (2026-12-19)
+
+Dans l'écran SONS, pour une banque ÉCHANTILLONS qui ne contient qu'un seul son (un loop), le bouton
+**CLAVIER (ZONES DE LA BANQUE)** ne se contente plus de jouer les zones existantes : il découpe le loop
+et écrit les tranches sur les pads du sampler, puis relie la piste à la banque de pads qui les reçoit.
+
+- Un nouveau réglage **DÉCOUPE DU LOOP · CLAVIER** apparaît sous JEU, avec `AUTO` et
+  `1/2`, `1/4`, `1/8`, `1/16`, `1/32`, `1/64`.
+- `AUTO` analyse les attaques du son (même détecteur que DÉCOUPER › PAR ATTAQUES) et place au plus
+  64 points de coupe. Les fractions coupent en 2, 4, 8, 16, 32 ou 64 morceaux égaux.
+- Les tranches sont assignées aux pads de la banque du sampler en cours (A par défaut), puis aux
+  banques suivantes en bouclant A → B → C → D, jusqu'à 64 pads. Le son source est partagé, pas copié.
+- Une banque multi-zones (kit, instrument) ou déjà découpée garde l'ancien comportement : CLAVIER joue
+  simplement ses zones. Le loop d'origine reste intact dans sa banque, ce qui permet de recommencer
+  la découpe avec un autre réglage.
+- Le choix AUTO / fraction est mémorisé avec l'interface (`ST.sonsDecoupe`).
+
+### 39.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/ui-sons.js` | réglage `DÉCOUPE DU LOOP · CLAVIER` ; `clavierLoop()` découpe le loop puis relie la piste ; `estLoop()` |
+| `interface/controle.js` | `ST.sonsDecoupe` dans l'état, la sauvegarde et la relecture de l'interface |
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | `sliceTo()` commun à `padSlice` et au nouveau `padSliceTo(src, zone, mode, n, dst, départ, suite)` |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 39.2 Vérifications faites ici (Windows, 2026-12-19, Chrome headless + CDP)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/ui-sons.js`, `interface/controle.js`, `moteur/modules/module-echantillons.js` | OK |
+| `node outils/assembler.js --check` | 8 sorties générées conformes à `sources/` |
+| `node outils/verifier.js` | app complète — 107 références HTML, 130 assets CSS, 83 scripts JS valides |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Loop synthétique 2 s, choix `1/16`, clic CLAVIER | 16 tranches sur PADS A, piste reliée à PADS A (`map=1`, `smp=0`) |
+| Loop synthétique 2 s à 8 attaques, choix `AUTO`, cible PADS B | 8 tranches aux temps détectés (0, 0,25, 0,5 … 1,75 s) |
+| Loop synthétique 2 s, choix `1/64`, cible PADS A | 16 + 16 + 16 + 16 = 64 tranches sur A–D |
+| Écran SAMPLER après découpe | les 16 cases de la banque A s'affichent pleines (`kit-pad plein`) |
+
+### 39.3 Bouton LOAD — charger le sample sélectionné avec ses paramètres de découpe
+
+Le réglage de découpe est maintenant disponible pour toute banque qui contient au moins un son. Le
+bouton **LOAD** est placé sur la ligne **JEU**, à côté de `UN ÉCHANTILLON (TRANSPOSÉ)` et
+`CLAVIER (ZONES DE LA BANQUE)`, pour rester visible sans faire défiler le panneau SONS.
+
+- **LOAD** découpe le sample sélectionné (la zone choisie dans ÉCHANTILLON pour une banque multi-zones,
+  ou l'unique son d'un loop) avec le paramètre AUTO / 1/2 … 1/64 en cours, l'écrit sur les pads du
+  sampler et relie la piste à la banque de destination.
+- Pour une banque multi-zones, LOAD découpe la zone sélectionnée ; CLAVIER garde l'ancien comportement
+  et joue les zones de la banque.
+- Pour un loop à un seul son, LOAD et CLAVIER font la même découpe.
+
+Vérifié en Chrome headless : LOAD sur un loop en 1/8 donne 8 tranches sur PADS A ; LOAD sur une banque
+de 2 zones avec le sample ALPHA sélectionné et AUTO donne 8 tranches sur PADS B. La piste est reliée à
+la banque de destination dans les deux cas.
+
+## 40. MATRICE 8 × 8 — LES SONS ASSIGNÉS REMPLISSENT LEURS CASES EN BLANC (2026-12-19)
+
+Quand la piste choisie est ÉCHANTILLONS en **JEU = CLAVIER** et **MODE DÉCOUPE = PADS**, la matrice
+8 × 8 affichée à plat (double-tap sur le cube) représente les 64 pads du sampler A1 → D16, et non plus
+les tranches de 10 ms du sample.
+
+- Chaque pad qui contient un son (ou un pad MIDI) remplit sa case en **blanc** : 16 tranches chargées
+  sur PADS A remplissent les 16 premières cases (deux rangées de 8). Le pad sélectionné garde son
+  halo et son contour clair.
+- Toucher ou glisser sur une case pleine choisit ce pad, relie la piste à sa banque (A à D) et joue
+  la note du pad ; les cases vides ne réagissent pas.
+- En **TRANCHES 10 ms**, la matrice garde son affichage et son geste d'origine (tranches de 10 ms).
+- En JEU = UN ÉCHANTILLON (TRANSPOSÉ), la matrice garde aussi la vue des tranches de 10 ms.
+
+### 40.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01b-cube-morph.js`, `interface/ui-pistes.js` | `flatPadState()`, cases remplies en blanc, `padMatrixHit()`, choix de la matrice pads / tranches |
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js`, `interface/ui-pistes.js` | dessin de la matrice pads à plat et branchement du toucher / glisser |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 40.2 Vérification faite ici (Windows, 2026-12-19, Chrome headless + CDP)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js`, `node --check interface/ui-pistes.js` | OK |
+| Loop 2 s, LOAD 1/16 sur PADS A, écran PISTES, double-tap sur le cube | 16 cases blanches sur les deux premières rangées ; capture `matrix-after-load.png` |
+| État du sampler après le LOAD | PADS A = 16 sons, `ST.ech.bank=0`, `ST.ech.sel=0`, piste T8 |
+
+## 41. LOAD — LES 64 PADS REPARTENT NEUTRES AVANT LA DÉCOUPE (2026-12-19)
+
+Quand un sample est chargé par **LOAD** (ou par CLAVIER sur un loop à un seul son), les 64 pads du
+sampler (PADS A à D) sont d'abord remis à l'état neutre : aucun ancien son, aucun réglage personnalisé
+(gain, accord, filtre, enveloppe, groupe, etc.). Les tranches sont ensuite écrites avec les réglages
+par défaut, et seules les cases qui reçoivent une tranche sont remplies en blanc.
+
+- Avec une découpe 1/8 : 8 cases blanches sur PADS A, les 56 autres cases restent neutres.
+- Avec une découpe 1/64 : les 64 cases reçoivent une tranche, toutes avec les réglages par défaut.
+- La banque d'origine d'un loop externe reste intacte ; seules les 4 banques de pads du sampler sont
+  remises neutres.
+- L'outil DÉCOUPER… sur un pad n'est pas modifié : il garde son comportement sur les pads suivants.
+
+### 41.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | `sliceTo(..., resetAll)` et `padSliceTo(..., resetAll)` : remise à `padZone()` + `samples = []` des 4 banques avant la découpe |
+| `interface/ui-sons.js` | LOAD / CLAVIER loop appellent `SMP.padSliceTo(..., true)` |
+| `tambour-batterie.html` | reconstruit (fichier unique) |
+
+### 41.2 Vérification faite ici (Windows, 2026-12-19, Chrome headless + CDP)
+
+| Contrôle | Résultat |
+|---|---|
+| Ancien son + gain 3,3 / accord 700 / filtre 0,2 sur PADS B, puis LOAD 1/8 sur PADS A | PADS A : 8 tranches aux réglages par défaut, 8 cases vides neutres ; PADS B, C, D entièrement neutres (0 son, gain 1, accord 0, filtre 1) |
+| `node outils/assembler.js`, `node --check` scripts touchés | OK |
+
+## 41. PANNEAU PARAMÈTRES — PETIT CADRE DU GRAPHE SAMPLE/TRANCHE AU-DESSUS DU TEXTE (2026-12-19)
+
+Dans la zone PARAMÈTRES du cube (et à plat en grand graphe), quand la piste choisie est ÉCHANTILLONS,
+un petit cadre est maintenant dessiné en tête du panneau, au-dessus du titre et des lignes T1…T8 :
+il montre la **tranche sélectionnée en zoom** (sa forme d'onde remplit la largeur du cadre) avec, en bas
+du cadre, un bandeau du sample entier où cette tranche est repérée et où figurent les séparateurs des
+tranches. La tranche affichée est encadrée dans la couleur de la piste et les zones hors DÉBUT/FIN sont
+assombries. Sans tranches, le cadre montre le sample entier.
+
+- Le cadre suit la tranche touchée dans la matrice des tranches (`cubeCard`) et se met à jour dès que le
+  sample, les tranches (bornes, mode de découpe) ou la zone de lecture changent (clé de cache dédiée).
+- En **MODE DÉCOUPE = PADS** (JEU = CLAVIER), la case touchée est un pad : le cadre montre le son de ce
+  pad (`ST.ech.sel`, la case sélectionnée) — sa zone `s0…e0` dans le tampon partagé par les pads de la
+  découpe — donc il change à chaque case touchée.
+- Les autres moteurs et les pistes sans échantillon chargé gardent le panneau texte inchangé.
+
+### 41.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js`, `interface/ui-pistes.js` | `cubeSampleGraph()`, `cubeDrawSampleGraph()`, cadre et décalage du texte dans `cubeListPanel()` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 41.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` | 8 sorties générées conformes à `sources/` |
+| `node --check interface/ui-pistes.js` | OK |
+| `node outils/verifier.js` | ✓ app complète |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,09 Mo) |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Rendu navigateur | non vérifié ici (Chrome headless bloqué par le bac à sable de la session) |
+
+## 46. TROIS COULEURS RÉGLABLES POUR LES 8 PETITS ÉCRANS, LE GRAND ÉCRAN ET LE CUBE (2026-12-19)
+
+Le panneau **ÉCRAN 3D · COULEURS** est ajouté dans **RÉGLAGES › APPARENCE**, juste après **FOND DES ÉCRANS**.
+Trois blocs de curseurs RVB règlent les trois teintes des **8 petits écrans des tranches**, du
+**grand écran** (onde + enveloppe) et du **cube 3D** (visualiseur de l’écran PISTES) :
+
+- **BLEU · TEXTES ET CADRE** : libellés, valeurs et cadre des 8 petits écrans ; titre, étiquette
+  ENVELOPPE et cadre du grand écran ; textes de la liste PARAMÈTRES, valeurs, rappel de geste, graphe
+  d’échantillon, plan et liseré du cube.
+- **VERT · COURBE ET JAUGE** : courbe du grand écran et du cube (enveloppe, réponse de filtre, poignées),
+  jauge des 8 petits écrans. Tant qu’il n’est pas réglé ici, il suit la **COULEUR DE L’ÉCRAN** (`CTRL.amb()`).
+- **AMBRE · FORME D’ONDE** : mini-ondes des 8 petits écrans, portrait du son et onde en direct du grand
+  écran et du cube.
+
+Chaque couleur a ses trois curseurs **R / V / B (0–255)**, son code hexadécimal et un bouton **DÉFAUT** ;
+**TOUT REMETTRE** rend les trois teintes d’origine. Les choix sont gardés par appareil dans `ST.cubeCols`
+(clé `cubeCols` de `CTRL.saveUI` / `CTRL.loadUI`) et relus au démarrage. Un changement redessine
+immédiatement les 8 petits écrans, le grand écran et le cube (variables CSS `--cube-bleu`, `--cube-vert`,
+`--cube-ambre` posées sur `<html>` + canevas) sans recharger la page.
+
+Les règles du grand écran sont verrouillées (`!important`) pour tenir **quel que soit le skin** : titre,
+étiquette ENVELOPPE, cadre du grand écran et des deux canevas (dont le cadre de la courbe, auparavant figé
+en ambre par la charte matières). Les 12 skins fournis ont été parcourus sans exception.
+
+**VU-mètres des faders** : la barre `.fvu` et la lumière de la fente `.fled` prennent désormais la **couleur
+de la matrice** (`CTRL.amb()`, c’est-à-dire la COULEUR DE L’ÉCRAN) au lieu de la couleur de la piste
+(`ROWC[i]`), de la fréquence du démasquage ou du morphing. Tous les faders ont donc la même teinte, celle
+du cadre de la matrice ; le gain du démasquage règle encore l’intensité de la fente.
+
+### 46.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/ui-cube-colors.js` | nouveau module `CUBECOL` : valeurs par défaut, lecture/écriture de `ST.cubeCols`, panneau de curseurs RVB, variables CSS `--cube-*` |
+| `interface/ui-reglages.js` | panneau **ÉCRAN 3D · COULEURS** dans APPARENCE |
+| `interface/controle.js` | état `ST.cubeCols`, clé `cubeCols` dans la sauvegarde / lecture, `CUBECOL.apply()` quand la couleur de l’écran change |
+| `index.html` | chargement de `interface/ui-cube-colors.js` avant `interface/ui-pistes.js` |
+| `interface/colors.css` | cadres, libellés, valeurs, jauges des 8 petits écrans et du grand écran en `--cube-*`, avec `!important` pour primer sur les skins ; cadre des canevas `scope` et `env` |
+| `sources/ui/ui-pistes/00-socle-molettes.js` | accesseurs `cubeC`, `cubeRGB`, `cubeHex` |
+| `sources/ui/ui-pistes/01-edition.js` | onde ambre et courbe verte réglables ; redessin au changement de couleur |
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js` | textes, graphe d’échantillon et plan bleus réglables ; couleur dans la clé du cache du panneau |
+| `sources/ui/ui-pistes/03-sons-tranches.js` | mini-onde des 8 petits écrans en ambre, numéro `T1…T8` en bleu, jauge en vert ; VU-mètre et fente des faders dans la couleur de la matrice (`CTRL.amb()`), plus de couleur de piste / fréquence / morphing |
+| `interface/matieres/photo.css`, `interface/matieres/faders-boutons.css` | commentaires des VU-mètres mis à jour (couleur de la matrice) |
+| `interface/ui-pistes.js` | reconstruit depuis `sources/` (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 46.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js --check` | 8 sorties générées conformes à `sources/` |
+| `node --check` sur les scripts modifiés | OK |
+| `node outils/verifier.js` | app complète (84 scripts JS valides) |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,11 Mo) |
+| Chrome headless sur `index.html` | panneau présent : 3 couleurs, 9 curseurs, changement effectif, remise au défaut, persistance après rechargement |
+| Chrome headless, couleurs personnalisées | 8 petits écrans : libellés, valeur et cadre en bleu, jauge en vert, halo de la mini-onde en ambre ; grand écran : titre, étiquette ENVELOPPE et cadre en bleu, courbe en vert, onde en ambre ; cube : panneau/plan bleus, courbe verte, onde ambre |
+| `CTRL.applyEcran('P3')` après remise au défaut | la variable verte suit la couleur de l’écran (`#33FF66`) |
+| grand écran sur les 12 skins | `canvas.env` et `canvas.scope` en bleu réglé, `ed-info` et ENVELOPPE en bleu réglé, courbe en vert et onde en ambre réglés ; aucun skin ne les remplace |
+| VU-mètre des faders | `--vu-c` et `--led` = `CTRL.amb()` (couleur de la matrice) ; plus de `ROWC[i]`, de teinte par fréquence ni de teinte de morphing |
+
+## 47. MATRICE SAMPLE = MATRICE SÉQUENCEUR — TRAITS, COULEUR, COULEUR DES CASES (2026-12-19)
+
+La matrice de pads du **SAMPLER** (`KIT.matrice`, vues 1/3/5 et matrice des tranches) reprend le dessin exact
+de la **matrice du séquenceur** (canvas `.pat` de l’écran PISTES) :
+
+- **Épaisseur des traits** : écart de `6/432` de la largeur de la matrice (même que le canvas 432 × 432 du
+  séquenceur), trait de `2/432` et trait de `4/432` pour la case choisie (`--u` posée par `fit()`).
+- **Coins et cases** : cases carrées (plus de coins arrondis ni de bordure pointillée), fond des cases vides
+  dans la **couleur de la matrice** (`CTRL.amb()`, `CTRL.rgba` du séquenceur) en damier `.16` / `.09`, contour
+  dans la même couleur à `.38` ; contour de la case choisie en **#7FD8FF**, point de pad joué en `#FFF2D6`.
+- **Couleur des cases pleines** : palette des rangées du séquenceur **ROWC** (rouge, orange, jaune, vert, cyan,
+  bleu, violet, rose), une couleur par rangée, dans tous les états (y compris les modes de jeu), avec le même
+  halo de couleur et plus de motif pointillé ni de dégradé radial.
+- **Textes des pads** (matrices 2 × 2 à 6 × 6) : `#140C05` sur case pleine, couleur de la rangée sur case vide.
+
+### 47.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/composants/matrice.js` | palette ROWC partagée avec le séquenceur, `--u = taille/432`, `--mat-accent(-rgb)` depuis `CTRL.amb()`, damier des cases vides |
+| `interface/composants/kit.css` | `.kit-mat` / `.kit-pad` : écart et traits proportionnels, coins carrés, couleurs de la matrice et des rangées, choix `#7FD8FF` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 47.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/composants/matrice.js` | OK |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,11 Mo) |
+| Chrome headless, SAMPLER › vue 5 MATRICE | 64 pads, matrice de 347 px : `--u` = 0,8032 px, écart 4,82 px ; vide = damier rgba(51,255,102,.09/.16) + contour rgba(51,255,102,.38) ; plein = rgb(255,64,64) (rangée 1) ; choisi = contour rgb(127,216,255) |
+
+## 48. MATRICE SAMPLE — FOND DES CASES RETIRÉ (2026-12-19)
+
+Le fond ajouté aux cases vides de la matrice du SAMPLER est retiré : les cases vides sont désormais
+**transparentes** (elles laissent voir le fond de l’écran) et ne gardent que leur contour dans la couleur de
+la matrice. Les cases pleines gardent leur couleur de rangée ROWC ; le contour de la case choisie
+(`#7FD8FF`) et le point de pad joué (`#FFF2D6`) restent inchangés.
+
+### 48.1 Fichier touché
+
+| Fichier | Changement |
+|---|---|
+| `interface/composants/kit.css` | `.kit-pad` : `background: transparent` (suppression du damier `:nth-child(4n+1)` et du fond `.09`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 48.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| Chrome headless, SAMPLER › vue 5 MATRICE | case vide : `background: rgba(0, 0, 0, 0)` ; case pleine : `rgb(255, 64, 64)` (rangée 1) ; case choisie : contour `rgb(127, 216, 255)` |
+
+## 49. APPARENCE — ENREGISTRER LE SKIN (COPIE COMPLÈTE AVEC TOUS LES PARAMÈTRES) (2026-12-19)
+
+Une ligne **ENREGISTRER** (champ de nom + bouton **ENREGISTRER LE SKIN**) est ajoutée dans
+**RÉGLAGES › APPARENCE**, juste après **COPIER CE SKIN**. Elle crée un skin perso contenant une copie
+complète de l’apparence en cours :
+
+- **Skin** : `base`, les 5 couleurs du skin (FOND, TOUCHES, TOUCHE ALLUMÉE, TEXTE, ACCENT), l’image de fond
+  et, pour un skin généré, le `packId` de ses images.
+- **Apparence** : COULEUR DE LA FAÇADE, MODE 4 PISTES + PAGE A/B, PISTES AFFICHÉES, COULEUR DE L’ÉCRAN,
+  FOND DES ÉCRANS, STYLE DE L’ÉCRAN, MATRICE 8×8, FORME D’ONDE, COMMANDES, MODE LÉGER, ÉCRAN ALLUMÉ,
+  les trois couleurs de l’ÉCRAN 3D, le métal des faders, l’accent effectif (`--amb`) et l’état des cinq
+  couleurs RVB (`COLORS`).
+
+Le skin est rangé dans le document `skins` comme les autres skins perso ; le bouton l’applique et le
+sélectionne. En choisissant ce skin plus tard, `SKIN.apply()` restaure tous ces réglages (styles, classes,
+modules et état ST) puis réapplique les variables du skin et l’accent capturés. Les anciens skins perso
+(sans champ `app`) gardent leur comportement ; les skins fournis ne changent pas. La base **PHOTO** est
+aussi proposée dans le choix de base d’un skin perso (un skin enregistré depuis PHOTORÉALISTE GA-1 reste
+donc sur cette base).
+
+Correction associée au démarrage : un skin perso dont l’id est retenu était remplacé par « photo » au
+premier `apply()` avant le chargement du document `skins` ; la clé n’est plus écrasée avant cette lecture.
+
+### 49.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/ui-skins.js` | `snapApp()`, `applyApp()`, `saveComplete()`, `packId` des skins générés, `base` vide acceptée, démarrage qui garde l’id d’un skin perso |
+| `interface/ui-reglages.js` | ligne **ENREGISTRER** + bouton **ENREGISTRER LE SKIN**, option **PHOTO** dans BASE |
+| `interface/ui-colors.js` | `COLORS.import()` pour restaurer les cinq couleurs RVB d’un skin enregistré |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 49.2 Vérifications faites ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check` sur `ui-skins.js`, `ui-colors.js`, `ui-reglages.js` | OK |
+| `node outils/verifier.js`, `node outils/tester.js` | app complète et 10 suites de tests réussies |
+| Chrome headless, clic sur **ENREGISTRER LE SKIN** | bouton présent, nouveau skin perso créé et sélectionné ; `app` contient façade, écran, fond, style, disposition, couleurs 3D, métal, accent et couleurs RVB |
+| Chrome headless, tout modifier puis appliquer NUIT puis le skin enregistré | tous les paramètres restaurés : écran P3, style classique, fond #112233, façade #AABBCC, couleurs 3D, métal or, grille grande, onde cachée, commandes en bas, mode léger, veille non, mode 4 pistes non, page B, piste T8 masquée, accent #112233, couleurs RVB |
+| Chrome headless, rechargement dans un nouvel onglet | le skin perso reste sélectionné, relu depuis le document `skins`, et tous ses paramètres sont réappliqués |
+
+## 50. FONDS NOIRS DES MATRICES SAMPLE ET DU GRAPH DU SLICE RETIRÉS (2026-12-19)
+
+Les fonds pleins noirs des vues « sample » du cube sont retirés :
+
+- **Matrice à plat du cube** (`drawFlatSliceMatrix`, double-tap sur le cube — matrice des samples/ pads ou
+  matrice des tranches) : plus de `fillRect` `#0C0C0B` sur tout le canevas ; seules les cases, leurs
+  contours, leur halo et le texte restent dessinés.
+- **Graph du slice dans le grand graphe 3D** (`drawSliceMatrix`, piste ÉCHANTILLONS en mode TRANCHES) :
+  plus de fond `#0C0C0B` sur le canevas `scope` ; le plan du cube reste visible derrière la matrice des
+  tranches.
+- **Petit graphe du sample / de la tranche** dans le panneau PARAMÈTRES (`cubeDrawSampleGraph`) : plus de
+  fond `rgba(8,14,12,.66)` derrière le cadre bleu ; le cadre, la grille et l'onde sont conservés.
+
+La matrice de pads du SAMPLER garde ses cases vides transparentes (section 48).
+
+### 50.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01b-cube-morph.js` | suppression des `fillRect` de fond dans `drawFlatSliceMatrix` et `drawSliceMatrix` ; `globalAlpha = A` conservé pour le fondu du zoom |
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js` | suppression du fond sombre de `cubeDrawSampleGraph` |
+| `interface/ui-pistes.js` | reconstruit depuis `sources/` (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 50.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` puis `--check` | interface/ui-pistes.js reconstruit ; 8 sorties conformes |
+| `node --check interface/ui-pistes.js` | OK |
+| recherche `#0C0C0B` / `fillRect(0, 0, W, H)` dans les fonctions concernées | plus de fond plein dans `drawFlatSliceMatrix`, `drawSliceMatrix` ni `cubeDrawSampleGraph` |
+| `node outils/verifier.js`, `node outils/tester.js` | app complète et 10 suites de tests réussies |
+
+## 45. PANNEAU PARAMÈTRES · LE TEXTE SUIT L'ARÊTE INCLINÉE DU CUBE (2026-12-19)
+
+Dans le cube 3D, la liste PARAMÈTRES restait droite verticalement alors qu'elle longe l'arête avant-droite
+du cube, qui est inclinée par la perspective. Les bords gauche et droit du quadrilatère où la liste est
+plaquée prennent désormais la pente de cette arête (`V0[7]` en haut, `V0[5]` en bas) : les colonnes de
+texte et leurs jambages sont parallèles à l'arête, pendant que le haut et le bas prolongent toujours la face.
+
+### 45.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01a-cube-visualiseur.js`, `interface/ui-pistes.js` | `qC0` : bords gauche/droit inclinés selon l'arête avant-droite du cube |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 45.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js --check` | 8 sorties conformes |
+| `node outils/verifier.js` | ✓ app complète |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,1 Mo) |
+| Rendu navigateur | non vérifié ici |
+
+## 44. PANNEAU SONS · LE CHOIX D'UN MOTEUR NE COUPE PLUS L'ESSAI SONORE (2026-12-19)
+
+Dans le panneau SONS (appui long sur la pastille de la piste), choisir un moteur, un preset ou une
+banque assignait bien le son, mais le son d'essai était coupé aussitôt : le redessin du panneau
+lancé par `reopen()` (30 ms après) appelait `TB.allOff()`, qui envoie « toutes notes off » à toutes
+les pistes. Sur une piste qui passait de BATTERIE à un synthé, on n'entendait donc rien (ou
+l'ancienne note), ce qui donnait l'impression que l'assignation n'avait pas pris — en particulier
+sur la piste 2.
+
+- `renderSons(i, cut)` ne coupe les notes que lorsque `cut` est vrai.
+- `sounds()` (ouverture du panneau) et l'abonnement qui suit le changement de piste passent
+  `cut = true` ; `reopen()` (redessin après un choix) ne coupe plus rien : l'essai sonore de
+  `CTRL.audition(i)` joue en entier.
+- Le choix du moteur, d'un preset ou d'une banque garde le comportement d'avant (assignation,
+  sauvegarde, redessin) ; seul l'essai sonore n'est plus interrompu.
+
+### 44.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/03-sons-tranches.js`, `interface/ui-pistes.js` | `renderSons(i, cut)` ; `TB.allOff()` seulement à l'ouverture ou au changement de piste |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 44.2 Vérification faite ici (Windows, 2026-12-19, Chrome headless + CDP)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js --check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js` | ✓ app complète |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| T2 BATTERIE → FM par le panneau SONS (clic réel), niveau de la piste pendant l'essai | avant : −120 dB (muet) ; après : −18,4 dB |
+| Lecture du motif avec T2 en FM puis en VOIX | niveau piste ≈ −19,7 dB / −17,5 dB (le son de la piste suit le moteur) |
+
+## 43. SMC / MIDI — LE CLAVIER SUIT LA PISTE CHOISIE (2026-12-19)
+
+Le clavier branché sur le SMC restait sur la piste 2 après un changement de piste. En routage OMNI,
+les notes lisaient `TB.S.midi.target`, que la sélection d'une rangée de la matrice COUCHES/SEQ ne
+resynchronisait pas (elle écrivait directement `ST.sel`). La surbrillance suivait, mais les notes MIDI
+restaient sur l'ancienne piste.
+
+- `route()` (`interface/midi.js`) utilise désormais la piste choisie `ST.sel` en OMNI ; le routage par
+  canal et la piste fixée par appareil (« NOTES VERS ») restent inchangés.
+- La sélection d'une rangée de la matrice passe par `CTRL.pickTrack(r)` : met à jour `ST.sel` et le
+  routage MIDI (cible + sustain/pitch bend) sans remettre la page de molettes à zéro.
+
+### 43.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/midi.js` | `route()` : en OMNI, `ST.sel` fait foi |
+| `interface/controle.js` | `syncMidiTrack()` partagé ; `pickTrack()` exporté |
+| `sources/ui/ui-pistes/02-matrice.js`, `interface/ui-pistes.js` | les 6 sélections directes `ST.sel = r` de la matrice passent par `CTRL.pickTrack(r)` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 43.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node --check interface/midi.js`, `interface/controle.js`, `interface/ui-pistes.js` | OK |
+| `node outils/assembler.js --check` | 8 sorties conformes |
+| `node outils/tester.js` | 10 suites réussies |
+| `node outils/tester-midi.js` | OK |
+
+## 42. CLAVIER SUR LES TRANCHES · CHAQUE TRANCHE PARAMÉTRABLE (2026-12-19)
+
+Quand une piste ÉCHANTILLONS joue des tranches au clavier, chaque touche joue la tranche correspondante
+au lieu du sample entier transposé :
+
+- En **JEU = CLAVIER** sur un loop (banque à une seule zone, hors pads), la touche `note − racine`
+  déclenche la tranche de ce numéro (`playSlice`), et la gamme / transposition ne déplacent plus ces
+  notes fixes (`fixe()`).
+- Le clavier (écran CLAVIER et clavier du kit) commence désormais à la **note 36 (pad A1)** pour une
+  banque de pads en PADS, ou à la **racine de la piste** pour les tranches ; l'octave choisie reste
+  réservée aux autres pistes.
+
+Chaque tranche/pad est réglable depuis les **8 molettes du SMC** : quand un pad est sélectionné dans la
+matrice (JEU = CLAVIER, MODE DÉCOUPE = PADS, piste reliée à sa banque de pads), une page
+**TRANCHE · <pad>** est ajoutée en tête des pages du son avec huit réglages du pad choisi :
+LECTURE, DÉBUT, FIN, À L’ENVERS, ACCORD, GAIN, FILTRE, RACINE (cibles `pad:md`, `pad:a`, `pad:b`,
+`pad:rev`, `pad:tune`, `pad:gain`, `pad:cut`, `pad:root`). Les huit petits écrans, les libellés et
+l'écran PARAMÈTRES du cube affichent alors les valeurs de ce pad, et les molettes les modifient en direct.
+
+### 42.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/modules/module-echantillons/01-lecture-pads-interfaces.js`, `moteur/modules/module-echantillons.js` | `play()` : tranche par touche pour un loop en CLAVIER ; `fixe()` étendu |
+| `interface/ui-clavier.js`, `interface/composants/clavier.js` | base du clavier : 36 pour les pads, racine pour les tranches ; pas de gamme sur ces pistes fixes |
+| `interface/ui-sampler.js` | réglages par pad `a`, `b`, `md`, `rev` et cibles `pad:…` (libellés courts) |
+| `interface/params.js` | page `TRANCHE · <pad>` en tête des pages du son quand un pad est choisi |
+| `interface/controle.js`, `interface/ui-reglages.js`, `interface/ui-learnlock.js`, `interface/ui-perso.js`, `interface/automation.js` | clés de page qualifiées `pad:…` |
+| `sources/ui/ui-pistes/01-edition.js`, `interface/ui-pistes.js` | molettes de l'écran d'édition : cible `pad:…` |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 42.2 Vérification faite ici (Windows, 2026-12-19)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js` | 8 sorties générées conformes à `sources/` |
+| `node --check` sur les scripts modifiés | OK |
+| `node outils/verifier.js` | ✓ app complète |
+| `python outils/fichier-unique.py` | `tambour-batterie.html` reconstruit (8,1 Mo) |
+| `node outils/tester.js` | 10 suites de tests réussies |
+| Rendu navigateur | non vérifié ici (Chrome headless bloqué par le bac à sable de la session) |

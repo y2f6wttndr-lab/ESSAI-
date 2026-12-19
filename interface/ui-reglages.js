@@ -126,6 +126,10 @@ const REG = (() => {
       out.push(line('SKIN', list), h('p', { class: 'rpara' }, S0.d + ' Retenu par cet appareil. Un rôle perso peut avoir son skin (RÉGLAGES › RÔLE).'));
       const nm = h('input', { class: 'mem-in', type: 'text', maxlength: '28', value: S0.n + ' (COPIE)', 'aria-label': 'Nom du skin copié' }); nm.addEventListener('keydown', (e) => e.stopPropagation());
       out.push(line('COPIER', nm, btn('COPIER CE SKIN', () => { const C = SKIN.copy(SKIN.cur(), nm.value); SKIN.apply(C.id); open('skin'); })));
+      // [ENREGISTRER LE SKIN] copie complète de l'apparence en cours (skin + tout APPARENCE)
+      const nmS = h('input', { class: 'mem-in', type: 'text', maxlength: '28', value: (S0.n + ' (PERSO)').slice(0, 28), 'aria-label': 'Nom du skin enregistré' }); nmS.addEventListener('keydown', (e) => e.stopPropagation());
+      out.push(line('ENREGISTRER', nmS, btn('ENREGISTRER LE SKIN', () => { const C = SKIN.saveComplete(SKIN.cur(), nmS.value); SKIN.apply(C.id); toast('SKIN ENREGISTRÉ : ' + C.n); open('skin'); }),
+        h('span', { class: 'rnote' }, 'copie complète : couleurs du skin, métal, façade, écran (couleur, style, fond), couleurs de l’écran 3D, couleurs RVB et disposition')));
       // [MÉTAL] cinq apparences pour la platine, le chapeau et les touches M / S / R / ■ des tranches
       if (typeof METAL !== 'undefined') out.push(line('MÉTAL DES FADERS',
         seg(METAL.list.map((m) => ({ n: m.n, v: m.id })), METAL.cur(), (v) => { METAL.set(v); open('skin'); }),
@@ -133,7 +137,7 @@ const REG = (() => {
       if (SKIN.isMine(S0.id)) {
         SKIN.VARS.forEach(([v, l]) => { const c = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test((S0.vars || {})[v] || '') ? S0.vars[v] : '#888888', 'aria-label': l, class: 'sk-col' });
           c.addEventListener('input', () => SKIN.edit(S0.id, { vars: { [v]: c.value } })); out.push(line(l, c)); });
-        out.push(line('BASE', seg([{ n: 'PLAT', v: 'sk-plat' }, { n: 'CYBER', v: 'sk-cyber' }, { n: 'NUIT', v: 'sk-nuit' }], S0.base, (v) => SKIN.edit(S0.id, { base: v }))));
+        out.push(line('BASE', seg([{ n: 'PHOTO', v: '' }, { n: 'PLAT', v: 'sk-plat' }, { n: 'CYBER', v: 'sk-cyber' }, { n: 'NUIT', v: 'sk-nuit' }], S0.base, (v) => SKIN.edit(S0.id, { base: v }))));
         out.push(line('IMAGE DE FOND', btn('CHOISIR UNE IMAGE', () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
           i.onchange = () => { const f = i.files && i.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { SKIN.edit(S0.id, { img: String(r.result) }); toast('IMAGE DE FOND POSÉE'); }; r.readAsDataURL(f); }; i.click(); }),
           btn('SANS IMAGE', () => SKIN.edit(S0.id, { img: '' }))));
@@ -172,6 +176,7 @@ const REG = (() => {
           return inp;
         })(), btn('DÉFAUT', () => { delete ST.fondEcran; CTRL.applyFondEcran(); CTRL.saveSoon(); open('skin'); }),
           h('span', { class: 'rnote' }, 'couleur de fond commune à tous les écrans de l’interface (ÉDITION, PISTES, RÉGLAGES, CLAVIER, EFFETS, SAMPLER, BPM…) et aux 8 petits écrans des tranches · gardé sur cet appareil')),
+        ...(typeof CUBECOL !== 'undefined' ? CUBECOL.panel({ line }) : []),
         line('STYLE DE L’ÉCRAN', seg(['CRT 80', 'CLASSIQUE'], ST.ecranStyle === 'classique' ? 1 : 0, (v) => { ST.ecranStyle = v ? 'classique' : 'crt80'; CRT.apply(); CTRL.saveSoon(); }),
           h('span', { class: 'rnote' }, 'CRT 80 : vieux tube sous le verre bombé de l’écran 3D, lignes de balayage, franges de couleur')),
         line('MATRICE 8×8', seg(['PETITE', 'GRANDE'], ST.grille === 'grande' ? 1 : 0, (v) => { ST.grille = v ? 'grande' : 'petite'; CTRL.saveSoon(); }),
@@ -581,10 +586,10 @@ const REG = (() => {
       const fold = h('span', { class: 'rtxt' }, typeof DOSSIER !== 'undefined' && DOSSIER.available ? 'Documents › TAMBOUR (app Fichiers, Finder / iTunes)' : 'APP iPAD SEULEMENT (SUR PC : EXPORTER UN FICHIER)');
       live.push(bk.frame);
       // [MÉMOIRE] un seul rangement : cette page ouvre la même fenêtre MÉMOIRE que le bouton de la barre du haut,
-      // l'écran CLAVIER et la page CLAVIER du boîtier (ui-memoire.js : SONS · KITS · PATTERNS · SONGS · BOUCLES · AMBIANCES).
+      // l'écran CLAVIER et la page CLAVIER du boîtier (ui-memoire.js : SONS · KITS · PATTERNS · MOTIF · SONGS · PROJET · BOUCLES · AMBIANCES).
       const memO = btn('OUVRIR LA MÉMOIRE', () => { if (typeof MEM !== 'undefined') MEM.open(null); else toast('MÉMOIRE INDISPONIBLE'); });
       return [
-        line('MÉMOIRE DU LIVE', memO, h('span', { class: 'rnote' }, 'les mêmes sons, kits, patterns, songs, boucles et ambiances que le bouton MÉMOIRE de la barre du haut et que la page CLAVIER')),
+        line('MÉMOIRE DU LIVE', memO, h('span', { class: 'rnote' }, 'les mêmes sons, kits, patterns, motifs, songs, projets, boucles et ambiances que le bouton MÉMOIRE de la barre du haut et que la page CLAVIER')),
         line('CETTE TABLETTE', btn('SAUVER MAINTENANT', () => { TB.save(); CTRL.saveUI(); toast('PROJET SAUVÉ DANS LE NAVIGATEUR'); }),
           btn('RECHARGER LA SAUVEGARDE', async () => { if (await TB.restoreLocal()) { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
         h('p', { class: 'rpara' }, 'Chaque modification est sauvée automatiquement dans le navigateur. Exportez un fichier pour garder une copie ou passer d’un appareil à l’autre.' +
@@ -693,7 +698,7 @@ const REG = (() => {
       const s = String(i);
       add(s, 'BOUTONS DE LA PISTE', [['trig:' + i, 'JOUER'], ['mute:' + i, 'SOURDINE'], ['solo:' + i, 'SOLO'], ['arm:' + i, 'ENREGISTREMENT'], ['sel:' + i, 'SÉLECTIONNER'],
         ['rstyle:' + i, 'SON DANS LE STYLE'], ['rfull:' + i, 'TOUT ALÉATOIRE'], ['rpat:' + i, 'MOTIF ALÉATOIRE'], ['preset:' + i + ':-1', 'PRESET ◀'], ['preset:' + i + ':+1', 'PRESET ▶']]);
-      for (const pg of PARAMS.pages(i)) add(s, pg.n, pg.k.filter(Boolean).map((k) => { const m = PARAMS.meta(i, k); return ['p:' + i + ':' + k, m ? m.lbl : k]; }));
+      for (const pg of PARAMS.pages(i)) add(s, pg.n, pg.k.filter(Boolean).map((k) => { const id = k.indexOf(':') >= 0 ? k : 'p:' + i + ':' + k, m = CTRL.meta(id); return [id, m ? m.lbl : k]; }));
     }
     return G;
   }

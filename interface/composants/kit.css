@@ -50,19 +50,20 @@
 .kit-onde-cv { display: block; width: 100%; height: 100%; touch-action: none; cursor: col-resize; }
 .kit-onde-r { color: var(--tb-faint); font-size: 12px; white-space: nowrap; overflow: hidden; }
 
-/* ---------- matrice ---------- */
+/* ---------- matrice (pads) : même dessin que la matrice du séquenceur (canvas .pat de l'écran PISTES) ----------
+   cases carrées, écart 6/432, trait 2/432 (4/432 pour la case choisie) ; vide dans la couleur de la matrice,
+   plein dans la palette des rangées ROWC (rouge → rose), choix en bleu clair (#7FD8FF) comme le pas choisi. */
 .kit-mat-box { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
-.kit-mat { display: grid; grid-template-columns: repeat(var(--n, 8), 1fr); grid-template-rows: repeat(var(--n, 8), 1fr); gap: 7px; width: 300px; height: 300px; }
-.kit-mat.petite { gap: 10px; }
-.kit-pad { position: relative; min-width: 0; min-height: 0; padding: 0; border-radius: 6px; background: var(--tb-well); border: 1px dotted var(--tb-dot); cursor: pointer; touch-action: none; overflow: hidden; }
-.kit-pad.plein { border: 1px solid transparent; background: radial-gradient(circle, rgba(255,255,255,.2) .8px, transparent 1.2px) 0 0 / 4px 4px, var(--c);
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.35), 0 0 16px -3px var(--c); }
-.kit-pad.sel { border: 2px solid #f4f2ec; }
-.kit-pad.plein.sel { box-shadow: inset 0 0 0 1px rgba(0,0,0,.35), 0 0 16px -3px var(--c), 0 0 0 2px #f4f2ec; }
-.kit-pad.joue::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; }
+.kit-mat { --u: .7px; display: grid; grid-template-columns: repeat(var(--n, 8), 1fr); grid-template-rows: repeat(var(--n, 8), 1fr); gap: calc(6 * var(--u)); width: 300px; height: 300px; }
+.kit-mat.petite { gap: calc(6 * var(--u)); }
+.kit-pad { position: relative; min-width: 0; min-height: 0; padding: 0; box-sizing: border-box; border-radius: 0; background: transparent; border: calc(2 * var(--u)) solid rgba(var(--mat-accent-rgb, 255,177,61), .38); cursor: pointer; touch-action: none; overflow: hidden; }
+.kit-pad.plein { background: var(--c); border-color: rgba(var(--mat-accent-rgb, 255,177,61), .38); box-shadow: 0 0 calc(10 * var(--u)) calc(-2 * var(--u)) var(--c); }
+.kit-pad.sel { border: calc(4 * var(--u)) solid #7FD8FF; }
+.kit-pad.plein.sel { box-shadow: 0 0 calc(10 * var(--u)) calc(-2 * var(--u)) var(--c); }
+.kit-pad.joue::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #FFF2D6; }
 .kit-pad.down { filter: brightness(1.25); }
-.kit-pad-n { position: absolute; left: 6px; bottom: 4px; right: 6px; font-size: 12px; font-weight: 900; color: rgba(0,0,0,.7); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kit-pad:not(.plein) .kit-pad-n { color: var(--tb-faint); }
+.kit-pad-n { position: absolute; left: 6px; bottom: 4px; right: 6px; font-size: 12px; font-weight: 900; color: #140C05; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kit-pad:not(.plein) .kit-pad-n { color: var(--c); }
 
 /* ---------- rangée de huit boutons poussoirs (sur la façade, sous l'écran) ---------- */
 .kit-rangee { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; flex: none; }

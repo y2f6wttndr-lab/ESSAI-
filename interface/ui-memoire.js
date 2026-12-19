@@ -1,9 +1,12 @@
 /* TAMBOUR·5 — interface : MÉMOIRE (bouton de la barre du haut)
  * SONS : enregistrer le son d'une piste sous un nom, le recharger sur une piste du même type, le supprimer.
  *        La bibliothèque est commune à tous les projets de ce navigateur (et part avec l'export du projet).
+ * MOTIF : les 64 mémoires de motifs de la piste sélectionnée (mêmes emplacements que la matrice MÉMOIRE).
+ * PROJET : le projet complet (8 pistes) en fichier .json.
  * SÉQUENCES : 64 emplacements (pas, courbes, gamme, transposition, shuffle). JOUER charge la séquence (à la mesure suivante
  *        pendant la lecture) ; la séquence en cours garde ses modifications quand on change. ENREGISTRER copie la séquence
  *        en cours dans un emplacement ; VIDER le libère.
+ * Chaque catégorie de bibliothèque (KITS, PATTERNS, SONGS) s'exporte et s'importe dans son propre fichier .json.
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const MEM = (() => {
@@ -81,24 +84,51 @@ const MEM = (() => {
     toast(n + ' SONS IMPORTÉS' + (ignores ? ' · ' + ignores + ' IGNORÉ' + (ignores > 1 ? 'S' : '') : '') + (pistes ? ' · ' + pistes + ' PISTE' + (pistes > 1 ? 'S' : '') + ' MISE' + (pistes > 1 ? 'S' : '') + ' À JOUR' : ''));
     return { n, ignores, pistes, stocke };
   }
+  // [MÉMOIRE › SONS] fichier de la bibliothèque des sons : {format, sons:{type:{nom:voix}}}. Accepte aussi un projet complet.
+  function sonsJSON() { return JSON.stringify({ format: 'tambour5-sons', version: 1, date: Date.now(), sons: load() }); }
+  function mergeSonsFile(txt) {
+    let j; try { j = JSON.parse(txt); } catch (e) { throw new Error('Fichier JSON illisible'); }
+    let o = null;
+    if (j && j.format === 'tambour5-sons' && j.sons && typeof j.sons === 'object') o = j.sons;
+    else if (j && j.format === 'tambour5-projet' && j.interface && j.interface.sons) o = j.interface.sons;
+    else if (j && typeof j === 'object' && !Array.isArray(j)) o = j;
+    if (!o) throw new Error('Fichier de sons invalide');
+    return merge(o);
+  }
   function freeName(i) {
     const kv = ETAT.kit.v[i], base = kv.preset || (kv.style ? kv.style.toUpperCase() : TB.NAMES[i]);
     const ex = new Set(names(kv.type)); let n = 1, nm = String(base).toUpperCase().slice(0, 18);
     while (ex.has(nm + ' ' + n)) n++; return nm + ' ' + n;
   }
+  function download(txt, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name;
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function pickJson(fn) {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = () => { const x = f.files && f.files[0]; if (!x) return; x.text().then(fn).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message)); };
+    f.click();
+  }
 
-  let loopBars = 4, tab = 0, mode = 0, track = null, delMode = false, confirmK = -1, ambCur = '';
+  const TABS = [['sons', 'SONS'], ['kits', 'KITS'], ['patterns', 'PATTERNS'], ['motif', 'MOTIF'], ['songs', 'SONGS'], ['projet', 'PROJET'], ['boucles', 'BOUCLES'], ['ambiances', 'AMBIANCES']];
+  const LIBT = { kit: ['KIT', 'LES SONS DU KIT'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 64 SÉQUENCES AVEC LEURS SONS, TEMPO, MIDI'] };
+  let loopBars = 4, tab = 'sons', mode = 0, track = null, delMode = false, confirmK = -1, ambCur = '', kitPistes = 8, motifMode = 0, motifConfirmK = -1;
   function open(anchor) {
-    if (track == null) track = ST.sel;
+    // [PISTE] SONS et MOTIF s'ouvrent sur la piste sélectionnée dans l'application ; KITS sur 4 (batterie) ou 8 pistes.
+    track = ST.sel | 0;
+    try { kitPistes = (TB.pistes.actives.filter(Boolean).length <= 4) ? 4 : 8; } catch (e) { kitPistes = 8; }
     pop(anchor, (p) => {
       p.classList.add('wide', 'xwide', 'mem');
-      let sig = '';
+      let sig = '', msig = '';
       const body = h('div', { class: 'mem-b' });
-      const head = h('div', { class: 'pop-row mem-head' }, h('span', { class: 'pop-t' }, 'MÉMOIRE'), seg(['SONS', 'KITS', 'PATTERNS', 'SONGS', 'BOUCLES', 'AMBIANCES'], tab, (v) => { tab = v; draw(); }));
+      const cells = [], motifCells = [];
+      const trackPills = (n) => h('div', { class: 'pop-row' }, [...Array(n)].map((_, k) => h('span', { class: 'pbtn on' }, 'T' + (k + 1) + ' ' + TB.NAMES[k])));
+      const head = h('div', { class: 'pop-row mem-head' }, h('span', { class: 'pop-t' }, 'MÉMOIRE'),
+        seg(TABS.map(([v, n]) => ({ n, v })), tab, (v) => { const prev = tab; tab = v; confirmK = -1; motifConfirmK = -1; if ((v === 'sons' || v === 'motif') && prev !== v) track = ST.sel | 0; draw(); }));
       p.append(head, body);
       function draw() {
-        body.textContent = ''; sig = '';
-        if (tab === 0) drawSons(); else if (tab === 1) drawLib('kit'); else if (tab === 2) { drawSeqs(); drawLib('pattern'); } else if (tab === 3) drawLib('song'); else if (tab === 4) drawLoops(); else drawAmb();
+        body.textContent = ''; sig = ''; msig = ''; cells.length = 0; motifCells.length = 0;
+        if (tab === 'sons') drawSons(); else if (tab === 'kits') drawLib('kit'); else if (tab === 'patterns') { drawSeqs(); drawLib('pattern'); } else if (tab === 'motif') drawMotifs(); else if (tab === 'songs') drawLib('song'); else if (tab === 'projet') drawProjet(); else if (tab === 'boucles') drawLoops(); else drawAmb();
       }
       // ---- boucles audio (voir sources/moteur/24-boucles.js) : enregistrées à la mesure, chargées dans les platines DJ (CHARGER) ----
       function drawLoops() {
@@ -118,32 +148,94 @@ const MEM = (() => {
           if (lastSt > 0 && S.st === 0) fill(); lastSt = S.st; setTimeout(tick, 150); };
         tick();
       }
-      // ---- bibliothèque (sources/moteur/26-bibliotheque.js) : KITS, PATTERNS, SONGS par nom, dans le grand stockage du navigateur ----
-      const LIBT = { kit: ['KIT', 'LES 8 SONS'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 64 SÉQUENCES AVEC LEURS SONS, TEMPO, MIDI'] };
+      // ---- bibliothèque (sources/moteur/27-bibliotheque.js) : KITS, PATTERNS, SONGS par nom, dans le grand stockage du navigateur ----
       let libDel = false;
       function drawLib(kind) {
         const [T, what] = LIBT[kind], now = new Date(), def = T + ' ' + String(now.getDate()).padStart(2, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + 'H' + String(now.getMinutes()).padStart(2, '0');
         const inp = h('input', { class: 'mem-in', type: 'text', maxlength: '32', value: def, 'aria-label': 'Nom' });
         const list = h('div', { class: 'mem-grid' });
         const doSave = async () => { const nm = (inp.value || '').trim(); if (!nm) { toast('DONNEZ UN NOM'); return; }
-          try { const n = await TB.lib.save(kind, nm); toast(T + ' ENREGISTRÉ : ' + n); fill(); } catch (e) { toast('ENREGISTREMENT IMPOSSIBLE : ' + e.message); } };
+          try { const extra = kind === 'kit' ? { pistes: kitPistes } : undefined; const n = await TB.lib.save(kind, nm, extra); toast(T + ' ENREGISTRÉ : ' + n + (kind === 'kit' ? ' · ' + kitPistes + ' PISTES' : '')); fill(); } catch (e) { toast('ENREGISTREMENT IMPOSSIBLE : ' + e.message); } };
         inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doSave(); });
-        body.append(h('div', { class: 'pop-s' }, 'ENREGISTRER ' + what), h('div', { class: 'pop-row' }, inp, pbtn('ENREGISTRER', doSave)),
-          h('div', { class: 'pop-s' }, 'MES ' + T + 'S · ' + (libDel ? 'TOUCHEZ POUR SUPPRIMER' : 'TOUCHEZ POUR CHARGER')), list,
-          h('div', { class: 'pop-row' }, pbtn(libDel ? 'TERMINER' : 'SUPPRIMER…', () => { libDel = !libDel; draw(); }, libDel ? 'on' : '')));
+        body.append(h('div', { class: 'pop-s' }, 'ENREGISTRER ' + what), h('div', { class: 'pop-row' }, inp, pbtn('ENREGISTRER', doSave)));
+        // [KITS 4 / 8 PISTES] 4 pistes = batterie (T1–T4) ; 8 pistes = batterie + pistes 5 à 8.
+        if (kind === 'kit') body.append(h('div', { class: 'pop-s' }, 'PISTES DU KIT'),
+          h('div', { class: 'pop-row' }, seg([{ n: '4 PISTES · BATTERIE', v: 4 }, { n: '8 PISTES · BATTERIE + T5–T8', v: 8 }], kitPistes, (v) => { kitPistes = v; draw(); })), trackPills(kitPistes));
+        body.append(h('div', { class: 'pop-s' }, 'MES ' + T + 'S · ' + (libDel ? 'TOUCHEZ POUR SUPPRIMER' : 'TOUCHEZ POUR CHARGER')), list,
+          h('div', { class: 'pop-row' }, pbtn(libDel ? 'TERMINER' : 'SUPPRIMER…', () => { libDel = !libDel; draw(); }, libDel ? 'on' : '')),
+          h('div', { class: 'pop-s' }, 'FICHIER ' + T + ' (.json)' + (kind === 'kit' ? ' · ' + kitPistes + ' PISTES' : '')),
+          h('div', { class: 'pop-row' },
+            pbtn('EXPORTER', () => { TB.lib.export(kind).then((txt) => download(txt, 'tambour5-' + kind + 's.json')).catch((e) => toast('EXPORT IMPOSSIBLE : ' + e.message)); }),
+            pbtn('IMPORTER', () => pickJson((t) => TB.lib.import(t, kind).then((r) => { toast(r.n + ' ' + T + 'S IMPORTÉ' + (r.n > 1 ? 'S' : '') + (r.ignores ? ' · ' + r.ignores + ' IGNORÉ' + (r.ignores > 1 ? 'S' : '') : '')); fill(); }).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message))))));
         const fill = async () => { list.textContent = ''; let L = [];
           try { L = await TB.lib.list(kind); } catch (e) { list.append(h('div', { class: 'pop-v' }, 'Stockage indisponible sur cet appareil.')); return; }
           if (!L.length) list.append(h('div', { class: 'pop-v' }, 'Rien d’enregistré pour l’instant.'));
-          L.forEach((x) => list.append(pbtn(x.name + (x.bpm ? ' · ' + x.bpm : ''), async () => {
+          L.forEach((x) => list.append(pbtn(x.name + (x.bpm ? ' · ' + x.bpm : '') + (kind === 'kit' ? ' · ' + (x.pistes === 4 ? 4 : 8) + ' PISTES' : ''), async () => {
             if (libDel) { await TB.lib.del(kind, x.name); toast(T + ' SUPPRIMÉ : ' + x.name); fill(); return; }
-            try { await TB.lib.load(kind, x.name); UI.kitRev++; if (kind === 'pattern' || kind === 'song') CTRL.syncFromPattern(); else CTRL.applyMutes(); CTRL.emit('state', 'all'); toast(T + ' CHARGÉ : ' + x.name); } catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); }
-          }, libDel ? 'warn' : ''))); };
+            try { await TB.lib.load(kind, x.name); UI.kitRev++; if (kind === 'kit') kitPistes = x.pistes === 4 ? 4 : 8;
+              if (kind === 'pattern' || kind === 'song') CTRL.syncFromPattern(); else CTRL.applyMutes(); CTRL.emit('state', 'all'); toast(T + ' CHARGÉ : ' + x.name); if (kind === 'kit') draw(); }
+            catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); } }))); };
         fill();
         if (kind === 'song') body.append(h('div', { class: 'pop-s' }, 'TOUTE LA BIBLIOTHÈQUE (KITS, PATTERNS, SONGS) EN UN FICHIER'), h('div', { class: 'pop-row' },
-          pbtn('EXPORTER', async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await TB.lib.export()], { type: 'application/json' })); a.download = 'tambour5-bibliotheque.json'; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }),
-          pbtn('IMPORTER', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
-            f.onchange = () => { const x = f.files && f.files[0]; if (!x) return; x.text().then((t) => TB.lib.import(t)).then(async (r) => { lib = null; await boot(); toast(r.n + ' ÉLÉMENTS AJOUTÉS' + (r.ignores ? ' · ' + r.ignores + ' IGNORÉ' + (r.ignores > 1 ? 'S' : '') : '')); fill(); }).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message)); }; f.click(); })),
-          h('div', { class: 'mem-n' }, 'Charger un song remplace le projet en cours (↶ pour revenir). Les boucles audio restent dans BOUCLES.'));
+          pbtn('EXPORTER', () => { TB.lib.export().then((txt) => download(txt, 'tambour5-bibliotheque.json')).catch((e) => toast('EXPORT IMPOSSIBLE : ' + e.message)); }),
+          pbtn('IMPORTER', () => pickJson((t) => TB.lib.import(t).then((r) => { toast(r.n + ' ÉLÉMENTS AJOUTÉS' + (r.ignores ? ' · ' + r.ignores + ' IGNORÉ' + (r.ignores > 1 ? 'S' : '') : '')); fill(); }).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message)))),
+          h('div', { class: 'mem-n' }, 'Charger un song remplace le projet en cours (↶ pour revenir). Les boucles audio restent dans BOUCLES.')));
+      }
+      // ---- motif : les 64 mémoires de la piste sélectionnée (TB.motif) ----
+      function drawMotifs() {
+        const i = track;
+        body.append(h('div', { class: 'pop-s' }, 'PISTE'), seg([...Array(8)].map((_, k) => ({ n: 'T' + (k + 1) + ' ' + TB.NAMES[k], v: k })), i, (v) => { track = v; motifConfirmK = -1; draw(); }));
+        body.append(h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'TOUCHER UN EMPLACEMENT POUR'),
+          seg(['JOUER', 'ENREGISTRER ICI', 'VIDER'], motifMode, (v) => { motifMode = v; motifConfirmK = -1; })));
+        const grid = h('div', { class: 'slots' });
+        for (let k = 0; k < 64; k++) {
+          const b = h('button', { class: 'slot' }, h('b', {}, String(k + 1)), h('span', {}, ''));
+          UI.press(b, { tap: () => tapMotif(k) });
+          grid.append(b); motifCells.push(b);
+        }
+        body.append(grid);
+        body.append(h('div', { class: 'pop-s' }, 'FICHIER MOTIF · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-row' },
+          pbtn('EXPORTER', () => download(JSON.stringify({ format: 'tambour5-motifs', version: 1, piste: i + 1, nom: TB.NAMES[i], date: Date.now(), slots: TB.motif.dump(i) }), 'tambour5-motifs-t' + (i + 1) + '.json')),
+          pbtn('IMPORTER', () => pickJson((t) => {
+            let j; try { j = JSON.parse(t); } catch (e) { toast('FICHIER ILLISIBLE'); return; }
+            const slots = Array.isArray(j) ? j : (j && j.slots);
+            if (!Array.isArray(slots)) { toast('FICHIER DE MOTIFS INVALIDE'); return; }
+            if (!TB.motif.restore(i, slots)) { toast('IMPORT IMPOSSIBLE'); return; }
+            TB.save(); UI.kitRev++; CTRL.syncFromPattern(); CTRL.emit('state', 'all'); toast('MOTIFS IMPORTÉS SUR T' + (i + 1)); draw();
+          }))));
+        body.append(h('div', { class: 'mem-n' }, 'Chaque emplacement garde le motif complet de la piste : pas, notes, accents, son et réglages de la piste. La matrice MÉMOIRE de la piste utilise les mêmes 64 emplacements.'));
+      }
+      function tapMotif(k) {
+        const i = track, g = TB.motif.get(i), full = !!g.slots[k];
+        if (motifMode === 0) {
+          if (TB.motif.load(i, k)) { TB.save(); UI.kitRev++; CTRL.syncFromPattern(); CTRL.emit('pattern', i); toast('T' + (i + 1) + ' ← MOTIF ' + (k + 1) + ' (MOTIF COMPLET + SON)'); }
+          else toast('MOTIF ' + (k + 1) + ' VIDE · ENREGISTRER ICI');
+          return;
+        }
+        if (motifMode === 1) {
+          if (full && motifConfirmK !== k) { motifConfirmK = k; toast('EMPLACEMENT ' + (k + 1) + ' PLEIN · TOUCHEZ ENCORE POUR REMPLACER'); return; }
+          motifConfirmK = -1; TB.motif.store(i, k); TB.save(); toast('MOTIF ' + (k + 1) + ' ← T' + (i + 1) + ' (MOTIF COMPLET + SON)'); return;
+        }
+        if (!full) return;
+        if (motifConfirmK !== k) { motifConfirmK = k; toast('TOUCHEZ ENCORE POUR VIDER L’EMPLACEMENT ' + (k + 1)); return; }
+        motifConfirmK = -1; TB.motif.clear(i, k); TB.save(); toast('EMPLACEMENT ' + (k + 1) + ' VIDÉ');
+      }
+      // ---- projet complet : 8 pistes, fichier .json ----
+      function drawProjet() {
+        body.append(h('div', { class: 'pop-s' }, 'PROJET COMPLET · 8 PISTES · FICHIER .JSON'),
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'PISTES'), trackPills(8)));
+        body.append(h('div', { class: 'pop-row' },
+          pbtn('EXPORTER (.json)', async () => { try { const txt = await CTRL.projectJSON(); download(txt, ((ST.projet || 'projet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet') + '.json'); toast('PROJET EXPORTÉ'); } catch (e) { toast('EXPORT IMPOSSIBLE : ' + e.message); } }),
+          pbtn('IMPORTER (.json)', () => pickJson(async (t) => { try { await CTRL.loadProject(t); TB.save(); UI.kitRev++; CTRL.emit('state', 'all'); draw(); toast('PROJET CHARGÉ'); } catch (e) { toast('IMPORT IMPOSSIBLE : ' + e.message); } }))));
+        body.append(h('div', { class: 'pop-s' }, 'NOUVEAU PROJET VIDE'), h('div', { class: 'pop-row' },
+          pbtn('NOUVEAU PROJET VIDE', () => {
+            if (typeof TB.projetVide !== 'function') { toast('NOUVEAU PROJET INDISPONIBLE'); return; }
+            TB.projetVide(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual();
+            CTRL.syncFromPattern(); TB.save(); UI.kitRev++; CTRL.emit('state', 'all'); draw();
+            toast('NOUVEAU PROJET VIDE · PISTES, FX GLOBAUX, SONS ET SÉQUENCES RÉINITIALISÉS');
+          }, 'warn')),
+          h('div', { class: 'mem-n' }, 'Remet tous les réglages de piste, les effets globaux, les sons et les séquences à zéro. Les bibliothèques restent en place ; ↶ ramène le projet d’avant.'));
+        body.append(h('div', { class: 'mem-n' }, 'Le projet complet contient les 8 pistes, les 64 séquences, les sons, les réglages MIDI et les bibliothèques. Charger un projet remplace le projet en cours (↶ pour revenir).'));
       }
       // ---- ambiances (presets intelligents, voir sources/moteur/22-ambiances.js) ----
       // [SECTIONS] les ambiances sont rangées par famille (moteur : AMB, champ g) : HIP-HOP, CLUB / ÉLECTRO, ROCK,
@@ -203,10 +295,12 @@ const MEM = (() => {
           }, (delMode ? 'warn ' : '') + (kv.preset === nm ? 'on' : '')));
           body.append(grid, h('div', { class: 'pop-row' }, pbtn(delMode ? 'TERMINER' : 'SUPPRIMER…', () => { delMode = !delMode; draw(); }, delMode ? 'on' : '')));
         }
-        body.append(h('div', { class: 'mem-n' }, 'Les sons sont gardés dans le grand stockage de ce navigateur pour tous les projets. MÉMOIRE › SONGS › EXPORTER (bibliothèque) et RÉGLAGES → MÉMOIRE → EXPORTER (projet) les emportent aussi.'));
+        body.append(h('div', { class: 'pop-s' }, 'FICHIER DE LA BIBLIOTHÈQUE DES SONS (.json)'), h('div', { class: 'pop-row' },
+          pbtn('EXPORTER', () => download(sonsJSON(), 'tambour5-sons.json')),
+          pbtn('IMPORTER', () => pickJson((t) => { try { mergeSonsFile(t); draw(); } catch (e) { toast('IMPORT IMPOSSIBLE : ' + e.message); } }))));
+        body.append(h('div', { class: 'mem-n' }, 'Les sons sont gardés dans le grand stockage de ce navigateur pour tous les projets. MÉMOIRE › SONS › EXPORTER et RÉGLAGES → MÉMOIRE → EXPORTER (projet) les emportent aussi.'));
       }
       // ---- séquences ----
-      const cells = [];
       function drawSeqs() {
         cells.length = 0;
         body.append(h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'TOUCHER UN EMPLACEMENT POUR'),
@@ -236,19 +330,29 @@ const MEM = (() => {
       }
       const tick = (now) => {
         if (!p.isConnected) return; requestAnimationFrame(tick);
-        if (tab !== 2 || !cells.length) return;
-        const L = TB.bank.list, cur = TB.bank.slot, pend = TB.bank.pending, bl = Math.floor(now / 250) % 2;
-        const s = cur + '|' + pend + '|' + bl + '|' + L.map((x) => (x ? 1 : 0)).join('');
-        if (s === sig) return; sig = s;
-        cells.forEach((b, k) => {
-          const x = L[k], len = x ? Math.max(...x.t.map((T) => T.len)) : 0, nAu = x ? x.t.reduce((a, T) => a + (T.au ? Object.keys(T.au).length : 0), 0) : 0;
-          b.classList.toggle('full', !!x); b.classList.toggle('cur', k === cur); b.classList.toggle('pend', k === pend && !!bl);
-          b.lastChild.textContent = k === pend ? 'ATTENTE' : x ? len + ' PAS' + (nAu ? ' · ∿' + nAu : '') : 'VIDE';
-        });
+        if (tab === 'patterns' && cells.length) {
+          const L = TB.bank.list, cur = TB.bank.slot, pend = TB.bank.pending, bl = Math.floor(now / 250) % 2;
+          const s = cur + '|' + pend + '|' + bl + '|' + L.map((x) => (x ? 1 : 0)).join('');
+          if (s === sig) return; sig = s;
+          cells.forEach((b, k) => {
+            const x = L[k], len = x ? Math.max(...x.t.map((T) => T.len)) : 0, nAu = x ? x.t.reduce((a, T) => a + (T.au ? Object.keys(T.au).length : 0), 0) : 0;
+            b.classList.toggle('full', !!x); b.classList.toggle('cur', k === cur); b.classList.toggle('pend', k === pend && !!bl);
+            b.lastChild.textContent = k === pend ? 'ATTENTE' : x ? len + ' PAS' + (nAu ? ' · ∿' + nAu : '') : 'VIDE';
+          });
+        } else if (tab === 'motif' && motifCells.length) {
+          const g = TB.motif.get(track), cur = g.slot, sl = g.slots, bl = Math.floor(now / 250) % 2;
+          const s = track + '|' + cur + '|' + bl + '|' + sl.map((x) => (x ? 1 : 0)).join('');
+          if (s === msig) return; msig = s;
+          motifCells.forEach((b, k) => {
+            const x = sl[k];
+            b.classList.toggle('full', !!x); b.classList.toggle('cur', k === cur);
+            b.lastChild.textContent = x ? x.len + ' PAS' + (x.notes ? ' · ' + x.notes + ' NOTE' + (x.notes > 1 ? 'S' : '') : '') : 'VIDE';
+          });
+        }
       };
       requestAnimationFrame(tick);
       draw();
     }, { cls: 'mem-pop' });
   }
-  return { open, boot, lib: () => load(), merge, saveSound, loadSound, names, freeName };
+  return { open, boot, lib: () => load(), merge, saveSound, loadSound, names, freeName, sonsJSON, mergeSonsFile };
 })();

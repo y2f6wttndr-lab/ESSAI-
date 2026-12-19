@@ -10,6 +10,21 @@ const PISTES = (() => {
   const D = Math.PI / 180;
   // une teinte par piste : mêmes couleurs que le graphe du démasquage et les rangées de la matrice
   const ROWC = ['#FF4040', '#FF8A1E', '#FFD21C', '#46E04A', '#1FD6EA', '#3D7DFF', '#A55CFF', '#FF4FB8'];
+  // [COULEURS ÉCRAN 3D] bleu (textes et plan), vert (courbe), ambre (forme d'onde) : réglés dans
+  // RÉGLAGES › APPARENCE (CUBECOL). Repli sur les teintes d'origine si le module n'est pas chargé.
+  const cubeC = (k, a) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.rgba(k, a);
+    const f = { bleu: '130,185,225', vert: '51,255,102', ambre: '255,196,92' }[k] || '255,255,255';
+    return 'rgba(' + f + ',' + (a == null ? 1 : a) + ')';
+  };
+  const cubeRGB = (k) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.rgb(k);
+    return { bleu: [130, 185, 225], vert: [51, 255, 102], ambre: [255, 196, 92] }[k] || [255, 255, 255];
+  };
+  const cubeHex = (k) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.hex(k);
+    return { bleu: '#82B9E1', vert: '#33FF66', ambre: '#FFC45C' }[k] || '#FFFFFF';
+  };
   // effets globaux : ST.fxMode vaut true (bouton GLOBAL, page FX GLOB.) — avant, l'écran attendait 1 et ses molettes restaient vides
   const GLOB = () => !!ST.fxMode && ST.fxMode !== 2;
   let E = null; // écran d'édition
@@ -147,7 +162,6 @@ const PISTES = (() => {
       const ro = new ResizeObserver(() => { const w = pat.offsetWidth; if (w && w !== gw) { gw = w; gh.style.width = w + 'px'; } });
       ro.observe(pat);
     }
-    let cubeGapCy = 0;   // [MODE CUBE] centre vertical de la colonne libre (entre le graph et la matrice), dans le repère du cube
   // [GRAPHE] en paysage, le grand graphe occupe 4 cases de la matrice de haut (la moitié de sa hauteur)
   // et s'étend vers la droite jusqu'à la matrice ; son bord gauche et son haut ne bougent pas.
   // Le pad XY se range juste dessous, aligné sur ses bords gauche et droit. Les mesures viennent de l'écran (mis à l'échelle par transform) : on les ramène
@@ -155,7 +169,7 @@ const PISTES = (() => {
     function fitGraph() {
       const st = edImg.style;
       if (document.documentElement.classList.contains('p4')) { st.cssText = ''; grid.style.cssText = ''; return; }
-      const ri = inner.getBoundingClientRect(), rm = pat.getBoundingClientRect(), rl = left.getBoundingClientRect(), rv = vide.getBoundingClientRect();
+      const ri = inner.getBoundingClientRect(), rm = pat.getBoundingClientRect(), rl = left.getBoundingClientRect();
       if (!ri.width || !rm.width || !rl.width) return;
       const sc = ri.width / (inner.offsetWidth || ri.width) || 1;
       const X = (r) => (r.left - ri.left) / sc, Y = (r) => (r.top - ri.top) / sc;
@@ -163,7 +177,6 @@ const PISTES = (() => {
       // [MODE CUBE] le canevas de la liste va du bord gauche de la colonne gauche au bord gauche de la matrice ;
       // il dépasse donc la colonne gauche, et la liste se place dans l'espace libre entre le graph et la matrice.
       pcv.style.width = Math.max(0, Math.round(X(rm) - X(rl))) + 'px';
-      cubeGapCy = Math.round(rmT + rmH / 2 - Y(rv));
       const prL = X(projInfo.getBoundingClientRect());                 // début de l'en-tête de la matrice
       const gap = 10, zoneL = Math.max(rlR + gap, prL);   // ≈ 2 mm entre la colonne gauche et la matrice
       const side = Math.max(48, Math.round(rmH / 2));    // 4 cases de la matrice 8×8 en hauteur
@@ -478,8 +491,9 @@ const PISTES = (() => {
         const key = pg.k[k];
         c._tap = null; c.classList.remove('pas-sel');
         if (!key) { c.setMeta(null, ''); return; }
-        // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; sinon réglage de piste ou effet global
-        const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
+        // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; « pad:… » = réglage du pad/slice ;
+        // sinon réglage de piste ou effet global
+        const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : key.indexOf(':') >= 0 ? key : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
         c.setMeta(m ? id : null, m ? m.lbl : '');
         // [NOTES DE LA RANGÉE] un appui simple sur la molette d'un pas le sélectionne (sans changer sa note) :
         // la page PISTE · PAS règle alors sa PROBABILITÉ, son RATCHET et sa DURÉE (le dernier pas touché).
@@ -544,30 +558,30 @@ const PISTES = (() => {
       c.beginPath(); c.moveTo(0, mid);
       for (let k = 0; k < n; k++) c.lineTo(k * sxk, mid - hist[(hp + k) % n] * mid * 0.92);
       for (let k = n - 1; k >= 0; k--) c.lineTo(k * sxk, mid + hist[(hp + k) % n] * mid * 0.92);
-      c.closePath(); c.fillStyle = CTRL.rgba('.20'); c.fill();
-      c.strokeStyle = CTRL.amb(); c.beginPath(); for (let k = 0; k < n; k++) { const y = mid - hist[(hp + k) % n] * mid * 0.92; k ? c.lineTo(k * sxk, y) : c.moveTo(0, y); } glow(c, 3);
+      c.closePath(); c.fillStyle = cubeC('vert', .20); c.fill();
+      c.strokeStyle = cubeC('vert'); c.beginPath(); for (let k = 0; k < n; k++) { const y = mid - hist[(hp + k) % n] * mid * 0.92; k ? c.lineTo(k * sxk, y) : c.moveTo(0, y); } glow(c, 3);
     }
     // calque du portrait : redessiné seulement quand il change
     const pc = document.createElement('canvas'); pc.width = scope.width; pc.height = scope.height; const px = pc.getContext('2d');
     function drawPortraitLayer() {
       const W = pc.width, H = pc.height, c = px, mid = H / 2, x0 = 8, xE = W - 8, sx = (xE - x0) / (PW - 1);
       c.clearRect(0, 0, W, H);
-      c.strokeStyle = CTRL.rgba('.12'); c.lineWidth = 2; c.beginPath();
+      c.strokeStyle = cubeC('vert', .12); c.lineWidth = 2; c.beginPath();
       for (let k = 1; k < 10; k++) { const x = x0 + (xE - x0) * k / 10; c.moveTo(x, 8); c.lineTo(x, H - 8); } c.moveTo(x0, mid); c.lineTo(xE, mid); c.stroke();
       c.beginPath(); c.moveTo(x0, mid);
       for (let k = 0; k < PW; k++) c.lineTo(x0 + k * sx, mid - P.env[k] * mid * 0.9);
       for (let k = PW - 1; k >= 0; k--) c.lineTo(x0 + k * sx, mid + P.env[k] * mid * 0.9);
       // planche GA-1 : l'enveloppe du son en trait ambre foncé (#C07D16), un voile très léger dessous
-      c.closePath(); c.fillStyle = 'rgba(192,125,22,.12)'; c.fill();
-      c.strokeStyle = 'rgba(192,125,22,.85)'; c.beginPath(); for (let k = 0; k < PW; k++) { const y = mid - P.env[k] * mid * 0.9, x = x0 + k * sx; k ? c.lineTo(x, y) : c.moveTo(x, y); } glow(c, 2.2);
-      c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,190,110,.75)';
+      c.closePath(); c.fillStyle = cubeC('ambre', .12); c.fill();
+      c.strokeStyle = cubeC('ambre', .85); c.beginPath(); for (let k = 0; k < PW; k++) { const y = mid - P.env[k] * mid * 0.9, x = x0 + k * sx; k ? c.lineTo(x, y) : c.moveTo(x, y); } glow(c, 2.2);
+      c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .75);
       c.fillText(P.dur < 1 ? Math.round(P.dur * 1000) + ' ms' : P.dur.toFixed(2).replace('.', ',') + ' s', 12, H - 12);
       if (P.note) { c.textAlign = 'right'; c.fillText(P.note, W - 34, H - 12); c.textAlign = 'left'; }
     }
-    let seenT = -1, seenSel = -1, seenRev = -1, chgT = 0, liveWas = false, ovWas = false, busyWas = false;
+    let seenT = -1, seenSel = -1, seenRev = -1, seenCol = '', chgT = 0, liveWas = false, ovWas = false, busyWas = false;
     function drawScope(now) {
       const W = scope.width, H = scope.height, c = sx;
-      // [TRANCHES 10 ms] la matrice des tranches reste dessinée dans le grand graphe (graphes de démasquage retirés)
+      // [TRANCHES] la matrice des tranches reste dessinée dans le grand graphe (graphes de démasquage retirés)
       if (typeof sliceGraphState === 'function' && sliceGraphState()) { drawMorph(now); overlay(now); return; }
       if (GLOB() || !P.ok) { drawLevel(); overlay(now); P.dirty = true; return; }
       // nouveau portrait seulement quand l'utilisateur change le son (pas pendant la lecture des automations)
@@ -583,13 +597,14 @@ const PISTES = (() => {
       if (P.want && !P.busy && (now - P.last > gap || (now - chgT > 250 && now - P.last > P.cost * 2))) renderPortrait();
       let mv = 0; for (let k = 0; k < PW; k++) { const d = P.envT[k] - P.env[k]; P.env[k] += d * 0.28; mv += Math.abs(d); } for (let k = 0; k < PD; k++) { const d = P.detT[k] - P.det[k]; P.det[k] += d * 0.28; mv += Math.abs(d); }
       const anim = mv > 0.02;
-      if (anim || P.dirty) { drawPortraitLayer(); P.dirty = anim; }
+      const colSig = cubeHex('ambre') + '|' + cubeHex('vert'), colChanged = colSig !== seenCol;
+      if (anim || P.dirty || colChanged) { drawPortraitLayer(); P.dirty = anim; }
       const a = TB.ctx && TB.playing ? TB.scope(ST.sel) : null; let pk = 0; if (a) for (let k = 0; k < a.length; k += 4) { const v = Math.abs(a[k]); if (v > pk) pk = v; }
       const live = !!a && pk > 0.003, ov = !!L && now - L.t < 1500, busy = P.busy;
       // rien ne bouge : on garde l'image telle quelle
-      if (!anim && !live && !liveWas && !ov && !ovWas && busy === busyWas && !drawScope.force) return;
+      if (!anim && !live && !liveWas && !ov && !ovWas && busy === busyWas && !drawScope.force && !colChanged) return;
       // [stabilité] le son qui joue seul : la forme d'onde en direct est redessinée à chaque image, et seulement sa partie de l'écran (un tiers des pixels)
-      drawScope.force = false; liveWas = live; ovWas = ov; busyWas = busy;
+      drawScope.force = false; liveWas = live; ovWas = ov; busyWas = busy; seenCol = colSig;
       const mid = H / 2, x2 = 8, w2 = W - 16;
       c.clearRect(0, 0, W, H); c.drawImage(pc, 0, 0);
       if (live) {
@@ -602,11 +617,11 @@ const PISTES = (() => {
         const g = 0.9 / Math.max(0.05, pw), stp = Math.max(1, Math.ceil(span / 320));
         c.beginPath(); for (let k = 0; k <= span; k += stp) { const x = x2 + (k / span) * w2, y = mid - a[k0 + k] * g * mid * 0.82; k ? c.lineTo(x, y) : c.moveTo(x, y); }
         // planche GA-1 : la forme d'onde principale en ambre vif (#F5A623) avec son halo lumineux
-        c.save(); c.strokeStyle = '#F5A623'; c.globalAlpha = 0.18; c.lineWidth = 12; c.stroke(); c.globalAlpha = 0.35; c.lineWidth = 6; c.stroke(); c.restore();
-        c.strokeStyle = '#FFC45C'; c.lineWidth = 3.2; c.stroke();
-        c.font = '18px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,200,120,.8)'; c.fillText('DIRECT', 150, H - 12);
+        c.save(); c.strokeStyle = cubeC('ambre'); c.globalAlpha = 0.18; c.lineWidth = 12; c.stroke(); c.globalAlpha = 0.35; c.lineWidth = 6; c.stroke(); c.restore();
+        c.strokeStyle = cubeC('ambre'); c.lineWidth = 3.2; c.stroke();
+        c.font = '18px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .8); c.fillText('DIRECT', 150, H - 12);
       }
-      if (busy || anim) { c.fillStyle = CTRL.rgba('.85'); c.beginPath(); c.arc(W - 18, H - 18, 5, 0, 7); c.fill(); }
+      if (busy || anim) { c.fillStyle = cubeC('vert', .85); c.beginPath(); c.arc(W - 18, H - 18, 5, 0, 7); c.fill(); }
       overlay(now);
     }
     drawScope.force = true;
@@ -617,7 +632,7 @@ const PISTES = (() => {
       const a = age < 900 ? 1 : 1 - (age - 900) / 600, c = sx, W = scope.width;
       const lab = CTRL.label(L.id).replace(/^T\d \S+ · /, ''), val = CTRL.text(L.id);
       c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(12,8,4,.78)'; c.fillRect(6, 6, Math.min(W * 0.58, 30 + (lab.length + val.length + 3) * 19), 52);
-      c.font = '34px "Share Tech Mono", monospace'; c.fillStyle = '#FFC56A'; c.fillText(lab + '  ' + val, 18, 44); c.restore();
+      c.font = '34px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre'); c.fillText(lab + '  ' + val, 18, 44); c.restore();
     }
     // ---- courbe de droite : elle montre ce que règle la page affichée, et se redessine dès qu'un de ces réglages bouge ----
     // ADSR (FILTRE · ENV, VOIX, MIX, principal des synthés) · enveloppes des opérateurs FM · LFO + enveloppe 2 (MODULATION)
@@ -657,7 +672,7 @@ const PISTES = (() => {
       return [[0, 0], [ta, lv], [td, su * lv], [ts, su * lv], [tr, 0]];
     }
     function drawEnv() {
-      const V = curveView(), s = sigOf(V) + (document.body.classList.contains('leger') ? 'L' : '');
+      const V = curveView(), s = sigOf(V) + (document.body.classList.contains('leger') ? 'L' : '') + '|' + cubeHex('vert') + cubeHex('ambre');
       if (envT.textContent !== V.t) envT.textContent = V.t;
       if (s === envSig) return; envSig = s; view = V; handles = [];
       const i = ST.sel, kv = ETAT.kit.v[i], p = kv.p || {}, K = ETAT.kit;
@@ -669,13 +684,13 @@ const PISTES = (() => {
         c.save(); c.beginPath(); pts.forEach(([u, v], k) => (k ? c.lineTo(X(u), Y(v)) : c.moveTo(X(u), Y(v))));
         if (o.fill) { const q = pts[pts.length - 1]; c.lineTo(X(q[0]), Y(0)); c.lineTo(X(pts[0][0]), Y(0)); c.closePath(); c.fillStyle = o.fill; c.fill(); c.beginPath(); pts.forEach(([u, v], k) => (k ? c.lineTo(X(u), Y(v)) : c.moveTo(X(u), Y(v)))); }
         if (o.dash) c.setLineDash(o.dash);
-        c.strokeStyle = o.col || CTRL.amb(); c.lineWidth = o.w || 3.5; c.globalAlpha = o.a == null ? 1 : o.a;
+        c.strokeStyle = o.col || cubeC('vert'); c.lineWidth = o.w || 3.5; c.globalAlpha = o.a == null ? 1 : o.a;
         if (!o.thin && !lt) { c.save(); c.globalAlpha = 0.22; c.lineWidth = (o.w || 3) * 3; c.stroke(); c.restore(); }
         c.stroke(); c.restore();
       };
       const fn = (f, n = 90) => { const a = []; for (let k = 0; k <= n; k++) { const u = k / n; a.push([u, clamp(f(u), -0.02, 1.05)]); } return a; };
-      const knob = (pts, keys, idx) => { c.save(); c.fillStyle = CTRL.amb(); for (const k of idx) { c.beginPath(); c.arc(X(pts[k][0]), Y(pts[k][1]), 8, 0, 7); c.fill(); handles.push({ k, x: X(pts[k][0]), y: Y(pts[k][1]) }); } c.restore(); view.keys = keys; };
-      const txt = (t, x, y) => { c.save(); c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,190,110,.75)'; c.fillText(t, x, y); c.restore(); };
+      const knob = (pts, keys, idx) => { c.save(); c.fillStyle = cubeC('vert'); for (const k of idx) { c.beginPath(); c.arc(X(pts[k][0]), Y(pts[k][1]), 8, 0, 7); c.fill(); handles.push({ k, x: X(pts[k][0]), y: Y(pts[k][1]) }); } c.restore(); view.keys = keys; };
+      const txt = (t, x, y) => { c.save(); c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .75); c.fillText(t, x, y); c.restore(); };
       const filterResp = (fc, res, type, o) => line(fn((u) => {
         const f = 20 * Math.pow(1000, u), r = f / Math.max(20, fc), q = 0.7 + res * 7;
         const lp = 1 / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)), hp = r * r * lp, bp = (r / q) * lp;
@@ -687,7 +702,7 @@ const PISTES = (() => {
         case 'adsr': {
           if (V.filt) filterResp(p.cut || 18000, p.res || 0, p.ftype | 0, { w: 2, a: 0.45, thin: true, dash: [6, 6] });
           const pts = adsrPts(p.atk == null ? 0.005 : p.atk, p.dec == null ? 0.3 : p.dec, p.sus == null ? 1 : p.sus, p.rel == null ? 0.3 : p.rel);
-          line(pts, { fill: CTRL.rgba('.2') }); knob(pts, V.keys, [1, 2, 4]);
+          line(pts, { fill: cubeC('vert', .2) }); knob(pts, V.keys, [1, 2, 4]);
           if (V.filt) txt('FILTRE', W - 96, 78);
           break;
         }
@@ -695,7 +710,7 @@ const PISTES = (() => {
           const ops = p.ops || [];
           ops.forEach((o, k) => {
             const on = !V.n || V.n === k + 1, pts = adsrPts(o.a, o.d, o.s, o.r, clamp(o.lvl == null ? 0.8 : o.lvl));
-            line(pts, { w: on && V.n ? 3.5 : 2.2, a: on ? 1 : 0.28, thin: !on, fill: on && V.n ? CTRL.rgba('.2') : null });
+            line(pts, { w: on && V.n ? 3.5 : 2.2, a: on ? 1 : 0.28, thin: !on, fill: on && V.n ? cubeC('vert', .2) : null });
             if (!V.n) txt(String(k + 1), X(pts[1][0]) - 5, Y(pts[1][1]) - 8);
             if (V.n === k + 1) knob(pts, V.keys, [1, 2, 4]);
           });
@@ -731,25 +746,25 @@ const PISTES = (() => {
           };
           if ((p.noise || 0) > 0.01) line(fn((u) => (p.noise || 0) * 0.7 * Math.exp(-u / (0.03 + (p.ndec || 0.3) * 0.5)) * (0.75 + 0.25 * Math.sin(u * 230))), { w: 2, a: 0.5, thin: true });
           if ((p.var || 0) > 0.02) for (const o of [-1, 1]) line(fn((u) => amp(u * (1 + o * p.var * 0.25))), { w: 1.5, a: 0.3, thin: true });
-          line(fn(amp, 120), { fill: CTRL.rgba('.2') });
+          line(fn(amp, 120), { fill: cubeC('vert', .2) });
           const A = TB.ALGOS[kv.algo], pe = A && A.p ? A.p.findIndex((n) => /pitch/i.test(n)) : -1;
           if (pe >= 0) { const amt = p[pe ? 'p2' : 'p1'] || 0; line(fn((u) => 0.35 + amt * 0.6 * Math.exp(-u / 0.05)), { w: 2, a: 0.6, thin: true, dash: [6, 5] }); txt('PITCH', W - 86, 78); }
           break;
         }
         case 'dfilt': {
           const fc = 20 * Math.pow(1000, p.cutoff == null ? 1 : p.cutoff);
-          filterResp(fc, 0.15, [0, 2, 1][kv.filt | 0] | 0, { fill: CTRL.rgba('.18') });
+          filterResp(fc, 0.15, [0, 2, 1][kv.filt | 0] | 0, { fill: cubeC('vert', .18) });
           txt(fc >= 1000 ? (fc / 1000).toFixed(1) + ' kHz' : Math.round(fc) + ' Hz', 22, 30);
           break;
         }
         case 'rev': {
           const r = K.rev, d = 0.08 + r.size * 0.85, p0 = r.pre * 0.22, g = 0.35 + r.ret * 0.6;
-          line(fn((u) => (u < p0 ? 0 : g * Math.exp(-(u - p0) / (d * 0.4)) * (1 - r.damp * 0.3 * Math.min(1, (u - p0) * 3)))), { fill: CTRL.rgba('.2') });
+          line(fn((u) => (u < p0 ? 0 : g * Math.exp(-(u - p0) / (d * 0.4)) * (1 - r.damp * 0.3 * Math.min(1, (u - p0) * 3)))), { fill: cubeC('vert', .2) });
           const m = K.mst, th = -m.thr * 40, ra = 1 + m.amt * 11;
-          c.save(); c.strokeStyle = CTRL.rgba('.35'); c.lineWidth = 1.5; c.strokeRect(W - 132, 12, 118, 118); c.restore();
+          c.save(); c.strokeStyle = cubeC('vert', .35); c.lineWidth = 1.5; c.strokeRect(W - 132, 12, 118, 118); c.restore();
           const ix = (u) => W - 132 + u * 118, iy = (v) => 130 - v * 118;
           c.save(); c.beginPath(); for (let k = 0; k <= 40; k++) { const db = -48 + k * 1.2, o = db < th ? db : th + (db - th) / ra, u = k / 40, v = clamp((o + 48) / 48); k ? c.lineTo(ix(u), iy(v)) : c.moveTo(ix(u), iy(v)); }
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 2.5; c.stroke(); c.restore();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 2.5; c.stroke(); c.restore();
           break;
         }
         case 'mstr': {
@@ -758,16 +773,16 @@ const PISTES = (() => {
           const g = on ? m.g : [0, 0, 0, 0], R0 = W - 40, top = 18, bot = H * 0.5, Xf = (f) => pad + Math.log(f / 20) / Math.log(1000) * (R0 - pad), Yd = (d) => (top + bot) / 2 - d / 12 * (bot - top) / 2;
           const resp = (f) => { const r1 = f / 100, r4 = f / 8000, b2 = Math.log2(f / 300), b3 = Math.log2(f / 2500);
             return g[0] / (1 + r1 * r1) + g[3] * (r4 * r4) / (1 + r4 * r4) + g[1] * Math.exp(-b2 * b2 / 0.9) + g[2] * Math.exp(-b3 * b3 / 1.1); };
-          c.save(); c.strokeStyle = CTRL.rgba('.35'); c.setLineDash([6, 6]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(pad, Yd(0)); c.lineTo(R0, Yd(0)); c.stroke(); c.restore();
+          c.save(); c.strokeStyle = cubeC('vert', .35); c.setLineDash([6, 6]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(pad, Yd(0)); c.lineTo(R0, Yd(0)); c.stroke(); c.restore();
           c.save(); c.beginPath(); for (let k = 0; k <= 100; k++) { const f = 20 * Math.pow(1000, k / 100), x = Xf(f), y = Yd(resp(f)); k ? c.lineTo(x, y) : c.moveTo(x, y); }
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 3.5; c.globalAlpha = on ? 1 : 0.35; c.stroke(); c.restore();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 3.5; c.globalAlpha = on ? 1 : 0.35; c.stroke(); c.restore();
           [['100', 100], ['300', 300], ['2,5k', 2500], ['8k', 8000]].forEach(([t, f]) => txt(t, Xf(f) - 14, bot + 26));
           if (!M.on) { txt('MASTERING ARRÊTÉ', pad, bot + 80); txt('V1 = MARCHE', pad, bot + 112); break; }
           const f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1);
           txt('VISÉ ' + P.lu.toFixed(1) + ' LUFS', pad, bot + 70);
           txt('MIX  ' + (m ? m.lu.toFixed(1) : '—') + '  GAIN ' + (m ? f1(m.ag) : '—'), pad, bot + 102);
           txt('COMP ' + (m ? '-' + m.gr.toFixed(1) : '—') + '  LIM ' + (m ? '-' + m.lr.toFixed(1) : '—'), pad, bot + 134);
-          if (m) { const v = clamp((m.out + 30) / 30); c.save(); c.fillStyle = CTRL.rgba('.2'); c.fillRect(W - 28, top, 14, H - 2 * top); c.fillStyle = CTRL.amb(); c.fillRect(W - 28, top + (H - 2 * top) * (1 - v), 14, (H - 2 * top) * v); c.restore(); }
+          if (m) { const v = clamp((m.out + 30) / 30); c.save(); c.fillStyle = cubeC('vert', .2); c.fillRect(W - 28, top, 14, H - 2 * top); c.fillStyle = cubeC('vert'); c.fillRect(W - 28, top + (H - 2 * top) * (1 - v), 14, (H - 2 * top) * v); c.restore(); }
           break;
         }
         case 'sends': {
@@ -775,8 +790,8 @@ const PISTES = (() => {
           const n = 9, bw = (W - 2 * pad) / n;
           for (let k = 0; k < n; k++) {
             const on = !!ETAT.kit.pfxs[k], x = pad + k * bw + 6, w = bw - 12, y = 34, h = H - 80;
-            c.save(); c.strokeStyle = CTRL.amb(); c.lineWidth = 2.5; c.globalAlpha = on ? 1 : 0.4; c.strokeRect(x, y, w, h);
-            if (on) { c.fillStyle = CTRL.rgba('.3'); c.fillRect(x, y, w, h); }
+            c.save(); c.strokeStyle = cubeC('vert'); c.lineWidth = 2.5; c.globalAlpha = on ? 1 : 0.4; c.strokeRect(x, y, w, h);
+            if (on) { c.fillStyle = cubeC('vert', .3); c.fillRect(x, y, w, h); }
             c.restore(); txt(k < 8 ? String(k + 1) : 'R', x + w / 2 - 6, H - 18);
           }
           break;
@@ -785,7 +800,7 @@ const PISTES = (() => {
           const b = K.bbd, sp = 0.06 + b.time * 0.3, fb = b.fb * 0.9;
           let a = 0.35 + b.ret * 0.6;
           c.save(); c.lineCap = 'round';
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 6; c.globalAlpha = 0.95; c.beginPath(); c.moveTo(X(0.02), Y(0)); c.lineTo(X(0.02), Y(0.95)); c.stroke();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 6; c.globalAlpha = 0.95; c.beginPath(); c.moveTo(X(0.02), Y(0)); c.lineTo(X(0.02), Y(0.95)); c.stroke();
           for (let k = 1, u = 0.02 + sp; u < 1 && a > 0.01; k++, u += sp * (1 + Math.sin(k * 1.7) * b.mdepth * 0.08)) {
             c.globalAlpha = 0.85; c.lineWidth = 5; c.strokeStyle = `rgba(255,${Math.round(140 + b.tone * 60)},61,1)`;
             c.beginPath(); c.moveTo(X(u), Y(0)); c.lineTo(X(u), Y(a)); c.stroke(); a *= fb * (0.75 + b.tone * 0.25);
@@ -800,19 +815,19 @@ const PISTES = (() => {
             const db = (f) => { const r1 = f / 150, r3 = f / 5000, lm = Math.log2(f / fm); let g = F.lo * 18 / (1 + r1 * r1) + F.hi * 18 * (r3 * r3) / (1 + r3 * r3) + F.mid * 18 * Math.exp(-lm * lm / 0.5);
               if (Math.abs(fl) > 0.01) { const r = f / fc, lp = 1 / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)); g += 20 * Math.log10(Math.max(1e-4, fl < 0 ? lp : r * r * lp)); } return g; };
             line([[0, 0.5], [1, 0.5]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => clamp(0.5 + db(20 * Math.pow(1000, u)) / 48, 0, 1), 140), { fill: CTRL.rgba('.18') });
+            line(fn((u) => clamp(0.5 + db(20 * Math.pow(1000, u)) / 48, 0, 1), 140), { fill: cubeC('vert', .18) });
             if (Math.abs(F.lfd) > 0.01 && Math.abs(fl) > 0.01) txt('LFO', W - 70, 78);
           } else if (ST.page === 2) {
             // [DÉMASQUAGE] cloche manuelle de la piste : fréquence ciblée et gain (± dB, Q 1,4)
             const F = Object.assign({}, TB.FXDEF, kv.fx || {}), fc = clamp(+F.dmqf || 1000, 20, 20000), g = clamp(+F.dmqg || 0, -18, 18);
             const dB = (f) => g * Math.exp(-Math.pow(Math.log2(f / fc) / 0.7, 2));
             line([[0, 0.5], [1, 0.5]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => clamp(0.5 + dB(20 * Math.pow(1000, u)) / 36, 0, 1), 140), { fill: CTRL.rgba('.18') });
+            line(fn((u) => clamp(0.5 + dB(20 * Math.pow(1000, u)) / 36, 0, 1), 140), { fill: cubeC('vert', .18) });
             txt(PARAMS.fmt(PARAMS.INS['fx.dmqf'], fc) + '  ' + PARAMS.fmt(PARAMS.INS['fx.dmqg'], g), 16, H - 18);
           } else {
             const g = Math.pow(10, F.drv * 36 / 20), q = F.bits > 0.01 ? Math.pow(2, Math.round(23 - 21 * F.bits) / 4) : 0;
             line([[0, 0], [1, 1]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => { let y = u * 2 - 1; if (q) y = Math.round(y * q) / q; if (F.drv > 0.01) y = Math.tanh(y * g) / Math.tanh(g); return clamp((y + 1) / 2); }, 160), { fill: CTRL.rgba('.14') });
+            line(fn((u) => { let y = u * 2 - 1; if (q) y = Math.round(y * q) / q; if (F.drv > 0.01) y = Math.tanh(y * g) / Math.tanh(g); return clamp((y + 1) / 2); }, 160), { fill: cubeC('vert', .14) });
             if (F.cmp > 0.01) txt('COMP ' + Math.round(F.cmp * 100) + ' %', 16, 30);
             if (F.sr > 0.01) txt(PARAMS.fmt(PARAMS.INS['fx.sr'], F.sr), 16, H - 18);
           }
@@ -820,7 +835,7 @@ const PISTES = (() => {
         }
         case 'bus': {
           const B = K.bus, th = -B.thr * 36, ra = 1 + B.amt * 7;
-          line(fn((u) => { const db = -48 + u * 48, o = db < th ? db : th + (db - th) / ra; return clamp((o + 48) / 48); }), { fill: CTRL.rgba('.14') });
+          line(fn((u) => { const db = -48 + u * 48, o = db < th ? db : th + (db - th) / ra; return clamp((o + 48) / 48); }), { fill: cubeC('vert', .14) });
           line([[0, 0], [1, 1]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
           break;
         }
@@ -874,12 +889,7 @@ const PISTES = (() => {
     // [FADER] glisser dans le cube le long de la profondeur (+Z = avant) règle le fader de la piste : + en avant, − en arrière
     // [2D] double-tap sur le graph : la face avant pivote et zoome jusqu'à remplir le panneau (sortie du cube) ; double-tap à nouveau : retour 3D
     const cubeFader = () => { try { return PAGES.faderId(PAGES.cur(), ST.sel); } catch (e) { return 'lvl:' + ST.sel; } };
-    // [MODE CUBE] réglage d'écart de la piste choisie (mêmes replis que le visualiseur), pour sa valeur en texte
-    const cubeSpreadId = () => {
-      for (const k of ['spread', 'img', 'pan']) { const id = 'p:' + ST.sel + ':' + k; if (CTRL.meta(id)) return id; }
-      return null;
-    };
-    let cubeDrag = null, cubeTap = null, cubeSlice = null;
+    let cubeDrag = null, cubeTap = null, cubeSlice = null, cubeCard = null;
     const cubeInQuad = (x, y, q) => {
       if (!q) return false; let sign = 0;
       for (let k = 0; k < 4; k++) {
@@ -892,17 +902,21 @@ const PISTES = (() => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
       try { cube.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
-      // [TRANCHES 10 ms · ASSIGNATION] toucher une case de la matrice des tranches (à plat ou dans le cube)
+      // [TRANCHES · ASSIGNATION] toucher une case de la matrice des tranches (à plat ou dans le cube)
       // choisit et joue cette tranche au lieu de régler le fader ; le reste du cube garde son geste.
       {
         const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
         const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
-          const i = ST.sel, nt = sliceMatrixHit(i, k, 0.9);
+          const i = ST.sel, nt = flatPadState() ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
           cubeSlice = { id: e.pointerId, i, k, note: nt };
+          // [PROPRIÉTÉS DE LA TRANCHE] toucher une case de la matrice des tranches affiche, à droite
+          // dans la zone PARAMÈTRES, les propriétés de la tranche choisie (numéro, note, début, fin, durée…).
+          cubeCard = flatPadState() ? null : { i, k };
           return;
         }
+        cubeCard = null;   // toucher hors matrice : la liste des réglages de la page revient
       }
       const fid = cubeFader();
       cubeDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, fid, val: clamp(CTRL.get01(fid) || 0), moved: 0, t0: performance.now() };
@@ -914,9 +928,10 @@ const PISTES = (() => {
         const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0 && k !== cubeSlice.k) {
-          const g = cubeSlice, nt = sliceMatrixHit(g.i, k, 0.9);
+          const g = cubeSlice, nt = flatPadState() ? padMatrixHit(g.i, k, 0.9) : sliceMatrixHit(g.i, k, 0.9);
           if (g.note != null) { try { TB.noteOff(g.i, g.note); } catch (x) { /* rien */ } }
           g.k = k; g.note = nt;
+          if (cubeCard) cubeCard.k = k;
         }
         return;
       }
@@ -933,7 +948,9 @@ const PISTES = (() => {
     const cubeUp = (e) => {
       if (cubeSlice && e.pointerId === cubeSlice.id) {
         const g = cubeSlice; cubeSlice = null;
-        if (g.note != null) { try { TB.noteOff(g.i, g.note); } catch (x) { /* rien */ } }
+        // [MATRICE TACTILE] un appui bref (ou un clic) laisse au moins 80 ms à la tranche pour s'entendre :
+        // la note est relâchée un peu plus tard, comme dans la matrice de l'écran SAMPLER.
+        if (g.note != null) setTimeout(() => { try { TB.noteOff(g.i, g.note); } catch (x) { /* rien */ } }, 80);
         if (e.type === 'pointerup') CTRL.gestureEnd();
         return;
       }
@@ -949,6 +966,243 @@ const PISTES = (() => {
       } else cubeTap = { t: now, x: lx, y: ly };
     };
     cube.addEventListener('pointerup', cubeUp); cube.addEventListener('pointercancel', cubeUp); cube.addEventListener('lostpointercapture', cubeUp);
+    // [MODE CUBE · PARAMÈTRES] la liste est rendue à part (netteté, mise en page adaptée à la place disponible)
+    // puis plaquée sur la face : quadrilatère en perspective dans le cube, rectangle à plat en grand graphe.
+    const cubeLists = { cube: { cv: null, key: '' }, flat: { cv: null, key: '' } };
+    // [CADRE · GRAPH DU SAMPLE] état du sample de la piste choisie pour le petit graphe au-dessus de la liste
+    // (identifiant de tampon stable pour la clé de cache, tranches et zone de lecture de la piste).
+    const cubeBufIds = new WeakMap(); let cubeBufSeq = 0;
+    const cubeBufId = (buf) => { let id = cubeBufIds.get(buf); if (!id) { id = ++cubeBufSeq; cubeBufIds.set(buf, id); } return id; };
+    const cubeSampleGraph = (i, selOverride) => {
+      try {
+        const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+        if (!kv || kv.type !== 'sample' || typeof SMP === 'undefined' || !SMP.get) return null;
+        const p = kv.p || {};
+        let B = SMP.get(p.bank), zi = null, padSel = false;
+        // [PADS] en JEU = CLAVIER et MODE DÉCOUPE = PADS, une case de la matrice est un pad : le graphe
+        // montre le son de ce pad (ST.ech.sel, la case touchée), pas la zone p.smp de la piste.
+        const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : null;
+        if ((p.map | 0) === 1 && (p.tranches | 0) !== 1 && e && typeof PADS !== 'undefined' && PADS.banks) {
+          const PB = PADS.banks[(e.sel | 0) >> 4], k = (e.sel | 0) & 15;
+          if (PB && PB.id === p.bank && PB.zones && PB.zones[k] && PB.zones[k].smp >= 0) { B = PB; zi = k; padSel = true; }
+        }
+        if (!B || !B.zones || !B.zones.length) return null;
+        const nz = B.zones.length;
+        if (zi == null) zi = (((p.smp | 0) % nz) + nz) % nz;
+        const z = B.zones[zi];
+        const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
+        if (!S || !S.buf) return null;
+        const buf = S.buf;
+        // [TRANCHE DU PAD] les pads d'une découpe partagent le même tampon : la tranche est la zone
+        // s0…e0 du pad (ajustée par a/b), pas un tampon différent.
+        const bsr = +buf.sampleRate || 44100, blen = buf.length | 0, bdur = +buf.duration || blen / bsr || 1;
+        const za = clamp(z.s0 == null ? 0 : +z.s0, 0, blen), zb = clamp(z.e0 == null ? blen : +z.e0, za + 1, blen);
+        const zaa = za + (zb - za) * clamp(z.a || 0, 0, 1), zbb = za + (zb - za) * clamp(z.b == null ? 1 : +z.b, 0, 1);
+        const zone = [clamp(zaa / bsr, 0, bdur), clamp(Math.max(zaa + 1, zbb) / bsr, 0, bdur)];
+        // un pad est déjà une tranche du son d'origine : pas de redécoupage du son du pad
+        const bounds = (!padSel && typeof SMP.sliceBounds === 'function') ? SMP.sliceBounds(buf, p) : null;
+        const count = bounds && bounds.length ? bounds.length : 1;
+        const sel = Math.max(0, Math.min(count - 1, selOverride == null ? (p.slice | 0) : (selOverride | 0)));
+        return { buf, bounds, count, sel, pad: padSel, padZone: padSel ? zi : -1, zone, tranches: (p.tranches | 0) === 1,
+          start: clamp(p.start == null ? 0 : +p.start, 0, 1), end: p.end == null ? 1 : clamp(+p.end, 0, 1), color: ROWC[i] || '#FFC56A' };
+      } catch (e) { return null; }
+    };
+    // [CADRE · GRAPH DU SAMPLE/SLICE] petit cadre en tête du panneau : il montre la tranche sélectionnée
+    // en zoom (toute la largeur du cadre), avec en bas un bandeau du sample entier où cette tranche est
+    // repérée ; sans tranches, le sample entier. DÉBUT/FIN assombrissent le hors-zone et le contour de la
+    // tranche prend la couleur de la piste. Dessiné dans la résolution logique du panneau (net une fois plaqué).
+    const cubeDrawSampleGraph = (x, g, gx, gy, gw, gh) => {
+      if (!(gw > 8 && gh > 6)) return;
+      const buf = g.buf, n = buf.length | 0;
+      if (!n) return;
+      const sr = +buf.sampleRate || 44100, dur = +buf.duration || n / sr || 1;
+      const hasBounds = !!(g.bounds && g.bounds.length), sb = hasBounds ? (g.bounds[g.sel] || g.bounds[0]) : null;
+      // tranche affichée : bornes des tranches (mode TRANCHES) ou zone s0…e0 du pad sélectionné
+      const za = g.zone ? clamp(g.zone[0], 0, dur) : 0, zb = g.zone ? clamp(g.zone[1], 0, dur) : dur;
+      const zoneSub = !hasBounds && !(za <= 0.0005 && zb >= dur - 0.0005);
+      let ts0 = sb ? clamp(+sb.a || 0, 0, dur) : (zoneSub ? za : 0), ts1 = sb ? clamp(+sb.b || dur, 0, dur) : (zoneSub ? zb : dur);
+      if (!(ts1 > ts0)) { ts0 = 0; ts1 = dur; }
+      const framed = hasBounds || zoneSub;   // une tranche (ou une zone de pad) est mise en évidence
+      const span = Math.max(1 / sr, ts1 - ts0), tx = (t) => gx + 2 + clamp((t - ts0) / span, 0, 1) * (gw - 4);
+      x.save();
+      // cadre seul : le graphe du sample / de la tranche laisse voir le fond de l'écran (pas de fond noir)
+      x.strokeStyle = cubeC('bleu', .40); x.lineWidth = 1; x.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+      x.beginPath(); x.rect(gx + 1, gy + 1, gw - 2, gh - 2); x.clip();
+      // bandeau du sample entier (si une tranche est affichée) : la tranche choisie y est repérée
+      const stripH = framed && gh >= 26 ? Math.max(5, Math.round(gh * 0.20)) : 0;
+      const mainT = gy + 1, mainB = gy + gh - 1 - stripH;
+      const mid = (mainT + mainB) / 2, half = Math.max(2, (mainB - mainT) / 2 - 2);
+      // voile de la tranche sélectionnée derrière la forme d'onde
+      if (framed) { x.fillStyle = cubeC('bleu', .10); x.fillRect(gx + 1, mainT, gw - 2, mainB - mainT); }
+      // ligne du zéro
+      x.strokeStyle = cubeC('bleu', .18); x.lineWidth = 1;
+      x.beginPath(); x.moveTo(gx + 2, mid); x.lineTo(gx + gw - 2, mid); x.stroke();
+      // enveloppe (min/max par colonne) de la tranche choisie : elle remplit la largeur du cadre
+      const data = buf.getChannelData(0), i0 = Math.max(0, Math.floor(ts0 / dur * n)), i1 = Math.min(n, Math.max(i0 + 1, Math.ceil(ts1 / dur * n)));
+      const cols = Math.max(8, Math.round(gw - 4)), wspan = gw - 4, step = Math.max(1, Math.floor((i1 - i0) / 220000));
+      const lo = new Float32Array(cols), hi = new Float32Array(cols);
+      let peak = 1e-6;
+      for (let c = 0; c < cols; c++) {
+        const a = i0 + Math.floor(c * (i1 - i0) / cols), b = Math.max(a + 1, i0 + Math.floor((c + 1) * (i1 - i0) / cols));
+        let mn = 0, mx = 0;
+        for (let k = a; k < b && k < i1; k += step) { const v = data[k]; if (v < mn) mn = v; else if (v > mx) mx = v; }
+        lo[c] = mn; hi[c] = mx; const p2 = Math.max(-mn, mx); if (p2 > peak) peak = p2;
+      }
+      const gain = half / Math.max(0.06, peak);
+      x.fillStyle = cubeC('bleu', .92);
+      for (let c = 0; c < cols; c++) {
+        const px = gx + 2 + (c / cols) * wspan, y1 = mid - hi[c] * gain, y2 = mid - lo[c] * gain;
+        x.fillRect(px, Math.min(y1, mid), Math.max(1, wspan / cols + 0.5), Math.max(1, y2 - y1));
+      }
+      // zone de lecture : DÉBUT / FIN assombrissent le reste dans la tranche affichée
+      const sT0 = ts0 + span * g.start, sT1 = ts0 + span * g.end;
+      if (g.start > 0.001) { const xs = tx(sT0); if (xs > gx + 2) { x.fillStyle = 'rgba(4,8,7,.58)'; x.fillRect(gx + 1, mainT, Math.min(xs, gx + gw - 1) - gx - 1, mainB - mainT); } }
+      if (g.end < 0.999) { const xe = tx(sT1); if (xe < gx + gw - 2) { x.fillStyle = 'rgba(4,8,7,.58)'; const xa = Math.max(xe, gx + 1); x.fillRect(xa, mainT, gx + gw - 1 - xa, mainB - mainT); } }
+      // contour de la tranche affichée dans la couleur de la piste
+      if (framed) {
+        x.strokeStyle = g.color; x.lineWidth = Math.max(1, gh * 0.03);
+        x.strokeRect(gx + 1.5, mainT + 0.5, gw - 3, Math.max(1, mainB - mainT - 1));
+      }
+      // bandeau : sample entier en miniature + tranche choisie repérée
+      if (stripH) {
+        const sy = mainB, sh = gy + gh - 1 - sy, ox = (t) => gx + 2 + clamp(t / dur, 0, 1) * wspan;
+        x.fillStyle = 'rgba(10,18,16,.85)'; x.fillRect(gx + 1, sy, gw - 2, sh);
+        x.strokeStyle = cubeC('bleu', .22); x.lineWidth = 1; x.beginPath(); x.moveTo(gx + 1, sy + 0.5); x.lineTo(gx + gw - 1, sy + 0.5); x.stroke();
+        // mini forme d'onde du son entier
+        const mc = Math.max(8, Math.round(gw - 4)), mstep = Math.max(1, Math.floor(n / 220000)), mo = new Float32Array(mc), mp = new Float32Array(mc);
+        let mpe = 1e-6;
+        for (let c = 0; c < mc; c++) {
+          const a = Math.floor(c * n / mc), b = Math.max(a + 1, Math.floor((c + 1) * n / mc));
+          let mn = 0, mx = 0;
+          for (let k = a; k < b && k < n; k += mstep) { const v = data[k]; if (v < mn) mn = v; else if (v > mx) mx = v; }
+          mo[c] = mn; mp[c] = mx; const p2 = Math.max(-mn, mx); if (p2 > mpe) mpe = p2;
+        }
+        const mmid = sy + sh / 2, mg = Math.max(1, sh / 2 - 1) / Math.max(0.06, mpe);
+        x.fillStyle = cubeC('bleu', .45);
+        for (let c = 0; c < mc; c++) {
+          const px = gx + 2 + (c / mc) * wspan, y1 = mmid - mp[c] * mg, y2 = mmid - mo[c] * mg;
+          x.fillRect(px, Math.min(y1, mmid), Math.max(1, wspan / mc + 0.5), Math.max(1, y2 - y1));
+        }
+        // séparateurs des tranches (repères discrets) et fenêtre de la tranche affichée
+        if (g.bounds && g.bounds.length > 1) {
+          x.strokeStyle = cubeC('bleu', .22); x.lineWidth = 1; x.beginPath();
+          for (let b = 1; b < g.bounds.length; b++) { const px = Math.round(ox(g.bounds[b].a)) + 0.5; x.moveTo(px, sy + 0.5); x.lineTo(px, gy + gh - 1); }
+          x.stroke();
+        }
+        const oa = ox(ts0), ob = ox(ts1);
+        x.fillStyle = cubeC('bleu', .22); x.fillRect(oa, sy + 1, Math.max(1.5, ob - oa), sh - 1);
+        x.strokeStyle = g.color; x.lineWidth = Math.max(1, sh * 0.14); x.strokeRect(oa + 0.5, sy + 0.5, Math.max(1.5, ob - oa - 1), sh - 1);
+      }
+      x.restore();
+    };
+    const cubeListPanel = (slot, W, H, rows, title) => {
+      const head = title || 'PARAMÈTRES';
+      // [CADRE] le graphe du sample suit la tranche touchée dans la matrice (cubeCard), même avant que p.slice change
+      const g = cubeSampleGraph(ST.sel, cubeCard && cubeCard.i === ST.sel ? cubeCard.k : null);
+      const gsb = g && g.bounds && g.bounds[g.sel];
+      const gsig = g ? cubeBufId(g.buf) + ':' + (g.buf.length | 0) + ':' + g.sel + ':' + g.count + ':' + (g.tranches ? 1 : 0) + ':' + (g.padZone | 0)
+        + ':' + Math.round(g.start * 1000) + ':' + Math.round(g.end * 1000)
+        + ':' + Math.round((gsb ? gsb.a : 0) * 10000) + ':' + Math.round((gsb ? gsb.b : 0) * 10000)
+        + ':' + Math.round((g.zone ? g.zone[0] : 0) * 10000) + ':' + Math.round((g.zone ? g.zone[1] : 0) * 10000) : '';
+      const cache = cubeLists[slot], key = Math.round(W) + 'x' + Math.round(H) + '|' + head + '|' + rows.map((r) => r[0] + '=' + r[1]).join('|') + '|g=' + gsig + '|c=' + cubeHex('bleu');
+      if (!cache.cv) cache.cv = document.createElement('canvas');
+      if (cache.key === key) return cache.cv;
+      cache.key = key;
+      const S = 2, cv = cache.cv, w = Math.max(24, Math.round(W)), h = Math.max(24, Math.round(H));
+      cv.width = Math.round(w * S); cv.height = Math.round(h * S);
+      const x = cv.getContext('2d'); x.setTransform(S, 0, 0, S, 0, 0); x.clearRect(0, 0, w, h);
+      const padX = Math.max(8, w * 0.045), padY = Math.max(7, h * 0.045);
+      // [CADRE · GRAPH] petit cadre au-dessus du texte (seulement pour une piste ÉCHANTILLONS et si la place le permet)
+      let top = padY;
+      if (g && h >= 120) {
+        const gh = clamp(h * 0.20, 22, 60);
+        cubeDrawSampleGraph(x, g, padX, top, w - 2 * padX, gh);
+        top += gh + Math.max(5, padY * 0.7);
+      }
+      let headerF = clamp(Math.min(w * 0.055, h * 0.060), 9, 18);
+      let rowF = clamp(Math.min(w * 0.088, h * 0.085), 10, 27);
+      // largeur réelle du texte : la colonne des noms et celle des valeurs doivent tenir côte à côte
+      x.font = rowF + 'px "Share Tech Mono", monospace';
+      let needW = 0; for (const r of rows) needW = Math.max(needW, x.measureText(r[0]).width + x.measureText(r[1]).width);
+      const maxW = w - 2 * padX - Math.max(6, w * 0.025);
+      if (needW > maxW) rowF = Math.max(8, rowF * maxW / needW);
+      x.font = headerF + 'px "Share Tech Mono", monospace';
+      const needH = x.measureText(head).width, maxH = w - 2 * padX;
+      if (needH > maxH) headerF = Math.max(7, headerF * maxH / needH);
+      // en-tête, filet et lignes : mêmes couleurs que le reste de l'écran (cyan pâle sur fond noir)
+      x.textAlign = 'left'; x.textBaseline = 'top';
+      x.font = headerF + 'px "Share Tech Mono", monospace'; x.fillStyle = cubeC('bleu', .70);
+      x.fillText(head, padX, top);
+      const ruleY = top + headerF * 1.55;
+      x.strokeStyle = cubeC('bleu', .22); x.lineWidth = Math.max(1, headerF * 0.08);
+      x.beginPath(); x.moveTo(padX, ruleY); x.lineTo(w - padX, ruleY); x.stroke();
+      const rowsTop = ruleY + Math.max(6, rowF * 0.55), rowsH = Math.max(16, h - padY - rowsTop), pitch = rowsH / rows.length;
+      rowF = Math.max(8, Math.min(rowF, pitch * 0.68));
+      x.font = rowF + 'px "Share Tech Mono", monospace'; x.textBaseline = 'middle';
+      rows.forEach((r, k) => {
+        const yy = rowsTop + (k + 0.5) * pitch;
+        x.textAlign = 'left'; x.fillStyle = cubeC('bleu', .74); x.fillText(r[0], padX, yy);
+        x.textAlign = 'right'; x.fillStyle = cubeC('bleu', .98); x.fillText(r[1], w - padX, yy);
+      });
+      return cv;
+    };
+    // Plaque l'image de la liste sur un quadrilatère (TL, TR, BR, BL) par petits triangles : le texte
+    // suit ainsi exactement les bords du plan (haut et bas convergent vers la droite comme la face du cube).
+    const cubeWarpList = (ctx, img, q) => {
+      const sw = img.width, sh = img.height, N = 4;
+      const pt = (u, v) => [(1 - u) * (1 - v) * q[0][0] + u * (1 - v) * q[1][0] + u * v * q[2][0] + (1 - u) * v * q[3][0],
+        (1 - u) * (1 - v) * q[0][1] + u * (1 - v) * q[1][1] + u * v * q[2][1] + (1 - u) * v * q[3][1]];
+      const tri = (s0, s1, s2, p0, p1, p2) => {
+        const ex = s1[0] - s0[0], ey = s1[1] - s0[1], fx = s2[0] - s0[0], fy = s2[1] - s0[1];
+        const det = ex * fy - fx * ey; if (Math.abs(det) < 1e-6) return;
+        const gx = p1[0] - p0[0], gy = p1[1] - p0[1], hx = p2[0] - p0[0], hy = p2[1] - p0[1];
+        const a = (gx * fy - hx * ey) / det, c = (hx * ex - gx * fx) / det;
+        const b = (gy * fy - hy * ey) / det, d = (hy * ex - gy * fx) / det;
+        const e = p0[0] - a * s0[0] - c * s0[1], f = p0[1] - b * s0[0] - d * s0[1];
+        const cx = (p0[0] + p1[0] + p2[0]) / 3, cy = (p0[1] + p1[1] + p2[1]) / 3, grow = (p) => {
+          const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1, k = (l + 0.7) / l;
+          return [cx + dx * k, cy + dy * k];
+        };
+        const A = grow(p0), B = grow(p1), C = grow(p2);
+        // ne dessine que la partie de l'image utile au triangle (et un pixel de marge pour l'anticrénelage)
+        const sx0 = clamp(Math.floor(Math.min(s0[0], s1[0], s2[0])) - 1, 0, sw), sy0 = clamp(Math.floor(Math.min(s0[1], s1[1], s2[1])) - 1, 0, sh);
+        const sx1 = clamp(Math.ceil(Math.max(s0[0], s1[0], s2[0])) + 1, 0, sw), sy1 = clamp(Math.ceil(Math.max(s0[1], s1[1], s2[1])) + 1, 0, sh);
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C[0], C[1]); ctx.closePath(); ctx.clip();
+        ctx.transform(a, b, c, d, e, f); ctx.drawImage(img, sx0, sy0, sx1 - sx0, sy1 - sy0, sx0, sy0, sx1 - sx0, sy1 - sy0);
+        ctx.restore();
+      };
+      for (let r = 0; r < N; r++) for (let k = 0; k < N; k++) {
+        const u0 = k / N, u1 = (k + 1) / N, v0 = r / N, v1 = (r + 1) / N;
+        const s00 = [u0 * sw, v0 * sh], s10 = [u1 * sw, v0 * sh], s01 = [u0 * sw, v1 * sh], s11 = [u1 * sw, v1 * sh];
+        const p00 = pt(u0, v0), p10 = pt(u1, v0), p01 = pt(u0, v1), p11 = pt(u1, v1);
+        tri(s00, s10, s11, p00, p10, p11); tri(s00, s11, s01, p00, p11, p01);
+      }
+    };
+    // Ajuste l'affine 2D qui transforme les sommets du cube au repos en ses sommets animés : la liste
+    // plaquée à côté du cube subit ainsi exactement le même flottement / rebond que le cube.
+    const cubeAffineFit = (src, dst) => {
+      const n = src.length;
+      let sxx = 0, sxy = 0, syy = 0, sx = 0, sy = 0, bx = 0, by = 0, b0 = 0, dx = 0, dy = 0, d0 = 0;
+      for (let i = 0; i < n; i++) {
+        const X = src[i][0], Y = src[i][1], Xd = dst[i][0], Yd = dst[i][1];
+        sxx += X * X; sxy += X * Y; syy += Y * Y; sx += X; sy += Y;
+        bx += X * Xd; by += Y * Xd; b0 += Xd; dx += X * Yd; dy += Y * Yd; d0 += Yd;
+      }
+      const aug = [[sxx, sxy, sx, bx, dx], [sxy, syy, sy, by, dy], [sx, sy, n, b0, d0]];
+      for (let col = 0; col < 3; col++) {
+        let piv = col; for (let r = col + 1; r < 3; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[piv][col])) piv = r;
+        if (Math.abs(aug[piv][col]) < 1e-9) return null;
+        const row = aug[col]; aug[col] = aug[piv]; aug[piv] = row;
+        const div = aug[col][col]; for (let k = col; k < 5; k++) aug[col][k] /= div;
+        for (let r = 0; r < 3; r++) {
+          if (r === col) continue;
+          const f = aug[r][col]; if (!f) continue;
+          for (let k = col; k < 5; k++) aug[r][k] -= f * aug[col][k];
+        }
+      }
+      return { a: aug[0][3], c: aug[1][3], e: aug[2][3], b: aug[0][4], d: aug[1][4], f: aug[2][4] };
+    };
     function drawCube(now) {
       if (p4on || !vide.offsetWidth) return;   // hors écran (4 PISTES, sons, clavier) : rien à dessiner
       const cw = vide.clientWidth, ch = vide.clientHeight; if (!cw || !ch) return;
@@ -986,7 +1240,6 @@ const PISTES = (() => {
       CUBE.beat = beat;
       // profondeur du cube = fader de la piste : + devant (+Z), − derrière (−Z)
       const fid = cubeFader(), fvTarget = clamp(CTRL.get01(fid) || 0);
-      const spreadId = cubeSpreadId();
       CUBE.fv += (fvTarget - CUBE.fv) * ease;
       CUBE.z = (CUBE.fv - 0.5) * 1.9;   // fader 0 → près de la face arrière, 1 → près de la face avant
       CUBE.asp += ((1.25 + 0.9 * spread) - CUBE.asp) * ease;   // SPREAD élargit la fenêtre, sans changer son angle
@@ -996,15 +1249,31 @@ const PISTES = (() => {
       CUBE.glow += (live - CUBE.glow) * ease;
       CUBE.pulse += ((TB.playing ? 0.5 + 0.5 * Math.sin(beat * Math.PI * 4) : 0) - CUBE.pulse) * ease;
       const rv = CUBE.rev, dp = CUBE.damp, alpha = 0.9 - 0.62 * rv;
-      const colA = cubeMix([0, 255, 255], [0, 0, 51], dp), colB = cubeMix([0, 102, 204], [0, 0, 26], dp);
-      // [MODE CUBE] liste des réglages à droite du cube : mêmes valeurs que celles qui pilotent le visualiseur
-      const listRows = [
-        ['PROFONDEUR', CTRL.text(fid) || '—'],
-        ['ÉCART', spreadId ? (CTRL.text(spreadId) || '—') : '—'],
-        ['TAILLE', CTRL.text('lvl:' + ST.sel) || '—'],
-        ['RÉVERB', CTRL.text('fx:rev.ret') || '—'],
-        ['AMORT.', CTRL.text('fx:rev.damp') || '—']
-      ];
+      // [COULEURS ÉCRAN 3D] le plan suit le bleu réglé (clair → nuit avec DAMP)
+      const bc = cubeRGB('bleu');
+      const colA = cubeMix(bc, [Math.round(bc[0] * .10), Math.round(bc[1] * .10), Math.round(bc[2] * .14) + 8], dp);
+      const colB = cubeMix([Math.round(bc[0] * .80), Math.round(bc[1] * .80), Math.round(bc[2] * .80)], [Math.round(bc[0] * .05), Math.round(bc[1] * .05), Math.round(bc[2] * .08) + 4], dp);
+      // [PETITS ÉCRANS] par défaut, la liste de droite est le miroir exact des 8 petits écrans des tranches :
+      // même page, mêmes libellés et mêmes valeurs, dans l'ordre T1…T8 (molettes SMC / table PAGES.vpotInfo).
+      // Quand une case de la matrice des tranches est touchée, elle affiche les propriétés de cette tranche.
+      let listRows = [], listTitle = '';
+      try {
+        // [TRANCHE CHOISIE] une case de la matrice des tranches a été touchée : la zone texte montre
+        // les propriétés de cette tranche, pas les 8 réglages de la page en cours.
+        const picked = cubeCard && cubeCard.i === ST.sel ? (flatSliceState() || sliceGraphState()) : null;
+        if (picked) {
+          const rows = cubeSliceCard(cubeCard.i, cubeCard.k);
+          if (rows) { listRows = rows; listTitle = 'PROPRIÉTÉS · TRANCHE #' + ((cubeCard.k | 0) + 1); }
+        }
+      } catch (e) { /* rien */ }
+      if (!listRows.length) try {
+        const pg = PAGES.cur();
+        for (let i = 0; i < 8; i++) {
+          const pi = PAGES.vpotInfo(pg, i);
+          if (pi) listRows.push(['T' + (i + 1) + ' · ' + (pi.l || '—'), pi.v || '—']);
+        }
+      } catch (e) { /* rien */ }
+      if (!listRows.length) listRows.push(['—', '—']);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       // pas de fond propre : le canvas est transparent, le cube flotte sur la dalle de l'écran
       c.clearRect(0, 0, cw, ch);
@@ -1022,9 +1291,10 @@ const PISTES = (() => {
       { const a = project(0, 0, 0), b = project(0, 0, 0.5), zdx = b[0] - a[0], zdy = b[1] - a[1], zl = Math.hypot(zdx, zdy) || 1;
         CUBE.zd[0] = zdx / zl; CUBE.zd[1] = zdy / zl; }
       // cube filaire : 8 sommets, 12 arêtes, blanc fixe (pulsation légère pendant la lecture)
-      const V = [], ckw = Math.cos(kWob), skw = Math.sin(kWob), ckp = Math.cos(kWob * 0.6), skp = Math.sin(kWob * 0.6);
+      const V = [], V0 = [], ckw = Math.cos(kWob), skw = Math.sin(kWob), ckp = Math.cos(kWob * 0.6), skp = Math.sin(kWob * 0.6);
       for (let k = 0; k < 8; k++) {
         const x0 = (k & 1) ? 1 : -1, y0 = (k & 2) ? 1 : -1, z0 = (k & 4) ? 1 : -1;
+        V0.push(project(x0, y0, z0));
         const x1 = x0 * ckw - z0 * skw, z1 = x0 * skw + z0 * ckw;
         const y1 = y0 * ckp - z1 * skp, z2 = y0 * skp + z1 * ckp;
         V.push(project(x1 * kScale, y1 * kScale, z2 * kScale));
@@ -1076,73 +1346,78 @@ const PISTES = (() => {
       }
       // liseré lumineux du plan (cyan/bleu, plus vif avec le niveau instantané)
       c.save(); c.shadowColor = 'rgba(' + colA.join(',') + ',' + (0.35 + 0.35 * CUBE.glow).toFixed(3) + ')'; c.shadowBlur = 6 + 8 * CUBE.glow;
-      c.strokeStyle = 'rgba(190,248,255,' + (0.35 + 0.45 * alpha).toFixed(3) + ')'; c.lineWidth = 1.1; c.lineJoin = 'round'; path(q); c.stroke(); c.restore();
+      c.strokeStyle = cubeC('bleu', (0.35 + 0.45 * alpha).toFixed(3)); c.lineWidth = 1.1; c.lineJoin = 'round'; path(q); c.stroke(); c.restore();
       // rappel du geste
-      c.save(); c.textBaseline = 'top'; c.font = '9px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(130,185,225,.40)';
+      c.save(); c.textBaseline = 'top'; c.font = '9px "Share Tech Mono", monospace'; c.fillStyle = cubeC('bleu', .40);
       c.fillText(cf > 0.5 ? '2× TAP · RETOUR 3D' : 'GLISSER · FADER · 2× TAP 3D', 10, ch - 14);
       c.restore();
-      // [TRANCHES 10 ms · DEUXIÈME MATRICE] double-tap sur le cube en piste ÉCHANTILLONS : le graphe (cube, plan,
-      // ondes) laisse la place à la matrice 8 × 8 des tranches de 10 ms, à gauche de la matrice des pas.
-      const fm = flatSliceState();
+      // [TRANCHES · DEUXIÈME MATRICE] double-tap sur le cube en piste ÉCHANTILLONS : le graphe (cube, plan,
+      // ondes) laisse la place à la matrice 8 × 8 des tranches, à gauche de la matrice des pas.
+      const fm = flatPadState() || flatSliceState();
       if (fm) drawFlatSliceMatrix(c, fm, cw, ch, clamp(CUBE.f, 0, 1));
       // [MODE CUBE] paramètres en texte sur le même plan que la face, dans l'espace libre entre le graph et la matrice.
-      // Le canevas des paramètres partage le repère du cube : la liste prend l'orientation du plan (q3), suit le zoom
-      // avant (profondeur de la face) puis, avec le même ressort que la face (ef), elle se pose à plat entre les deux.
+      // - dans le cube : la liste prolonge la face à droite, avec les pentes du haut et du bas de cette face (le
+      //   quadrilatère se resserre donc vers la droite comme le plan en perspective), ses bords gauche et droit
+      //   inclinés comme l'arête avant-droite du cube (le texte reste parallèle à cette arête), et le zoom de sa profondeur ;
+      // - en grand graphe (double-tap) : la liste est posée à plat et remplit tout l'espace libre jusqu'à la matrice.
+      // Les deux versions se fondent l'une dans l'autre avec le même ressort que la face (cf).
       {
         const gapW = pwc - cw;                 // espace libre entre la colonne gauche et la matrice
         if (gapW > 40) {
-          const LW = 200, LH = 176;            // espace local de la liste (aspect fixe)
-          const tw = Math.min(LW, gapW - 32), th = tw * (LH / LW);
-          const gcx = cw + gapW * 0.5, gcy = clamp(cubeGapCy || ch * 0.5, th * 0.5 + 6, ch - th * 0.5 - 6);
-          // cible 2D à plat : rectangle droit centré entre le graph et la matrice
-          const t2 = [[gcx - tw / 2, gcy - th / 2], [gcx + tw / 2, gcy - th / 2], [gcx + tw / 2, gcy + th / 2], [gcx - tw / 2, gcy + th / 2]];
-          // orientation du plan de la face (arêtes q3) et même zoom de profondeur qu'elle
-          const ex = q3[1][0] - q3[0][0], ey = q3[1][1] - q3[0][1], fx = q3[3][0] - q3[0][0], fy = q3[3][1] - q3[0][1];
-          const le = Math.hypot(ex, ey) || 1, lf = Math.hypot(fx, fy) || 1;
-          const ux = ex / le, uy = ey / le, vx = fx / lf, vy = fy / lf;
-          // la liste est collée à droite de la face, sur le même plan : elle se déplace et zoome avec elle.
-          // Sa taille suit le zoom avant (profondeur), sans devenir illisible quand la face (SIZE) rétrécit.
-          const zoom = CD / (CD - CUBE.z * cy * cp);
-          const hh = th * zoom * 0.5, hw = tw * zoom * 0.5;
-          const gl = Math.max(10, 0.12 * le);                   // petit écart entre le cube et la liste
-          // bord droit du cube filaire (rebond compris) : la liste reste toujours à sa droite
-          let cubeRight = -1e9; for (const p of V) if (p[0] > cubeRight) cubeRight = p[0];
-          const c3x = (q3[0][0] + q3[1][0] + q3[2][0] + q3[3][0]) * 0.25, c3y = (q3[0][1] + q3[1][1] + q3[2][1] + q3[3][1]) * 0.25;
-          // on avance sur l'axe horizontal du plan (u) jusqu'à dépasser le cube, puis on centre la liste
-          const t0 = (cubeRight + gl - c3x) / (ux || 1);
-          const lx = c3x + ux * (t0 + hw), ly = c3y + uy * (t0 + hw);
-          const l3 = [
-            [lx - ux * hw - vx * hh, ly - uy * hw - vy * hh],
-            [lx + ux * hw - vx * hh, ly + uy * hw - vy * hh],
-            [lx + ux * hw + vx * hh, ly + uy * hw + vy * hh],
-            [lx - ux * hw + vx * hh, ly - uy * hw + vy * hh]
-          ];
-          const lp = l3.map((p, k) => [p[0] + (t2[k][0] - p[0]) * ef, p[1] + (t2[k][1] - p[1]) * ef]);
-          // texte plaqué sur le plan : transformation affine des trois coins, puis découpe au plan
-          pc.save();
-          pc.beginPath(); lp.forEach((p, k) => (k ? pc.lineTo(p[0], p[1]) : pc.moveTo(p[0], p[1]))); pc.closePath(); pc.clip();
-          const dx1 = lp[1][0] - lp[0][0], dy1 = lp[1][1] - lp[0][1], dx3 = lp[3][0] - lp[0][0], dy3 = lp[3][1] - lp[0][1];
-          pc.transform(dx1 / LW, dy1 / LW, dx3 / LH, dy3 / LH, lp[0][0], lp[0][1]);
-          pc.textBaseline = 'top'; pc.textAlign = 'left';
-          pc.font = '10px "Share Tech Mono", monospace'; pc.fillStyle = 'rgba(130,185,225,.60)';
-          pc.fillText('PARAMÈTRES', 12, 10);
-          pc.strokeStyle = 'rgba(165,225,255,.18)'; pc.lineWidth = 1;
-          pc.beginPath(); pc.moveTo(12, 26); pc.lineTo(LW - 12, 26); pc.stroke();
-          pc.font = '13px "Share Tech Mono", monospace';
-          listRows.forEach((r, k) => {
-            const y = 36 + k * 25;
-            pc.textAlign = 'left'; pc.fillStyle = 'rgba(130,185,225,.62)'; pc.fillText(r[0], 12, y);
-            pc.textAlign = 'right'; pc.fillStyle = 'rgba(165,225,255,.95)'; pc.fillText(r[1], LW - 12, y);
-          });
-          pc.restore();
+          // pentes du haut et du bas de la face du graph : la liste prolonge ces deux arêtes vers la droite
+          const ax = q3[1][0] - q3[0][0], ay = q3[1][1] - q3[0][1], bx = q3[2][0] - q3[3][0], by = q3[2][1] - q3[3][1];
+          const sT = Math.abs(ax) > 1e-3 ? ay / ax : 0, sB = Math.abs(bx) > 1e-3 ? by / bx : 0;
+          // inclinaison de l'arête verticale avant-droite du cube (sommets 7 en haut, 5 en bas) : les bords
+          // gauche et droit de la liste, donc le texte qui y est plaqué, sont parallèles à cette arête
+          const vx = V0[5][0] - V0[7][0], vy = V0[5][1] - V0[7][1];
+          const sV = Math.abs(vy) > 1e-3 ? vx / vy : 0;
+          // bord droit du cube filaire AU REPOS : la liste est calée à sa droite, puis reçoit l'animation du cube
+          let cubeRight = -1e9; for (const p of V0) if (p[0] > cubeRight) cubeRight = p[0];
+          const le = Math.hypot(ax, ay) || 1, margin = 10;
+          const gapRight = cw + gapW - margin;
+          const x0 = Math.min(cubeRight + Math.max(10, 0.12 * le), gapRight - 70);
+          const zoom = CD / (CD - CUBE.z * cy * cp);          // même zoom de profondeur que la face
+          const faceCy = (q3[0][1] + q3[1][1] + q3[2][1] + q3[3][1]) * 0.25;
+          const maxH = Math.max(80, ch - 24);
+          let listH = clamp(ch * 0.66 * zoom, 0.46 * ch, 0.80 * ch); listH = Math.min(listH, maxH);
+          const listCy = clamp(faceCy, listH * 0.5 + 6, ch - listH * 0.5 - 6);
+          let yT = listCy - listH * 0.5, yB = listCy + listH * 0.5;
+          // la largeur s'arrête avant la matrice et reste dans le canevas, même si les pentes sont fortes
+          let lw = gapRight - x0;
+          if (sT < -1e-4) lw = Math.min(lw, (yT - 6) / -sT);
+          if (sT > 1e-4) lw = Math.min(lw, (ch - 6 - yT) / sT);
+          if (sB > 1e-4) lw = Math.min(lw, (ch - 6 - yB) / sB);
+          if (sB < -1e-4) lw = Math.min(lw, (yB - 6) / -sB);
+          if (lw > 60) {
+            const qC0 = [[x0, yT], [x0 + lw, yT + sT * lw],
+              [x0 + lw + sV * (listH + (sB - sT) * lw), yB + sB * lw], [x0 + sV * listH, yB]];
+            // même flottement / rebond que le cube : l'affine ajusté sur ses 8 sommets entraîne toute la liste
+            const af = cubeAffineFit(V0, V);
+            const qC = af ? qC0.map((p) => [af.a * p[0] + af.c * p[1] + af.e, af.b * p[0] + af.d * p[1] + af.f]) : qC0;
+            // cible 2D à plat : tout l'espace libre entre le grand graphe et la matrice
+            const tw = gapW - 16, th = Math.max(70, ch - 24), tx = cw + 8, ty = (ch - th) * 0.5;
+            const aCube = 1 - cf, aFlat = cf;
+            if (aCube > 0.002) {
+              const img = cubeListPanel('cube', lw, listH, listRows, listTitle);
+              pc.save(); pc.globalAlpha = aCube; cubeWarpList(pc, img, qC); pc.restore();
+            }
+            if (aFlat > 0.002) {
+              const img = cubeListPanel('flat', tw, th, listRows, listTitle);
+              pc.save(); pc.globalAlpha = aFlat; pc.drawImage(img, tx, ty, tw, th); pc.restore();
+            }
+          }
         }
       }
       const aria = String(Math.round(fvTarget * 100));
       if (CUBE.aria !== aria) { CUBE.aria = aria; vide.setAttribute('aria-valuenow', aria); }
     }
-    // ===== [GRAND GRAPHE] pièce jointe : la matrice des tranches de 10 ms du sample choisi =====
-    // [TRANCHES 10 ms] grand graphe : quand la piste choisie est ÉCHANTILLONS en mode TRANCHES, le graphe laisse
-    // la place à la matrice des tranches de 10 ms de son sample (8 × 8, 64 tranches au plus).
+    // ===== [GRAND GRAPHE] pièce jointe : la matrice des tranches du sample choisi =====
+    // [TRANCHES] grand graphe : quand la piste choisie est ÉCHANTILLONS en mode TRANCHES, le graphe laisse
+    // la place à la matrice des tranches de son sample (8 × 8, 64 tranches au plus).
+    function sliceCountOf(buf, p) {
+      return (typeof SMP !== 'undefined' && SMP.sliceBounds) ? SMP.sliceBounds(buf, p).length
+        : Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
+    }
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -1151,13 +1426,12 @@ const PISTES = (() => {
       const nz = B.zones.length, zi = (((kv.p.smp | 0) % nz) + nz) % nz, z = B.zones[zi];
       const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
       if (!S || !S.buf) return null;
-      const frames = Math.max(1, Math.round(S.buf.sampleRate * 10 / 1000));
-      const count = Math.max(1, Math.min(64, Math.ceil(S.buf.length / frames)));
+      const count = sliceCountOf(S.buf, kv.p);
       const sel = Math.max(0, Math.min(count - 1, kv.p.slice | 0));
       return { i, count, sel, label: (B.name || 'BANQUE') + ' · ' + (z.n || 'SON') };
     }
-    // [TRANCHES 10 ms · DEUXIÈME MATRICE] double-tap sur le cube d'une piste ÉCHANTILLONS : le graphe s'efface
-    // et la colonne de gauche devient une vraie matrice 8 × 8 des tranches de 10 ms du sample,
+    // [TRANCHES · DEUXIÈME MATRICE] double-tap sur le cube d'une piste ÉCHANTILLONS : le graphe s'efface
+    // et la colonne de gauche devient une vraie matrice 8 × 8 des tranches du sample,
     // dessinée directement sur le canevas du cube, à la taille de la colonne : cellules carrées, comme la matrice
     // des pas à droite. CUBE.f donne le fondu pendant le zoom 3D ⇄ 2D.
     function flatSliceState() {
@@ -1171,10 +1445,52 @@ const PISTES = (() => {
       const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
       const label = (B.name || 'BANQUE') + ' · ' + (z && z.n ? z.n : 'SON');
       if (!S || !S.buf) return { i, count: 0, sel: 0, label };
-      const frames = Math.max(1, Math.round(S.buf.sampleRate * 10 / 1000));
-      const count = Math.max(1, Math.min(64, Math.ceil(S.buf.length / frames)));
+      const count = sliceCountOf(S.buf, kv.p);
       const sel = Math.max(0, Math.min(count - 1, kv.p.slice | 0));
       return { i, count, sel, label };
+    }
+    // [PADS · MATRICE 8 × 8] en JEU = CLAVIER et MODE DÉCOUPE = PADS, la matrice à plat montre les 64 pads
+    // du sampler (A1 → D16, deux rangées par banque) : les cases des sons assignés sont remplies, les autres
+    // restent vides. 16 tranches chargées sur PADS A remplissent donc les 16 premières cases.
+    function flatPadState() {
+      if (!CUBE.flat && !(CUBE.f > 0.01)) return null;
+      const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1) return null;
+      if (typeof PADS === 'undefined' || !PADS.banks) return null;
+      const banks = PADS.banks; if (!banks.some(Boolean)) return null;
+      const full = new Uint8Array(64); let n = 0;
+      for (let b = 0; b < 4; b++) {
+        const X = banks[b]; if (!X || !X.zones) continue;
+        for (let k = 0; k < Math.min(16, X.zones.length); k++) {
+          const z = X.zones[k]; if (z && (z.smp >= 0 || z.mo)) { full[b * 16 + k] = 1; n++; }
+        }
+      }
+      const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : {};
+      const sel = Math.max(0, Math.min(63, (e.bank | 0) * 16 + (e.sel & 15)));
+      return { i, full, count: n, sel, label: 'PADS A–D · ' + n + ' SON' + (n > 1 ? 'S' : '') };
+    }
+    // [TRANCHE · PROPRIÉTÉS] lignes affichées dans la zone PARAMÈTRES quand une case de la matrice
+    // des tranches est touchée : numéro, note, début, fin, durée, mode de découpe, échantillon et piste.
+    // Renvoie null si la tranche n'existe plus (sample changé, piste changée…).
+    function cubeSliceCard(i, k) {
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (!kv || kv.type !== 'sample') return null;
+      const p = kv.p || {};
+      const B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
+      if (!B || !B.zones || !B.zones.length) return null;
+      const nz = B.zones.length, zi = (((p.smp | 0) % nz) + nz) % nz, z = B.zones[zi];
+      const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
+      if (!S || !S.buf) return null;
+      const bounds = (typeof SMP.sliceBounds === 'function') ? SMP.sliceBounds(S.buf, p) : null;
+      if (!bounds || !bounds.length) return null;
+      const n = Math.max(0, Math.min(bounds.length - 1, k | 0)), sb = bounds[n] || { a: 0, b: S.buf.duration || 0 };
+      const sec = (v) => { v = +v || 0; return v < 1 ? Math.round(v * 1000) + ' MS' : v.toFixed(2).replace('.', ',') + ' S'; };
+      const NOTES = (typeof TB !== 'undefined' && TB.tonal && TB.tonal.NOTES) || ['DO', 'DO#', 'RÉ', 'RÉ#', 'MI', 'FA', 'FA#', 'SOL', 'SOL#', 'LA', 'LA#', 'SI'];
+      const nt = (kv.root | 0) + n, nom = NOTES[((nt % 12) + 12) % 12] + (Math.floor(nt / 12) - 1);
+      const label = String((B.name || 'BANQUE') + ' · ' + ((z && z.n) || 'SON')).toUpperCase();
+      return [['T1 · TRANCHE', '#' + (n + 1) + ' / ' + bounds.length], ['T2 · NOTE', nom], ['T3 · DÉBUT', sec(sb.a)],
+        ['T4 · FIN', sec(sb.b)], ['T5 · DURÉE', sec(sb.b - sb.a)], ['T6 · MODE', (p.smode | 0) === 1 ? 'GRILLE' : 'TRANSITOIRES'],
+        ['T7 · ÉCHANTILLON', label], ['T8 · PISTE', 'T' + (i + 1)]];
     }
     function drawFlatSliceMatrix(c, s, W, H, a) {
       // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes,
@@ -1187,11 +1503,15 @@ const PISTES = (() => {
       const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
       c.save();
       c.clearRect(0, 0, W, H);
-      c.globalAlpha = A; c.fillStyle = '#0C0C0B'; c.fillRect(0, 0, W, H);
+      // [FOND] pas de fond plein : la matrice des tranches laisse voir le fond de l'écran / du cube
+      c.globalAlpha = A;
       for (let k = 0; k < 64; k++) {
-        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap), inL = k < s.count, here = k === s.sel;
+        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap), inL = s.full ? !!s.full[k] : k < s.count, here = inL && k === s.sel;
         if (inL) {
-          c.globalAlpha = A; c.fillStyle = (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09'); c.fillRect(x, y, cell, cell);
+          // matrice des pads : chaque son assigné remplit sa case en blanc ; matrice des tranches : teinte du pas
+          c.globalAlpha = s.full ? A * (here ? 1 : 0.82) : A;
+          c.fillStyle = s.full ? '#FFFFFF' : (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09');
+          c.fillRect(x, y, cell, cell);
         }
         if (here) {
           c.globalAlpha = A * 0.35; c.fillStyle = col; c.fillRect(x - halo, y - halo, cell + halo * 2, cell + halo * 2);
@@ -1203,11 +1523,11 @@ const PISTES = (() => {
       }
       c.restore();
     }
-    // [TRANCHES 10 ms · ASSIGNATION] chaque case k de la matrice (0–63) est la tranche k+1 : elle est
+    // [TRANCHES · ASSIGNATION] chaque case k de la matrice (0–63) est la tranche k+1 : elle est
     // assignée à la note racine + k du clavier de la piste. Toucher une case la choisit (p.slice) et la
     // joue, glisser d'une case à l'autre enchaîne les tranches ; au-delà du nombre de tranches, rien.
     // Retourne la case sous (lx, ly) pour la matrice dessinée par drawFlatSliceMatrix, sinon -1.
-    function flatSliceCellAt(lx, ly, W, H, count) {
+    function flatSliceCellAt(lx, ly, W, H, count, full) {
       const n = 8, side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
       const cell = (side - gap * 7) / n, x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
       const q = Math.floor((lx - x0) / (cell + gap)), r = Math.floor((ly - y0) / (cell + gap));
@@ -1215,7 +1535,7 @@ const PISTES = (() => {
       // le jeu entre les cases ne déclenche rien (même règle que les cellules de la matrice des pas)
       if (lx - x0 - q * (cell + gap) > cell || ly - y0 - r * (cell + gap) > cell) return -1;
       const k = r * n + q;
-      return k < count ? k : -1;
+      return full ? (full[k] ? k : -1) : k < count ? k : -1;
     }
     // Même chose pour la matrice du grand graphe (dessinée par drawSliceMatrix dans le repère du canevas scope).
     function scopeSliceCellAt(lx, ly, W, H, count) {
@@ -1244,31 +1564,60 @@ const PISTES = (() => {
       }
       return [u, v];
     }
+    // [TRANCHES · ASSIGNATION] le grand graphe est plaqué sur le plan par une transformation AFFINE
+    // (drawImage transformé par les coins q0, q1, q3) ; le repère de la souris se fait avec ces trois coins,
+    // sinon les cases du bas à droite ne tombent pas sur le dessin (le q2 projeté n'est pas A + B - C en 3D).
+    function cubeAffineUV(px, py, q) {
+      if (!q) return null;
+      const A = q[0], B = q[1], C = q[3];
+      const ex = B[0] - A[0], ey = B[1] - A[1], fx = C[0] - A[0], fy = C[1] - A[1];
+      const det = ex * fy - ey * fx; if (!det) return null;
+      const dx = px - A[0], dy = py - A[1];
+      return [(dx * fy - dy * fx) / det, (ex * dy - ey * dx) / det];
+    }
     // Case de tranche sous un point du canevas du cube : matrice à plat (colonne gauche) ou matrice du grand
     // graphe en 3D. Renvoie -1 hors matrice ou sur une case sans tranche.
     function cubeSliceCellAt(lx, ly, W, H) {
-      const fm = flatSliceState();
+      const pm = flatPadState(), fm = flatSliceState();
+      if (pm) return flatSliceCellAt(lx, ly, W, H, 0, pm.full);
       if (fm) return fm.count ? flatSliceCellAt(lx, ly, W, H, fm.count) : -1;
       const gs = sliceGraphState();
       if (!gs || !CUBE.q) return -1;
-      const uv = cubeInvQuad(lx, ly, CUBE.q);
+      const uv = cubeAffineUV(lx, ly, CUBE.q);
+      if (!uv) return -1;
       if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) return -1;
       return scopeSliceCellAt(uv[0] * scope.width, uv[1] * scope.height, scope.width, scope.height, gs.count);
     }
     // Assigne la tranche k à la piste i et la joue (note racine + k) ; en mode PADS, la piste passe d'abord en
-    // TRANCHES 10 ms pour que la case sonne la tranche. Renvoie la note tenue (à relâcher) ou null.
+    // TRANCHES pour que la case sonne la tranche. Renvoie la note tenue (à relâcher) ou null.
     function sliceMatrixHit(i, k, vel) {
       const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || k < 0) return null;
-      if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES 10 ms'); }
+      if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
       const nt = (kv.root | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
     }
+    // [PADS · MATRICE] toucher une case de la matrice des pads choisit ce pad, relie la piste à sa banque
+    // (A à D) et le joue ; la case reste ensuite la sélection du sampler. Renvoie la note tenue.
+    function padMatrixHit(i, k, vel) {
+      if (typeof PADS === 'undefined' || !PADS.banks || k < 0 || k > 63) return null;
+      const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null; if (!z || (!(z.smp >= 0) && !z.mo)) return null;
+      if (ST.ech && typeof ST.ech === 'object') { ST.ech.bank = b; ST.ech.sel = k; if (i >= 4) ST.ech.track = i; }
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (kv && (kv.type !== 'sample' || kv.p.bank !== B.id || (kv.p.map | 0) !== 1)) {
+        if (kv.type !== 'sample') TB.setType(i, 'sample');
+        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', 0);
+        TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      }
+      const nt = SMP.PADN + p;
+      try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
+      return nt;
+    }
     function drawSliceMatrix(s) {
       const W = scope.width, H = scope.height, c = sx, col = ROWC[s.i] || '#FFC56A';
-      c.clearRect(0, 0, W, H); c.fillStyle = '#0C0C0B'; c.fillRect(0, 0, W, H);
+      c.clearRect(0, 0, W, H);   // [FOND] pas de fond plein : le plan du cube reste visible derrière les tranches
       const n = 8, grid = Math.min(W - 90, H - 84), cell = grid / n;
       const x0 = Math.round((W - grid) / 2), y0 = Math.round((H - grid) / 2) - 4, gap = Math.max(2, Math.round(cell * 0.07));
       c.save();
@@ -1290,7 +1639,7 @@ const PISTES = (() => {
       c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '500 13px "Share Tech Mono", monospace';
       c.fillText(String(s.label).toUpperCase().slice(0, 40), W / 2, 20);
       c.fillStyle = col; c.font = '600 15px "Share Tech Mono", monospace';
-      c.fillText('TRANCHES 10 ms · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
+      c.fillText('TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
       c.restore();
     }
     function drawMorph(now) {
@@ -1302,12 +1651,12 @@ const PISTES = (() => {
     // ---- grille 8×8 : les 64 pas de la piste choisie (rangée 1 = pas 1–8 … rangée 8 = pas 57–64) ----
     // toucher : allumer / éteindre (au-delà de la longueur, la piste s'allonge) · glisser : peindre · appui long : accent
     const pgx = pat.getContext('2d'); let patSig = '', touchK = -1, seenEcran = null;
-    // [SHIFT] touche SHIFT tenue (écran ou clavier physique) : la case s'efface au lieu de se jouer
+    // [SHIFT] touche SHIFT tenue (écran ou clavier physique) : la case s'efface avec toutes ses propriétés
     const gridShift = (e) => (e && e.shiftKey) || (typeof KIT !== 'undefined' && KIT.shiftOn ? KIT.shiftOn() : !!ST.shift);
     // pas allumés en couleurs vives, une teinte par rangée (comme les pads RVB d'un contrôleur) : ils ressortent sur l'ambre de l'écran
     pat._tip = () => (ST.edGrid | 0) === 7
       ? 'SMART KEY : 8 rangées = T1–T8 · 8 colonnes = notes de la gamme en cours\nToucher = jouer avec le mode intelligent actif · la piste s’enregistre si elle est armée'
-      : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
+      : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nSHIFT + case : efface le pas et ses propriétés (ratchet, durée, hauteur…)\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
     // [SMART] marqueurs des pas : carré blanc = accent (existant), S = figure intelligente, R + nombre = ratchet.
     function drawStepMarks(c, x, y, cs, st, here) {
       if (!st || here) return;
@@ -1334,6 +1683,22 @@ const PISTES = (() => {
       if (!on) delete st.sm;   // [SMART] retirer le pas retire aussi sa figure intelligente
       if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, !!on);   // [TÉLÉCOMMANDE] le pas part vers l'autre iPad
       ST.stepLast = k; ST.stepRow = k >> 3; if (on && audition && !TB.playing) MODES.auditionStep(i, k);
+      CTRL.emit('pattern', i); CTRL.commitSoon(300);
+    }
+    // [SHIFT] efface entièrement le pas : on, accent, ratchet, probabilité, hasard, hauteur,
+    // durée, transposition, verrou et figure intelligente sont remis aux valeurs par défaut.
+    function clearStep(i, k) {
+      if (LY()) {
+        const st = SS(i)[k];
+        if (st) { st.on = 0; st.acc = 0; st.nt = 0; delete st.sm; }
+        patSig = ''; CTRL.emit('pattern', i); CTRL.commitSoon(250); return;
+      }
+      const T = TB.S.pat.t[i]; if (!T || !T.s[k]) return;
+      T.s[k] = (TB.seq && TB.seq.newStep) ? TB.seq.newStep() : { on: 0, acc: 0, rat: 1, pr: 0, odds: 0, lk: null, nt: 0, gt: 1 };
+      ST.stepLast = k; ST.stepRow = k >> 3;
+      if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, false);
+      patSig = '';
+      toast('PAS ' + (k + 1) + ' EFFACÉ · PROPRIÉTÉS REMISES À ZÉRO');
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
     }
     function stepAcc(i, k) {
@@ -1369,7 +1734,7 @@ const PISTES = (() => {
         }
         if (gridShift(e)) {   // [SHIFT] effacement de la case (pas, mémoire, chaîne, automation ou séquence)
           const i = ST.sel;
-          if (gm0 === 0 || gm0 === 1) { setStep(i, k, false); patSig = ''; return; }
+          if (gm0 === 0 || gm0 === 1) { clearStep(i, k); return; }
           if (gm0 === 2) { if (TB.motif.clear(i, k)) { TB.save(); UI.kitRev++; CTRL.emit('pattern', i); toast('MÉMOIRE ' + (k + 1) + ' EFFACÉE'); } patSig = ''; return; }
           if (gm0 === 3) {
             if (k < 16) {
@@ -1382,7 +1747,7 @@ const PISTES = (() => {
             patSig = ''; return;
           }
           if (gm0 === 4) { eraseAuto(k >> 3, k & 7); patSig = ''; return; }
-          if (gm0 === 5) { setStep(k >> 3, patPage * 8 + (k & 7), false); patSig = ''; return; }
+          if (gm0 === 5) { clearStep(k >> 3, patPage * 8 + (k & 7)); return; }
           if (gm0 === 6) { if (TB.bank.list[k]) { TB.bank.clear(k); toast('SÉQUENCE ' + (k + 1) + ' VIDÉE'); } patSig = ''; return; }
         }
         touchK = k; patSig = '';
@@ -1463,13 +1828,13 @@ const PISTES = (() => {
       if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) { ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec(); }
       if (q === 0) { const T = TB.S.pat.t[r]; if (T) { delete T.au; T.auOn = 0; } }
       else { const L = TB.couches.get(r, q); if (L) delete L.au; }
-      ST.sel = r; ST.edLay = q; patSig = ''; TB.save();
+      CTRL.pickTrack(r); ST.edLay = q; patSig = ''; TB.save();
       CTRL.emit('pattern', r); CTRL.emit('state', 'all'); CTRL.commitSoon(250);
     }
     function gridTap(i, k, gm) {
       if (gm === 5) {
         const r = k >> 3, q = k & 7, step = patPage * 8 + q;
-        ST.sel = r; ST.edLay = 0; ST.stepLast = step;
+        CTRL.pickTrack(r); ST.edLay = 0; ST.stepLast = step;
         setStep(r, step, !(TB.S.pat.t[r].s[step] && TB.S.pat.t[r].s[step].on), true);
         patSig = ''; CTRL.emit('state', 'all'); return;
       }
@@ -1488,11 +1853,11 @@ const PISTES = (() => {
           return;
         }
         if (q) {
-          const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+          const on = TB.couches.toggle(r, q); CTRL.pickTrack(r); ST.edLay = q; TB.save(); patSig = '';
           toast('T' + (r + 1) + ' · AUTOMATION COUCHE ' + (q + 1) + (on ? ' REMISE' : ' COUPÉE'));
           return;
         }
-        const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+        const on = TB.couches.toggle(r, q); CTRL.pickTrack(r); ST.edLay = q; TB.save(); patSig = '';
         toast('T' + (r + 1) + ' · BASE' + (on ? ' ON' : ' OFF') + (TB.playing ? ' · ' + TB.dj.LAUNCH[TB.dj.launch] : ''));
         return;
       }
@@ -1502,12 +1867,12 @@ const PISTES = (() => {
       const c = TB.motif.get(i).chain; c[k] = pick + 1; TB.motif.chain(i, c); TB.save(); patSig = '';
     }
     function gridLong(i, k, gm) {
-      if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; ST.sel = r; ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
+      if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; CTRL.pickTrack(r); ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
       if (gm === 6) { TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
       if (gm === 4) {
         const r = k >> 3, q = k & 7;
         if (ST.shift) { eraseAuto(r, q); return; }
-        ST.sel = r;
+        CTRL.pickTrack(r);
         // [COUCHES] la BASE (colonne 0) s'arme comme les couches 1–7 : son automation s'écrit dans le motif de base.
         // Tant que la case clignote, l'automation de la piste est enregistrée : si la lecture est arrêtée, on la lance.
         // La photo de l'état de la piste est prise ici, à l'appui long, avant tout geste d'enregistrement.
@@ -1780,11 +2145,13 @@ const PISTES = (() => {
     const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.remove('sons');
     sonsI = -1;
   }
-  function renderSons(i) {
+  // cut : couper les notes en cours (ouverture du panneau ou changement de piste) ; les redessins
+  // qui suivent un choix (moteur, preset, banque) ne coupent PAS l'essai sonore lancé par l'appelant.
+  function renderSons(i, cut) {
     if (!sonsBox) return;
     const kv = ETAT.kit.v[i], st = TB.styles(i);
     sonsI = i; sonsBox.textContent = '';
-    try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ }
+    if (cut) { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } }
     UI.closePop();
     const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
     press(x, { tap: closeSons });
@@ -1814,6 +2181,8 @@ const PISTES = (() => {
         CTRL.audition(i); UI.kitRev++; reopen();
       }));
     }
+    // [SAMPLES] en mode ÉCHANTILLONS : arborescence du dossier TAMBOUR/SAMPLES + PRÉCOUTER (ui-sons.js)
+    if (SONS.samplesUI && kv.type === 'sample') SONS.samplesUI(colR, i, reopen);
     // [SONS DnB] générateur de basses Drum & Bass (ui-sons.js) : sous-genre + GÉNÉRER, le preset
     // créé entre dans PRESETS (ci-dessus) et répond à PRESET ◀ ▶ (controle.js : TB.preset.list)
     if (SONS.dnbUI) SONS.dnbUI(colR, i, reopen);
@@ -1836,12 +2205,12 @@ const PISTES = (() => {
   function sounds(anchor, i) {
     if (!sonsBox) return;
     if (sonsBox.classList.contains('on') && sonsI === i) { closeSons(); return; }
-    renderSons(i);
+    renderSons(i, true);
   }
   // [SONS ⇄ TRANCHES] le choix du son reste ouvert pendant qu'on change de piste (toucher une tranche, une touche EDIT,
   // le SMC…) : il se rouvre aussitôt sur la piste choisie, et « ENREGISTRER SON + MOTIF » enregistre cette piste-là.
   ETAT.abonner(() => {
-    if (sonsBox && sonsBox.classList.contains('on') && sonsI !== (ST.sel | 0)) renderSons(ST.sel | 0);
+    if (sonsBox && sonsBox.classList.contains('on') && sonsI !== (ST.sel | 0)) renderSons(ST.sel | 0, true);
   });
 
   // ---------- tranches ----------
@@ -1873,30 +2242,18 @@ const PISTES = (() => {
     return el;
   }
   function stripEcran(i) {
-    // [DÉMASQUAGE] la fente du fader montre les deux réglages de la piste : couleur = fréquence ciblée,
-    // intensité = gain (−18 dB → presque sombre, 0 dB → moyen, +18 dB → vif). L'échelle des teintes suit les octaves.
-    const DMQ_HUES = [[20, 355], [60, 20], [120, 35], [250, 48], [500, 80], [1000, 145], [2000, 180], [4000, 205], [8000, 235], [16000, 280], [20000, 300]];
-    function dmqHue(f) {
-      const fq = clamp(+f || 1000, 20, 20000), lf = Math.log2(fq);
-      for (let k = 1; k < DMQ_HUES.length; k++) {
-        const a = DMQ_HUES[k - 1], b = DMQ_HUES[k];
-        if (fq <= b[0]) { const t = clamp((lf - Math.log2(a[0])) / (Math.log2(b[0]) - Math.log2(a[0]))); return a[1] + (b[1] - a[1]) * t; }
-      }
-      return DMQ_HUES[DMQ_HUES.length - 1][1];
-    }
-    const dmqColor = (f) => 'hsl(' + dmqHue(f).toFixed(0) + ', 95%, 62%)';
+    // [DÉMASQUAGE] la fente du fader montre le gain (−18 dB → presque sombre, 0 dB → moyen, +18 dB → vif) ;
+    // sa couleur est celle de la matrice (COULEUR DE L'ÉCRAN), comme le VU-mètre : plus de teintes par fréquence.
     const dmqGainK = (g) => { const x = clamp((+g || 0) / 18, -1, 1); return x >= 0 ? 0.5 + 0.5 * x : 0.5 + 0.4 * x; };
-    // [MORPHING] la fente entière est éclairée ; sa teinte glisse du blanc (son A, chapeau en bas) à l'orange
-    // (son B, chapeau en haut) selon la position du fader — le chapeau est le repère, pas une barre de niveau.
-    const morphColor = (x) => { const t = clamp(+x || 0, 0, 1); return 'rgb(255,' + Math.round(255 - 117 * t) + ',' + Math.round(255 - 225 * t) + ')'; };
     // fader rendu en 3D : platine peinte (fente traversante), lumière de la fente (démasquage), chapeau alu
-    // [VUE MÈTRE] un VU-mètre est intégré dans la fente : barre qui monte du bas, dans la couleur de la piste
-    // (--vu-c = ROWC[i]) ; il ne dépend pas de FREQ./GAIN du démasquage, qui restent la lueur de fond de la fente.
+    // [VUE MÈTRE] un VU-mètre est intégré dans la fente : barre qui monte du bas, dans la couleur de la matrice
+    // (--vu-c = CTRL.amb(), la couleur de l'écran) ; la fente elle-même (--led) prend la même teinte.
     const led = h('div', { class: 'fled' }), spill = h('div', { class: 'fspill' });
     const vu = h('i', { class: 'fvu', 'aria-hidden': 'true' });
     const fimg = img('3d/fader-platine.webp', '', 'fplate'), cap = img('3d/fader-chapeau.webp', '', 'fcap'), gh = h('div', { class: 'fghost' });
     const fx0 = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {};
-    const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + dmqColor(+fx0.dmqf || 1000) + ';--ledk:' + dmqGainK(+fx0.dmqg || 0).toFixed(2) + ';--vu-c:' + ROWC[i] }, led, fimg, vu, spill, gh, cap);
+    const matC = CTRL.amb();   // [COULEURS ÉCRANS] couleur de la matrice = couleur de l'écran, commune à tous les faders
+    const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + matC + ';--ledk:' + dmqGainK(+fx0.dmqg || 0).toFixed(2) + ';--vu-c:' + matC }, led, fimg, vu, spill, gh, cap);
     const fid = () => PAGES.faderId(PAGES.cur(), i);
     drag(fz, fid, { range: 108, axis: 'y' });
     const kE = key(30, 38, 'k_small', 'k_small_on', '■', { cls: 'smck' }), kM = key(30, 38, 'k_small', 'k_small_on', 'M', { cls: 'smck' }), kS = key(30, 38, 'k_small', 'k_small_on', 'S', { cls: 'smck' }), kR = key(30, 38, 'k_small', 'k_small_on', 'R', { cls: 'smck' });
@@ -1904,10 +2261,10 @@ const PISTES = (() => {
     // [GRAPHE] le petit écran montre la forme d'onde de la piste et, en bas, la valeur de la molette de même rang
     // (les 8 potentiomètres du grand écran sont masqués) ; le nom reste sur les tranches SMC branchées
     const spark = h('canvas', { width: 244, height: 170, class: 'spark' });
-    spark.style.color = ROWC[i];
+    spark.style.color = 'var(--cube-ambre)';   // [COULEURS ÉCRANS] halo de la mini-onde : ambre réglable
     const plab = h('div', { class: 'slab' }), pgauge = h('div', { class: 'sgauge' }, h('i'), h('b')), pnum = h('div', { class: 'snum' });
     const sval = h('div', { class: 'sval' }, plab, pgauge, pnum);
-    pgauge.style.color = ROWC[i];   // [ÉCRAN] le curseur garde la couleur de la piste ; le libellé et la valeur suivent la couleur de l'écran
+    // [COULEURS ÉCRANS] jauge en vert, libellé et valeur en bleu : voir interface/colors.css (--cube-vert, --cube-bleu)
     const oled = h('div', { class: 'oled small2', role: 'button', 'aria-label': 'Choisir T' + (i + 1) }, spark, sval, h('div', { class: 'pix' }));
     // [PETIT GRAPH] toucher le graphique d'une tranche choisit la piste ET rend les 8 potentiomètres
     // aux paramètres du son de cette piste (même si les molettes étaient sur la matrice ou les effets).
@@ -1923,7 +2280,8 @@ const PISTES = (() => {
       let a = null; if (TB.ctx && TB.scope) { try { a = TB.scope(i, wf); } catch (e) { a = null; } }
       let pk = 0; if (a) for (let k = 0; k < a.length; k++) { const v = Math.abs(a[k]); if (v > pk) pk = v; }
       const x0 = 36, w = W - x0 - 4, live = !!a && pk > 0.0001 && lv01 > 0.02;
-      sx.save(); sx.strokeStyle = ROWC[i]; sx.fillStyle = ROWC[i]; sx.lineCap = 'round'; sx.lineJoin = 'round';
+      // [COULEURS ÉCRANS] mini-onde en ambre, numéro T1…T8 en bleu (mêmes teintes que le cube et le grand écran)
+      sx.save(); sx.strokeStyle = cubeC('ambre'); sx.fillStyle = cubeC('bleu'); sx.lineCap = 'round'; sx.lineJoin = 'round';
       sx.font = '600 20px "Share Tech Mono", monospace'; sx.textBaseline = 'middle'; sx.globalAlpha = 0.9;
       sx.fillText('T' + (i + 1), 4, mid);
       if (live) {
@@ -1948,10 +2306,11 @@ const PISTES = (() => {
         const pg = PAGES.cur();
         keyView(kE, 'SEL', i, pg); keyView(kM, 'M', i, pg); keyView(kS, 'S', i, pg); keyView(kR, 'R', i, pg);
         el.classList.toggle('soloed-out', CTRL.anySolo() && !ST.solo[i]); el.classList.toggle('dort', !TB.pistes.ok(i));
-        // [SMC ⇄ ÉCRAN] le petit écran montre ce que la molette de même rang règle dans la PAGE EN COURS (pages.js : vpotInfo).
-        // ÉDITION et CLAVIER : les 8 molettes ambre du grand écran (mêmes cibles que les V-pots : slot:n) ;
-        // MIXEUR, EFFETS, MORPHING, RÉGLAGES : la cible de la page (FILTRE, PANO, ENVOI FX, MACRO, réglage d'effet, NIVEAU, TEMPO…).
-        const pi = (pg === 'edit' || pg === 'clav') ? ((E && E.el && E.el._potInfo) ? E.el._potInfo(i) : null) : PAGES.vpotInfo(pg, i);
+        // [SMC ⇄ ÉCRAN] SOURCE UNIQUE : le petit écran montre exactement ce que la molette SMC de même rang
+        // règle dans la PAGE EN COURS, via la même table que le routage MIDI (pages.js : vpotInfo) — la même
+        // que celle lue par les molettes du SMC (midi.js : PAGES.vpot(PAGES.cur(), …)). Molettes et écrans ne
+        // peuvent donc plus diverger, y compris en ÉDITION / CLAVIER (slot:n), MIXEUR (FILTRE, PANO…), EFFETS, etc.
+        const pi = PAGES.vpotInfo(pg, i);
         if (pi) {
           if (plab.textContent !== pi.l) plab.textContent = pi.l;
           if (pnum.textContent !== pi.v) pnum.textContent = pi.v;
@@ -1967,20 +2326,19 @@ const PISTES = (() => {
         }
         // [TEMPS RÉEL] le graphe suit la forme d'onde à chaque image, comme un oscilloscope
         const db = TB.ctx ? TB.level(i) : -120, lv01 = db > -90 ? Math.min(1, Math.pow(Math.pow(10, db / 20), 0.6) * 1.4) : 0;
-        // [DÉMASQUAGE] la fente suit FREQ. (couleur) et GAIN (intensité) dès qu'ils changent
-        const fx = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {}, fq = clamp(+fx.dmqf || 1000, 20, 20000), gn = clamp(+fx.dmqg || 0, -18, 18);
-        // [MORPHING] la teinte de toute la fente (et de son halo) suit la position du fader : blanc en A, orange en B
-        const morph = pg === 'morph', mc = morph ? morphColor(x) : '';
-        const ds = fq + '|' + gn + '|' + (morph ? mc : '');
+        // [DÉMASQUAGE] la fente suit le GAIN (intensité) ; sa couleur reste celle de la matrice (couleur de l'écran)
+        const fx = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {}, gn = clamp(+fx.dmqg || 0, -18, 18);
+        const morph = pg === 'morph', matNow = CTRL.amb();
+        const ds = matNow + '|' + gn + '|' + (morph ? 'm' : '');
         if (ds !== lastDmq) {
           lastDmq = ds;
-          fz.style.setProperty('--led', morph ? mc : dmqColor(fq));
+          fz.style.setProperty('--led', matNow);
           fz.style.setProperty('--ledk', dmqGainK(gn).toFixed(2));
-          fz.style.setProperty('--vu-c', morph ? mc : ROWC[i]);
+          fz.style.setProperty('--vu-c', matNow);
         }
         // [VUE MÈTRE] VU-mètre de la piste dans la fente : −48 dB (éteint) → 0 dB (fente pleine), attaque rapide, retombée lente
         // [MORPHING] la fente reste entièrement éclairée (barre pleine) ; c'est le chapeau du fader qui repère la position
-        // A → B, et la teinte de toute la fente suit cette position (blanc en A, orange en B, mélange entre les deux).
+        // A → B ; la teinte reste celle de la matrice (couleur de l'écran).
         let vuCible;
         if (morph) { vuLvl = 1; vuCible = 1; }
         else {

@@ -91,7 +91,6 @@
       const ro = new ResizeObserver(() => { const w = pat.offsetWidth; if (w && w !== gw) { gw = w; gh.style.width = w + 'px'; } });
       ro.observe(pat);
     }
-    let cubeGapCy = 0;   // [MODE CUBE] centre vertical de la colonne libre (entre le graph et la matrice), dans le repère du cube
   // [GRAPHE] en paysage, le grand graphe occupe 4 cases de la matrice de haut (la moitié de sa hauteur)
   // et s'étend vers la droite jusqu'à la matrice ; son bord gauche et son haut ne bougent pas.
   // Le pad XY se range juste dessous, aligné sur ses bords gauche et droit. Les mesures viennent de l'écran (mis à l'échelle par transform) : on les ramène
@@ -99,7 +98,7 @@
     function fitGraph() {
       const st = edImg.style;
       if (document.documentElement.classList.contains('p4')) { st.cssText = ''; grid.style.cssText = ''; return; }
-      const ri = inner.getBoundingClientRect(), rm = pat.getBoundingClientRect(), rl = left.getBoundingClientRect(), rv = vide.getBoundingClientRect();
+      const ri = inner.getBoundingClientRect(), rm = pat.getBoundingClientRect(), rl = left.getBoundingClientRect();
       if (!ri.width || !rm.width || !rl.width) return;
       const sc = ri.width / (inner.offsetWidth || ri.width) || 1;
       const X = (r) => (r.left - ri.left) / sc, Y = (r) => (r.top - ri.top) / sc;
@@ -107,7 +106,6 @@
       // [MODE CUBE] le canevas de la liste va du bord gauche de la colonne gauche au bord gauche de la matrice ;
       // il dépasse donc la colonne gauche, et la liste se place dans l'espace libre entre le graph et la matrice.
       pcv.style.width = Math.max(0, Math.round(X(rm) - X(rl))) + 'px';
-      cubeGapCy = Math.round(rmT + rmH / 2 - Y(rv));
       const prL = X(projInfo.getBoundingClientRect());                 // début de l'en-tête de la matrice
       const gap = 10, zoneL = Math.max(rlR + gap, prL);   // ≈ 2 mm entre la colonne gauche et la matrice
       const side = Math.max(48, Math.round(rmH / 2));    // 4 cases de la matrice 8×8 en hauteur
@@ -422,8 +420,9 @@
         const key = pg.k[k];
         c._tap = null; c.classList.remove('pas-sel');
         if (!key) { c.setMeta(null, ''); return; }
-        // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; sinon réglage de piste ou effet global
-        const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
+        // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; « pad:… » = réglage du pad/slice ;
+        // sinon réglage de piste ou effet global
+        const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : key.indexOf(':') >= 0 ? key : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
         c.setMeta(m ? id : null, m ? m.lbl : '');
         // [NOTES DE LA RANGÉE] un appui simple sur la molette d'un pas le sélectionne (sans changer sa note) :
         // la page PISTE · PAS règle alors sa PROBABILITÉ, son RATCHET et sa DURÉE (le dernier pas touché).
@@ -488,30 +487,30 @@
       c.beginPath(); c.moveTo(0, mid);
       for (let k = 0; k < n; k++) c.lineTo(k * sxk, mid - hist[(hp + k) % n] * mid * 0.92);
       for (let k = n - 1; k >= 0; k--) c.lineTo(k * sxk, mid + hist[(hp + k) % n] * mid * 0.92);
-      c.closePath(); c.fillStyle = CTRL.rgba('.20'); c.fill();
-      c.strokeStyle = CTRL.amb(); c.beginPath(); for (let k = 0; k < n; k++) { const y = mid - hist[(hp + k) % n] * mid * 0.92; k ? c.lineTo(k * sxk, y) : c.moveTo(0, y); } glow(c, 3);
+      c.closePath(); c.fillStyle = cubeC('vert', .20); c.fill();
+      c.strokeStyle = cubeC('vert'); c.beginPath(); for (let k = 0; k < n; k++) { const y = mid - hist[(hp + k) % n] * mid * 0.92; k ? c.lineTo(k * sxk, y) : c.moveTo(0, y); } glow(c, 3);
     }
     // calque du portrait : redessiné seulement quand il change
     const pc = document.createElement('canvas'); pc.width = scope.width; pc.height = scope.height; const px = pc.getContext('2d');
     function drawPortraitLayer() {
       const W = pc.width, H = pc.height, c = px, mid = H / 2, x0 = 8, xE = W - 8, sx = (xE - x0) / (PW - 1);
       c.clearRect(0, 0, W, H);
-      c.strokeStyle = CTRL.rgba('.12'); c.lineWidth = 2; c.beginPath();
+      c.strokeStyle = cubeC('vert', .12); c.lineWidth = 2; c.beginPath();
       for (let k = 1; k < 10; k++) { const x = x0 + (xE - x0) * k / 10; c.moveTo(x, 8); c.lineTo(x, H - 8); } c.moveTo(x0, mid); c.lineTo(xE, mid); c.stroke();
       c.beginPath(); c.moveTo(x0, mid);
       for (let k = 0; k < PW; k++) c.lineTo(x0 + k * sx, mid - P.env[k] * mid * 0.9);
       for (let k = PW - 1; k >= 0; k--) c.lineTo(x0 + k * sx, mid + P.env[k] * mid * 0.9);
       // planche GA-1 : l'enveloppe du son en trait ambre foncé (#C07D16), un voile très léger dessous
-      c.closePath(); c.fillStyle = 'rgba(192,125,22,.12)'; c.fill();
-      c.strokeStyle = 'rgba(192,125,22,.85)'; c.beginPath(); for (let k = 0; k < PW; k++) { const y = mid - P.env[k] * mid * 0.9, x = x0 + k * sx; k ? c.lineTo(x, y) : c.moveTo(x, y); } glow(c, 2.2);
-      c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,190,110,.75)';
+      c.closePath(); c.fillStyle = cubeC('ambre', .12); c.fill();
+      c.strokeStyle = cubeC('ambre', .85); c.beginPath(); for (let k = 0; k < PW; k++) { const y = mid - P.env[k] * mid * 0.9, x = x0 + k * sx; k ? c.lineTo(x, y) : c.moveTo(x, y); } glow(c, 2.2);
+      c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .75);
       c.fillText(P.dur < 1 ? Math.round(P.dur * 1000) + ' ms' : P.dur.toFixed(2).replace('.', ',') + ' s', 12, H - 12);
       if (P.note) { c.textAlign = 'right'; c.fillText(P.note, W - 34, H - 12); c.textAlign = 'left'; }
     }
-    let seenT = -1, seenSel = -1, seenRev = -1, chgT = 0, liveWas = false, ovWas = false, busyWas = false;
+    let seenT = -1, seenSel = -1, seenRev = -1, seenCol = '', chgT = 0, liveWas = false, ovWas = false, busyWas = false;
     function drawScope(now) {
       const W = scope.width, H = scope.height, c = sx;
-      // [TRANCHES 10 ms] la matrice des tranches reste dessinée dans le grand graphe (graphes de démasquage retirés)
+      // [TRANCHES] la matrice des tranches reste dessinée dans le grand graphe (graphes de démasquage retirés)
       if (typeof sliceGraphState === 'function' && sliceGraphState()) { drawMorph(now); overlay(now); return; }
       if (GLOB() || !P.ok) { drawLevel(); overlay(now); P.dirty = true; return; }
       // nouveau portrait seulement quand l'utilisateur change le son (pas pendant la lecture des automations)
@@ -527,13 +526,14 @@
       if (P.want && !P.busy && (now - P.last > gap || (now - chgT > 250 && now - P.last > P.cost * 2))) renderPortrait();
       let mv = 0; for (let k = 0; k < PW; k++) { const d = P.envT[k] - P.env[k]; P.env[k] += d * 0.28; mv += Math.abs(d); } for (let k = 0; k < PD; k++) { const d = P.detT[k] - P.det[k]; P.det[k] += d * 0.28; mv += Math.abs(d); }
       const anim = mv > 0.02;
-      if (anim || P.dirty) { drawPortraitLayer(); P.dirty = anim; }
+      const colSig = cubeHex('ambre') + '|' + cubeHex('vert'), colChanged = colSig !== seenCol;
+      if (anim || P.dirty || colChanged) { drawPortraitLayer(); P.dirty = anim; }
       const a = TB.ctx && TB.playing ? TB.scope(ST.sel) : null; let pk = 0; if (a) for (let k = 0; k < a.length; k += 4) { const v = Math.abs(a[k]); if (v > pk) pk = v; }
       const live = !!a && pk > 0.003, ov = !!L && now - L.t < 1500, busy = P.busy;
       // rien ne bouge : on garde l'image telle quelle
-      if (!anim && !live && !liveWas && !ov && !ovWas && busy === busyWas && !drawScope.force) return;
+      if (!anim && !live && !liveWas && !ov && !ovWas && busy === busyWas && !drawScope.force && !colChanged) return;
       // [stabilité] le son qui joue seul : la forme d'onde en direct est redessinée à chaque image, et seulement sa partie de l'écran (un tiers des pixels)
-      drawScope.force = false; liveWas = live; ovWas = ov; busyWas = busy;
+      drawScope.force = false; liveWas = live; ovWas = ov; busyWas = busy; seenCol = colSig;
       const mid = H / 2, x2 = 8, w2 = W - 16;
       c.clearRect(0, 0, W, H); c.drawImage(pc, 0, 0);
       if (live) {
@@ -546,11 +546,11 @@
         const g = 0.9 / Math.max(0.05, pw), stp = Math.max(1, Math.ceil(span / 320));
         c.beginPath(); for (let k = 0; k <= span; k += stp) { const x = x2 + (k / span) * w2, y = mid - a[k0 + k] * g * mid * 0.82; k ? c.lineTo(x, y) : c.moveTo(x, y); }
         // planche GA-1 : la forme d'onde principale en ambre vif (#F5A623) avec son halo lumineux
-        c.save(); c.strokeStyle = '#F5A623'; c.globalAlpha = 0.18; c.lineWidth = 12; c.stroke(); c.globalAlpha = 0.35; c.lineWidth = 6; c.stroke(); c.restore();
-        c.strokeStyle = '#FFC45C'; c.lineWidth = 3.2; c.stroke();
-        c.font = '18px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,200,120,.8)'; c.fillText('DIRECT', 150, H - 12);
+        c.save(); c.strokeStyle = cubeC('ambre'); c.globalAlpha = 0.18; c.lineWidth = 12; c.stroke(); c.globalAlpha = 0.35; c.lineWidth = 6; c.stroke(); c.restore();
+        c.strokeStyle = cubeC('ambre'); c.lineWidth = 3.2; c.stroke();
+        c.font = '18px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .8); c.fillText('DIRECT', 150, H - 12);
       }
-      if (busy || anim) { c.fillStyle = CTRL.rgba('.85'); c.beginPath(); c.arc(W - 18, H - 18, 5, 0, 7); c.fill(); }
+      if (busy || anim) { c.fillStyle = cubeC('vert', .85); c.beginPath(); c.arc(W - 18, H - 18, 5, 0, 7); c.fill(); }
       overlay(now);
     }
     drawScope.force = true;
@@ -561,7 +561,7 @@
       const a = age < 900 ? 1 : 1 - (age - 900) / 600, c = sx, W = scope.width;
       const lab = CTRL.label(L.id).replace(/^T\d \S+ · /, ''), val = CTRL.text(L.id);
       c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(12,8,4,.78)'; c.fillRect(6, 6, Math.min(W * 0.58, 30 + (lab.length + val.length + 3) * 19), 52);
-      c.font = '34px "Share Tech Mono", monospace'; c.fillStyle = '#FFC56A'; c.fillText(lab + '  ' + val, 18, 44); c.restore();
+      c.font = '34px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre'); c.fillText(lab + '  ' + val, 18, 44); c.restore();
     }
     // ---- courbe de droite : elle montre ce que règle la page affichée, et se redessine dès qu'un de ces réglages bouge ----
     // ADSR (FILTRE · ENV, VOIX, MIX, principal des synthés) · enveloppes des opérateurs FM · LFO + enveloppe 2 (MODULATION)
@@ -601,7 +601,7 @@
       return [[0, 0], [ta, lv], [td, su * lv], [ts, su * lv], [tr, 0]];
     }
     function drawEnv() {
-      const V = curveView(), s = sigOf(V) + (document.body.classList.contains('leger') ? 'L' : '');
+      const V = curveView(), s = sigOf(V) + (document.body.classList.contains('leger') ? 'L' : '') + '|' + cubeHex('vert') + cubeHex('ambre');
       if (envT.textContent !== V.t) envT.textContent = V.t;
       if (s === envSig) return; envSig = s; view = V; handles = [];
       const i = ST.sel, kv = ETAT.kit.v[i], p = kv.p || {}, K = ETAT.kit;
@@ -613,13 +613,13 @@
         c.save(); c.beginPath(); pts.forEach(([u, v], k) => (k ? c.lineTo(X(u), Y(v)) : c.moveTo(X(u), Y(v))));
         if (o.fill) { const q = pts[pts.length - 1]; c.lineTo(X(q[0]), Y(0)); c.lineTo(X(pts[0][0]), Y(0)); c.closePath(); c.fillStyle = o.fill; c.fill(); c.beginPath(); pts.forEach(([u, v], k) => (k ? c.lineTo(X(u), Y(v)) : c.moveTo(X(u), Y(v)))); }
         if (o.dash) c.setLineDash(o.dash);
-        c.strokeStyle = o.col || CTRL.amb(); c.lineWidth = o.w || 3.5; c.globalAlpha = o.a == null ? 1 : o.a;
+        c.strokeStyle = o.col || cubeC('vert'); c.lineWidth = o.w || 3.5; c.globalAlpha = o.a == null ? 1 : o.a;
         if (!o.thin && !lt) { c.save(); c.globalAlpha = 0.22; c.lineWidth = (o.w || 3) * 3; c.stroke(); c.restore(); }
         c.stroke(); c.restore();
       };
       const fn = (f, n = 90) => { const a = []; for (let k = 0; k <= n; k++) { const u = k / n; a.push([u, clamp(f(u), -0.02, 1.05)]); } return a; };
-      const knob = (pts, keys, idx) => { c.save(); c.fillStyle = CTRL.amb(); for (const k of idx) { c.beginPath(); c.arc(X(pts[k][0]), Y(pts[k][1]), 8, 0, 7); c.fill(); handles.push({ k, x: X(pts[k][0]), y: Y(pts[k][1]) }); } c.restore(); view.keys = keys; };
-      const txt = (t, x, y) => { c.save(); c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = 'rgba(255,190,110,.75)'; c.fillText(t, x, y); c.restore(); };
+      const knob = (pts, keys, idx) => { c.save(); c.fillStyle = cubeC('vert'); for (const k of idx) { c.beginPath(); c.arc(X(pts[k][0]), Y(pts[k][1]), 8, 0, 7); c.fill(); handles.push({ k, x: X(pts[k][0]), y: Y(pts[k][1]) }); } c.restore(); view.keys = keys; };
+      const txt = (t, x, y) => { c.save(); c.font = '20px "Share Tech Mono", monospace'; c.fillStyle = cubeC('ambre', .75); c.fillText(t, x, y); c.restore(); };
       const filterResp = (fc, res, type, o) => line(fn((u) => {
         const f = 20 * Math.pow(1000, u), r = f / Math.max(20, fc), q = 0.7 + res * 7;
         const lp = 1 / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)), hp = r * r * lp, bp = (r / q) * lp;
@@ -631,7 +631,7 @@
         case 'adsr': {
           if (V.filt) filterResp(p.cut || 18000, p.res || 0, p.ftype | 0, { w: 2, a: 0.45, thin: true, dash: [6, 6] });
           const pts = adsrPts(p.atk == null ? 0.005 : p.atk, p.dec == null ? 0.3 : p.dec, p.sus == null ? 1 : p.sus, p.rel == null ? 0.3 : p.rel);
-          line(pts, { fill: CTRL.rgba('.2') }); knob(pts, V.keys, [1, 2, 4]);
+          line(pts, { fill: cubeC('vert', .2) }); knob(pts, V.keys, [1, 2, 4]);
           if (V.filt) txt('FILTRE', W - 96, 78);
           break;
         }
@@ -639,7 +639,7 @@
           const ops = p.ops || [];
           ops.forEach((o, k) => {
             const on = !V.n || V.n === k + 1, pts = adsrPts(o.a, o.d, o.s, o.r, clamp(o.lvl == null ? 0.8 : o.lvl));
-            line(pts, { w: on && V.n ? 3.5 : 2.2, a: on ? 1 : 0.28, thin: !on, fill: on && V.n ? CTRL.rgba('.2') : null });
+            line(pts, { w: on && V.n ? 3.5 : 2.2, a: on ? 1 : 0.28, thin: !on, fill: on && V.n ? cubeC('vert', .2) : null });
             if (!V.n) txt(String(k + 1), X(pts[1][0]) - 5, Y(pts[1][1]) - 8);
             if (V.n === k + 1) knob(pts, V.keys, [1, 2, 4]);
           });
@@ -675,25 +675,25 @@
           };
           if ((p.noise || 0) > 0.01) line(fn((u) => (p.noise || 0) * 0.7 * Math.exp(-u / (0.03 + (p.ndec || 0.3) * 0.5)) * (0.75 + 0.25 * Math.sin(u * 230))), { w: 2, a: 0.5, thin: true });
           if ((p.var || 0) > 0.02) for (const o of [-1, 1]) line(fn((u) => amp(u * (1 + o * p.var * 0.25))), { w: 1.5, a: 0.3, thin: true });
-          line(fn(amp, 120), { fill: CTRL.rgba('.2') });
+          line(fn(amp, 120), { fill: cubeC('vert', .2) });
           const A = TB.ALGOS[kv.algo], pe = A && A.p ? A.p.findIndex((n) => /pitch/i.test(n)) : -1;
           if (pe >= 0) { const amt = p[pe ? 'p2' : 'p1'] || 0; line(fn((u) => 0.35 + amt * 0.6 * Math.exp(-u / 0.05)), { w: 2, a: 0.6, thin: true, dash: [6, 5] }); txt('PITCH', W - 86, 78); }
           break;
         }
         case 'dfilt': {
           const fc = 20 * Math.pow(1000, p.cutoff == null ? 1 : p.cutoff);
-          filterResp(fc, 0.15, [0, 2, 1][kv.filt | 0] | 0, { fill: CTRL.rgba('.18') });
+          filterResp(fc, 0.15, [0, 2, 1][kv.filt | 0] | 0, { fill: cubeC('vert', .18) });
           txt(fc >= 1000 ? (fc / 1000).toFixed(1) + ' kHz' : Math.round(fc) + ' Hz', 22, 30);
           break;
         }
         case 'rev': {
           const r = K.rev, d = 0.08 + r.size * 0.85, p0 = r.pre * 0.22, g = 0.35 + r.ret * 0.6;
-          line(fn((u) => (u < p0 ? 0 : g * Math.exp(-(u - p0) / (d * 0.4)) * (1 - r.damp * 0.3 * Math.min(1, (u - p0) * 3)))), { fill: CTRL.rgba('.2') });
+          line(fn((u) => (u < p0 ? 0 : g * Math.exp(-(u - p0) / (d * 0.4)) * (1 - r.damp * 0.3 * Math.min(1, (u - p0) * 3)))), { fill: cubeC('vert', .2) });
           const m = K.mst, th = -m.thr * 40, ra = 1 + m.amt * 11;
-          c.save(); c.strokeStyle = CTRL.rgba('.35'); c.lineWidth = 1.5; c.strokeRect(W - 132, 12, 118, 118); c.restore();
+          c.save(); c.strokeStyle = cubeC('vert', .35); c.lineWidth = 1.5; c.strokeRect(W - 132, 12, 118, 118); c.restore();
           const ix = (u) => W - 132 + u * 118, iy = (v) => 130 - v * 118;
           c.save(); c.beginPath(); for (let k = 0; k <= 40; k++) { const db = -48 + k * 1.2, o = db < th ? db : th + (db - th) / ra, u = k / 40, v = clamp((o + 48) / 48); k ? c.lineTo(ix(u), iy(v)) : c.moveTo(ix(u), iy(v)); }
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 2.5; c.stroke(); c.restore();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 2.5; c.stroke(); c.restore();
           break;
         }
         case 'mstr': {
@@ -702,16 +702,16 @@
           const g = on ? m.g : [0, 0, 0, 0], R0 = W - 40, top = 18, bot = H * 0.5, Xf = (f) => pad + Math.log(f / 20) / Math.log(1000) * (R0 - pad), Yd = (d) => (top + bot) / 2 - d / 12 * (bot - top) / 2;
           const resp = (f) => { const r1 = f / 100, r4 = f / 8000, b2 = Math.log2(f / 300), b3 = Math.log2(f / 2500);
             return g[0] / (1 + r1 * r1) + g[3] * (r4 * r4) / (1 + r4 * r4) + g[1] * Math.exp(-b2 * b2 / 0.9) + g[2] * Math.exp(-b3 * b3 / 1.1); };
-          c.save(); c.strokeStyle = CTRL.rgba('.35'); c.setLineDash([6, 6]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(pad, Yd(0)); c.lineTo(R0, Yd(0)); c.stroke(); c.restore();
+          c.save(); c.strokeStyle = cubeC('vert', .35); c.setLineDash([6, 6]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(pad, Yd(0)); c.lineTo(R0, Yd(0)); c.stroke(); c.restore();
           c.save(); c.beginPath(); for (let k = 0; k <= 100; k++) { const f = 20 * Math.pow(1000, k / 100), x = Xf(f), y = Yd(resp(f)); k ? c.lineTo(x, y) : c.moveTo(x, y); }
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 3.5; c.globalAlpha = on ? 1 : 0.35; c.stroke(); c.restore();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 3.5; c.globalAlpha = on ? 1 : 0.35; c.stroke(); c.restore();
           [['100', 100], ['300', 300], ['2,5k', 2500], ['8k', 8000]].forEach(([t, f]) => txt(t, Xf(f) - 14, bot + 26));
           if (!M.on) { txt('MASTERING ARRÊTÉ', pad, bot + 80); txt('V1 = MARCHE', pad, bot + 112); break; }
           const f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1);
           txt('VISÉ ' + P.lu.toFixed(1) + ' LUFS', pad, bot + 70);
           txt('MIX  ' + (m ? m.lu.toFixed(1) : '—') + '  GAIN ' + (m ? f1(m.ag) : '—'), pad, bot + 102);
           txt('COMP ' + (m ? '-' + m.gr.toFixed(1) : '—') + '  LIM ' + (m ? '-' + m.lr.toFixed(1) : '—'), pad, bot + 134);
-          if (m) { const v = clamp((m.out + 30) / 30); c.save(); c.fillStyle = CTRL.rgba('.2'); c.fillRect(W - 28, top, 14, H - 2 * top); c.fillStyle = CTRL.amb(); c.fillRect(W - 28, top + (H - 2 * top) * (1 - v), 14, (H - 2 * top) * v); c.restore(); }
+          if (m) { const v = clamp((m.out + 30) / 30); c.save(); c.fillStyle = cubeC('vert', .2); c.fillRect(W - 28, top, 14, H - 2 * top); c.fillStyle = cubeC('vert'); c.fillRect(W - 28, top + (H - 2 * top) * (1 - v), 14, (H - 2 * top) * v); c.restore(); }
           break;
         }
         case 'sends': {
@@ -719,8 +719,8 @@
           const n = 9, bw = (W - 2 * pad) / n;
           for (let k = 0; k < n; k++) {
             const on = !!ETAT.kit.pfxs[k], x = pad + k * bw + 6, w = bw - 12, y = 34, h = H - 80;
-            c.save(); c.strokeStyle = CTRL.amb(); c.lineWidth = 2.5; c.globalAlpha = on ? 1 : 0.4; c.strokeRect(x, y, w, h);
-            if (on) { c.fillStyle = CTRL.rgba('.3'); c.fillRect(x, y, w, h); }
+            c.save(); c.strokeStyle = cubeC('vert'); c.lineWidth = 2.5; c.globalAlpha = on ? 1 : 0.4; c.strokeRect(x, y, w, h);
+            if (on) { c.fillStyle = cubeC('vert', .3); c.fillRect(x, y, w, h); }
             c.restore(); txt(k < 8 ? String(k + 1) : 'R', x + w / 2 - 6, H - 18);
           }
           break;
@@ -729,7 +729,7 @@
           const b = K.bbd, sp = 0.06 + b.time * 0.3, fb = b.fb * 0.9;
           let a = 0.35 + b.ret * 0.6;
           c.save(); c.lineCap = 'round';
-          c.strokeStyle = CTRL.amb(); c.lineWidth = 6; c.globalAlpha = 0.95; c.beginPath(); c.moveTo(X(0.02), Y(0)); c.lineTo(X(0.02), Y(0.95)); c.stroke();
+          c.strokeStyle = cubeC('vert'); c.lineWidth = 6; c.globalAlpha = 0.95; c.beginPath(); c.moveTo(X(0.02), Y(0)); c.lineTo(X(0.02), Y(0.95)); c.stroke();
           for (let k = 1, u = 0.02 + sp; u < 1 && a > 0.01; k++, u += sp * (1 + Math.sin(k * 1.7) * b.mdepth * 0.08)) {
             c.globalAlpha = 0.85; c.lineWidth = 5; c.strokeStyle = `rgba(255,${Math.round(140 + b.tone * 60)},61,1)`;
             c.beginPath(); c.moveTo(X(u), Y(0)); c.lineTo(X(u), Y(a)); c.stroke(); a *= fb * (0.75 + b.tone * 0.25);
@@ -744,19 +744,19 @@
             const db = (f) => { const r1 = f / 150, r3 = f / 5000, lm = Math.log2(f / fm); let g = F.lo * 18 / (1 + r1 * r1) + F.hi * 18 * (r3 * r3) / (1 + r3 * r3) + F.mid * 18 * Math.exp(-lm * lm / 0.5);
               if (Math.abs(fl) > 0.01) { const r = f / fc, lp = 1 / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)); g += 20 * Math.log10(Math.max(1e-4, fl < 0 ? lp : r * r * lp)); } return g; };
             line([[0, 0.5], [1, 0.5]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => clamp(0.5 + db(20 * Math.pow(1000, u)) / 48, 0, 1), 140), { fill: CTRL.rgba('.18') });
+            line(fn((u) => clamp(0.5 + db(20 * Math.pow(1000, u)) / 48, 0, 1), 140), { fill: cubeC('vert', .18) });
             if (Math.abs(F.lfd) > 0.01 && Math.abs(fl) > 0.01) txt('LFO', W - 70, 78);
           } else if (ST.page === 2) {
             // [DÉMASQUAGE] cloche manuelle de la piste : fréquence ciblée et gain (± dB, Q 1,4)
             const F = Object.assign({}, TB.FXDEF, kv.fx || {}), fc = clamp(+F.dmqf || 1000, 20, 20000), g = clamp(+F.dmqg || 0, -18, 18);
             const dB = (f) => g * Math.exp(-Math.pow(Math.log2(f / fc) / 0.7, 2));
             line([[0, 0.5], [1, 0.5]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => clamp(0.5 + dB(20 * Math.pow(1000, u)) / 36, 0, 1), 140), { fill: CTRL.rgba('.18') });
+            line(fn((u) => clamp(0.5 + dB(20 * Math.pow(1000, u)) / 36, 0, 1), 140), { fill: cubeC('vert', .18) });
             txt(PARAMS.fmt(PARAMS.INS['fx.dmqf'], fc) + '  ' + PARAMS.fmt(PARAMS.INS['fx.dmqg'], g), 16, H - 18);
           } else {
             const g = Math.pow(10, F.drv * 36 / 20), q = F.bits > 0.01 ? Math.pow(2, Math.round(23 - 21 * F.bits) / 4) : 0;
             line([[0, 0], [1, 1]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
-            line(fn((u) => { let y = u * 2 - 1; if (q) y = Math.round(y * q) / q; if (F.drv > 0.01) y = Math.tanh(y * g) / Math.tanh(g); return clamp((y + 1) / 2); }, 160), { fill: CTRL.rgba('.14') });
+            line(fn((u) => { let y = u * 2 - 1; if (q) y = Math.round(y * q) / q; if (F.drv > 0.01) y = Math.tanh(y * g) / Math.tanh(g); return clamp((y + 1) / 2); }, 160), { fill: cubeC('vert', .14) });
             if (F.cmp > 0.01) txt('COMP ' + Math.round(F.cmp * 100) + ' %', 16, 30);
             if (F.sr > 0.01) txt(PARAMS.fmt(PARAMS.INS['fx.sr'], F.sr), 16, H - 18);
           }
@@ -764,7 +764,7 @@
         }
         case 'bus': {
           const B = K.bus, th = -B.thr * 36, ra = 1 + B.amt * 7;
-          line(fn((u) => { const db = -48 + u * 48, o = db < th ? db : th + (db - th) / ra; return clamp((o + 48) / 48); }), { fill: CTRL.rgba('.14') });
+          line(fn((u) => { const db = -48 + u * 48, o = db < th ? db : th + (db - th) / ra; return clamp((o + 48) / 48); }), { fill: cubeC('vert', .14) });
           line([[0, 0], [1, 1]], { w: 1.5, a: 0.35, thin: true, dash: [6, 6] });
           break;
         }

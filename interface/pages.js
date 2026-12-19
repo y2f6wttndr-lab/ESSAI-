@@ -320,11 +320,23 @@ const PAGES = (() => {
     if (on) { if (B.down) B.down(n & 7); } else if (B.up) B.up(n & 7);
     CTRL.emit('state', 'btn');
   }
-  // molette : renvoie la cible à régler (en relatif) ou null si la page l'a traitée elle-même
-  function vpot(page, n, s) { const V = (D[page] || D.mix).vpot; if (V.d && V.d(n, s) !== false) return null; return V.id ? V.id(n) : null; }
+  // [MATRICE · MOTIF / SEQ / CHAÎNE] ces trois modes prennent les 8 molettes, sur toutes les pages :
+  // même prédicat unique que resolve('slot:n') et les molettes de l'écran (CTRL.seqPotActive).
+  // Sans cela, les molettes du SMC restaient sur la cible de la page (FILTRE en MIXEUR…) alors que
+  // le mode de la matrice était actif : elles ne réglaient pas LONGUEUR, PROBABILITÉ, NUMÉRO SONG, etc.
+  const seqPot = () => !!(typeof CTRL !== 'undefined' && CTRL.seqPotActive && CTRL.seqPotActive());
+  function vpot(page, n, s) {
+    if (seqPot()) return 'slot:' + n;
+    const V = (D[page] || D.mix).vpot; if (V.d && V.d(n, s) !== false) return null; return V.id ? V.id(n) : null;
+  }
   // [SMC ⇄ ÉCRAN] SOURCE UNIQUE : ce que la molette n règle dans la page, tel que les petits écrans des tranches l'affichent.
   // Même table que vpot() ci-dessus : l'écran montre exactement la cible que le V-pot tourne. Renvoie { id, l, v, x } ou null.
   function vpotInfo(page, n) {
+    if (seqPot()) {
+      const id = 'slot:' + n, m = CTRL.meta(id);
+      if (!m) return null;
+      return { id, l: m.lbl, v: CTRL.text(id), x: CTRL.get01(id) };
+    }
     const V = (D[page || cur()] || D.mix).vpot, id = V.id ? V.id(n) : null, m = id ? CTRL.meta(id) : null, t = V.txt ? V.txt(n) : null;
     if (!m && t == null) return null;
     let l = V.l ? String(V.l(n)) : '', v = t != null ? t : '', x = 0;
@@ -332,9 +344,15 @@ const PAGES = (() => {
     if (V.ring) { const r = V.ring(n); if (r != null) x = clamp(r, 0, 1); }
     return { id, l, v, x };
   }
-  function push(page, n) { const V = (D[page] || D.mix).vpot; if (V.push) { V.push(n); return; } const id = V.id && V.id(n); if (id) CTRL.reset(id); }
+  function push(page, n) {
+    if (seqPot()) { CTRL.reset('slot:' + n); return; }
+    const V = (D[page] || D.mix).vpot; if (V.push) { V.push(n); return; } const id = V.id && V.id(n); if (id) CTRL.reset(id);
+  }
   const faderId = (page, n) => { const F = (D[page] || D.mix).fader; return F ? F.id(n) : 'lvl:' + n; };
-  function ring(page, n) { const V = (D[page] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null; }
+  function ring(page, n) {
+    if (seqPot()) { const id = 'slot:' + n; return CTRL.meta(id) ? CTRL.get01(id) : null; }
+    const V = (D[page] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null;
+  }
   // boutons du bas : mode, bl/br (page), up/dn (piste), le/ri/ff (selon la page)
   // [NAV 7 FLÈCHES] SANS SHIFT, les sept flèches du SMC correspondent aux sept écrans de TAMBOUR :
   //   ⏩ MIXEUR · « ÉDITION CLAVIER · » EFFETS · ▲ MORPHING · ▼ DJ · ◀ SAMPLEUR · ▶ = SHIFT (le temps de l'appui).
@@ -390,12 +408,15 @@ const PAGES = (() => {
   const txt = (x) => (typeof x === 'function' ? x() : x || '');
   function info(page) {
     const P = D[page || cur()] || D.mix, nv = P.nav || {};
-    return { id: page || cur(), n: P.n, k: LIST.indexOf(page || cur()) + 1, rows: ROWS.map((r) => [r === 'SEL' ? '■' : r, P.rows[r] ? P.rows[r].t : '']), v: txt(P.vpot.t), f: txt(P.fader.t),
+    return { id: page || cur(), n: P.n, k: LIST.indexOf(page || cur()) + 1, rows: ROWS.map((r) => [r === 'SEL' ? '■' : r, P.rows[r] ? P.rows[r].t : '']), v: txt((seqPot() ? D.edit.vpot.t : P.vpot.t)), f: txt(P.fader.t),
       le: nv.le ? nv.le.l : '', ri: nv.ri ? nv.ri.l : '', ff: nv.ff ? nv.ff.l : '', ffOn: !!(nv.ff && nv.ff.on && nv.ff.on()), leOn: !!(nv.le && nv.le.on && nv.le.on()), riOn: !!(nv.ri && nv.ri.on && nv.ri.on()) };
   }
   const rowDef = (page, r) => (D[page || cur()] || D.mix).rows[r] || null;
   const label = (page, r, n) => { const B = rowDef(page, r); return B ? String(B.l(n)) : ''; };
-  const vlabel = (page, n) => { const V = (D[page || cur()] || D.mix).vpot; return V.l ? String(V.l(n)) : ''; };
+  const vlabel = (page, n) => {
+    if (seqPot()) { const m = CTRL.meta('slot:' + n); return m ? m.lbl : ''; }
+    const V = (D[page || cur()] || D.mix).vpot; return V.l ? String(V.l(n)) : '';
+  };
   function navFire(nm) { nav(cur(), nm, true, 'ecran', (id) => go(id)); }
   return {
     LIST, ROWS, BASE, D, go, init, fromScreen, recadrer, cur, info, rowDef, label, vlabel, navFire, NAV7, nav7, stopClavKeys,

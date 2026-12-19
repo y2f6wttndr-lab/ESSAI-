@@ -33,6 +33,13 @@ const COLORS = (() => {
   }
   function set(k, rgb) { cur[k] = rgb2hex(...rgb); apply(); }
   function reset(k) { if (k) cur[k] = DEF[k]; else cur = Object.assign({}, DEF); apply(); }
+  // [ENREGISTRER LE SKIN] restaurer l'état complet des couleurs RVB d'un skin enregistré
+  function importState(o) {
+    if (!o || typeof o !== 'object') return;
+    cur = Object.assign({}, DEF);
+    for (const k in DEF) if (typeof o[k] === 'string' && /^#[0-9a-f]{6}$/i.test(o[k])) cur[k] = o[k].toUpperCase();
+    apply();
+  }
 
   function panel(K) {
     const h = UI.h;
@@ -88,5 +95,5 @@ const COLORS = (() => {
     return [line('COULEURS', wrap)];
   }
   apply();
-  return { panel, apply, set, reset, get current() { return Object.assign({}, cur); } };
+  return { panel, apply, set, reset, import: importState, get current() { return Object.assign({}, cur); } };
 })();

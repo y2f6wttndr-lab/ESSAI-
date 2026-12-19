@@ -54,6 +54,16 @@
     return c;
   }
 
+  // courbe de fader : 0 = DOUCE (puissance constante), 1 = SCRATCH (coupure franche aux extrémités).
+  // Même loi que le crossfader du mode DJ : sin(x·π/2) d'un côté, rampe bornée par la largeur de coupure de l'autre.
+  function courbeFader(x, c) {
+    x = clamp(x == null ? 0 : x, 0, 1);
+    c = clamp(c == null ? 0 : c, 0, 1);
+    if (!c) return Math.sin(x * Math.PI / 2);
+    const largeur = 0.03 + 0.97 * (1 - c) * (1 - c);
+    return clamp(x / largeur, 0, 1);
+  }
+
   // bornes d'un paramètre décrit dans une brique
   function borner(description, valeur) {
     const min = description && description.min != null ? description.min : -Infinity;
@@ -67,8 +77,7 @@
   }
 
   TA.parametres = Object.freeze({
-    clamp, dbEnGain, gainEnDb, melange, rampe, lisser, poser, courbe, borner, reglages,
+    clamp, dbEnGain, gainEnDb, melange, rampe, lisser, poser, courbe, courbeFader, borner, reglages,
     TAUX: 0.012,
   });
 })(globalThis);
-

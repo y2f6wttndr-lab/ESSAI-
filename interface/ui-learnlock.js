@@ -67,8 +67,8 @@ const LEARNLOCK = (() => {
       try {
         for (const pg of PARAMS.pages(i)) for (const k of pg.k) {
           if (!k) continue;
-          const m = PARAMS.meta(i, k);
-          add('son', 'T' + (i + 1) + ' · ' + pg.n, (m && m.lbl) || k, 'p:' + i + ':' + k);
+          const id = k.indexOf(':') >= 0 ? k : 'p:' + i + ':' + k, m = CTRL.meta(id);
+          add('son', 'T' + (i + 1) + ' · ' + pg.n, (m && m.lbl) || k, id);
         }
         for (const pg of PARAMS.trackFxPages(i)) for (const k of pg.k) {
           if (!k) continue;

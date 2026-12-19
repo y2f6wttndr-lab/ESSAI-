@@ -61,3 +61,7 @@ function chainOnSet(i,on){const T=mfix(S.pat.t[i]);T.chainOn=on?1:0;trk[i].con=0
 function motifGet(i){const T=S.pat.t[i],sl=Array.isArray(T.slots)?T.slots:[];
  return{slots:Array.from({length:64},(_,k)=>{const m=sl[k],q=m&&(m.trk||m);return q?{len:q.len,notes:(q.s||[]).slice(0,q.len).filter(x=>x&&x.on).length}:null;}),
   slot:T.slot|0,chain:Array.isArray(T.chain)?T.chain.slice():Array(16).fill(0),chainOn:T.chainOn?1:0,pos:chainLen(T)?trk[i].cp:-1};}
+// [MÉMOIRE › MOTIF] les 64 mémoires d'une piste s'exportent et s'importent en bloc (fichier .json).
+function motifDump(i){const T=mfix(S.pat.t[i]);return clone(T.slots);}
+function motifRestore(i,a){if(!Array.isArray(a))return false;const T=mfix(S.pat.t[i]);
+ T.slots=Array.from({length:64},(_,k)=>a[k]&&typeof a[k]==='object'?clone(a[k]):null);emit({type:'motif',v:i});return true;}

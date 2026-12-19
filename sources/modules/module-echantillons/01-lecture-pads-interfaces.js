@@ -69,15 +69,50 @@
     return null;
   }
   function midiOff(i, note, t, c) { const L = MV[i]; for (let k = L.length - 1; k >= 0; k--) if (note == null || L[k].note === note) { midiMsg(false, L[k], 0, t, c); L.splice(k, 1); } }
-  // [TRANCHES 10 ms] même moteur que les pads, mais chaque touche joue une tranche du sample chargé :
+  // [TRANCHES] même moteur que les pads, mais chaque touche joue une tranche du sample chargé :
   // la note racine de la piste (kv.root) joue la tranche 1, la suivante la tranche 2, etc. (64 tranches au plus).
+  // Découpe du script CHOP : 'transitoires' (RMS > 0,35 sur des fenêtres de 10 ms, anti-doublon de 50 ms)
+  // ou 'grille' (N parts égales). Les bornes sont en secondes, recalculées pour chaque buffer et mémorisées.
+  function detectTransients(buf, threshold = 0.35) {
+    const data = buf.getChannelData(0), sr = buf.sampleRate;
+    const windowSize = Math.floor(sr * 0.01), out = [];
+    if (!(windowSize > 0)) return out;
+    for (let i = 0; i < data.length; i += windowSize) {
+      let sum = 0;
+      for (let j = 0; j < windowSize && i + j < data.length; j++) { const x = data[i + j]; sum += x * x; }
+      const rms = Math.sqrt(sum / windowSize);
+      if (rms > threshold) {
+        const t = i / sr;
+        if (!out.length || t - out[out.length - 1] > 0.05) out.push(t);
+      }
+    }
+    return out;
+  }
+  const SLICE_BOUNDS = new WeakMap();
+  function sliceBounds(buf, p) {
+    const mode = (p && (p.smode | 0)) === 1 ? 'grille' : 'transitoires';
+    const n = Math.max(2, Math.min(64, p && p.slices != null ? p.slices | 0 : 16));
+    const key = mode + ':' + n;
+    let cache = SLICE_BOUNDS.get(buf); if (!cache) { cache = new Map(); SLICE_BOUNDS.set(buf, cache); }
+    let bounds = cache.get(key); if (bounds) return bounds;
+    const dur = buf.duration;
+    if (mode === 'grille') {
+      const len = dur / n;
+      bounds = Array.from({ length: n }, (_, i) => ({ a: i * len, b: (i + 1) * len }));
+    } else {
+      const ts = detectTransients(buf, 0.35).slice(0, 64);
+      bounds = ts.map((t, i) => ({ a: t, b: i + 1 < ts.length ? ts[i + 1] : dur }));
+    }
+    cache.set(key, bounds);
+    return bounds;
+  }
   function sliceInfo(kv, p) {
     const B = BANKS.get(p.bank); if (!B || !B.zones.length) return null;
     const n = B.zones.length, bi = (((p.smp | 0) % n) + n) % n, z = B.zones[bi];
     if (!z || !(z.smp >= 0) || !B.samples[z.smp] || !B.samples[z.smp].buf) return null;
-    const S = B.samples[z.smp], buf = p.rev ? revBuf(S) : S.buf, sr = buf.sampleRate;
-    const frames = Math.max(1, Math.round(sr * 10 / 1000));
-    return { buf, sr, frames, count: Math.max(1, Math.min(64, Math.ceil(buf.length / frames))) };
+    const S = B.samples[z.smp], buf = p.rev ? revBuf(S) : S.buf;
+    const bounds = sliceBounds(buf, p);
+    return { buf, sr: buf.sampleRate, bounds, count: bounds.length };
   }
   function playSlice(i, note, vel, t, A) {
     const c = A.ctx, G = A.G; if (!c || !G) return null;
@@ -92,12 +127,14 @@
       AUDIT.voix = tot + 1; if (AUDIT.voix > AUDIT.pic) AUDIT.pic = AUDIT.voix;
     }
     const peak = (1 - p.vel + p.vel * clamp(vel, 0, 1.5)) * (p.gain == null ? 1 : p.gain);
-    const a = idx * si.frames, b = Math.min(si.buf.length, a + si.frames), dur = Math.max(1, b - a) / si.sr;
+    const sb = si.bounds[idx], a = Math.max(0, Math.round(sb.a * si.sr)), b = Math.min(si.buf.length, Math.round(sb.b * si.sr));
+    if (b <= a) return null;
+    const dur = (b - a) / si.sr;
     const V = { note, t, src: [], nodes: [], rel: 0, rl: false, grp: 0, lp: 0, relT: null, e: { peak, atk: 0.001, sus: 1, dk: 1 } };
     const g = c.createGain(); V.g = g; let out = g;
     if ((p.ftype | 0) > 0 || (p.cut || 20000) < 19000) { const f = c.createBiquadFilter(); f.type = ['lowpass', 'highpass', 'bandpass'][p.ftype | 0] || 'lowpass'; f.frequency.value = clamp(p.cut || 20000, 20, c.sampleRate * 0.45); f.Q.value = 0.7 + (p.res || 0) * 18; g.connect(f); out = f; V.nodes.push(f); }
     out.connect(G.V[i].inp);
-    // fondu de 1 ms à l'attaque et de 2 ms à la fin : la tranche de 10 ms ne claque pas
+    // fondu de 1 ms à l'attaque et de 2 ms à la fin : la tranche ne claque pas
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + Math.min(0.001, dur * 0.5));
     if (dur > 0.004) { g.gain.setValueAtTime(peak, t + dur - 0.002); g.gain.linearRampToValueAtTime(0, t + dur); }
@@ -110,6 +147,9 @@
     const c = A.ctx, G = A.G; if (!c || !G) return null;
     const kv = A.S.kit.v[i], p = kv.p, B = BANKS.get(p.bank); let zs;
     if ((p.tranches | 0) === 1) return playSlice(i, note, vel, t, A);
+    // [CLAVIER · TRANCHES] un loop (banque à une seule zone, hors banque de pads) joué au clavier :
+    // chaque touche (note − racine) joue sa tranche, au lieu du sample entier transposé.
+    if ((p.map | 0) === 1 && B && B.zones && B.zones.length === 1) return playSlice(i, note, vel, t, A);
     zs = zonesFor(B, p, note, vel, drum); let nat = false;
     if (B && B.pads && !drum && (p.map | 0) === 1 && (B.trig | 0) > 0) { const k = pickPad(i, B, vel); if (k >= 0) { zs = [B.zones[k]]; nat = true; } }
     if (!zs.length) return null;
@@ -339,15 +379,25 @@
     for (let i = 2; i < E.length; i++) { const prev = (E[i - 1] + E[i - 2]) / 2 + pk * 0.02; if (E[i] > prev * 2 && E[i] > pk * 0.12 && i - last >= gap) { out.push(a + i * hop); last = i; } }
     return out.slice(0, max);
   }
-  // suite : banques qui prennent la suite quand les pads de B ne suffisent pas (découpe EQUAL jusqu'à 64 : banques B, C, D…)
-  async function padSlice(B, k, mode, n, suite) {
-    const z = B.zones[k]; if (!(z.smp >= 0)) return 0; const S = B.samples[z.smp], d = S.buf.getChannelData(0), sr = S.buf.sampleRate;
-    const pos = []; for (let j = k; j < B.zones.length; j++) pos.push([B, j]);
-    for (const X of suite || []) if (X && X !== B && X.pads) for (let j = 0; j < X.zones.length; j++) pos.push([X, j]);
-    const w = z.e0 - z.s0, a = Math.round(z.s0 + w * (z.a || 0)), b = Math.round(z.s0 + w * (z.b == null ? 1 : z.b)), room = Math.min(64, pos.length), m = Math.min(Math.max(1, n | 0), room);
+  // découpe la zone srcK de srcB sur les pads de dstB à partir de start, puis sur suite :
+  // mode 'grille' (n morceaux égaux) ou 'attaques' (au plus n morceaux, points de coupe analysés).
+  // Le son source est partagé par référence ; srcB n'est pas modifié si dstB est une autre banque.
+  async function sliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll) {
+    const z = srcB.zones[srcK], S = z && (z.smp >= 0) && srcB.samples[z.smp]; if (!S || !S.buf) return 0;
+    const d = S.buf.getChannelData(0), sr = S.buf.sampleRate, k0 = Math.max(0, start | 0);
+    const pos = []; for (let j = k0; j < dstB.zones.length; j++) pos.push([dstB, j]);
+    for (const X of suite || []) if (X && X !== dstB && X.pads) for (let j = 0; j < X.zones.length; j++) pos.push([X, j]);
+    const s0 = z.s0 || 0, e0 = z.e0 || S.buf.length, w = e0 - s0;
+    const a = Math.round(s0 + w * (z.a || 0)), b = Math.round(s0 + w * (z.b == null ? 1 : z.b));
+    const room = Math.min(64, pos.length), m = Math.min(Math.max(1, n | 0), room);
     let cuts = mode === 'attaques' ? onsets(d, a, b, sr, Math.min(n || 16, room)) : Array.from({ length: m }, (_, j) => Math.round(a + (b - a) * j / m));
     if (!cuts.length) cuts = [a];
-    const base = z.n.replace(/ · \d+$/, ''), touched = new Set();
+    const base = String(z.n || 'SON').replace(/ · \d+$/, ''), touched = new Set();
+    // LOAD d'un sample : toute la matrice des pads repart neutre (sons et réglages par défaut) avant d'écrire les tranches.
+    if (resetAll) for (const X of new Set([dstB].concat((suite || []).filter(Boolean)))) {
+      if (!X || !X.zones) continue;
+      X.samples = []; for (let q = 0; q < X.zones.length; q++) Object.assign(X.zones[q], padZone(q)); touched.add(X);
+    }
     cuts.forEach((c0, j) => {
       const [X, q] = pos[j], c1 = j + 1 < cuts.length ? cuts[j + 1] : b;
       let si = X.samples.indexOf(S); if (si < 0) { X.samples.push(S); si = X.samples.length - 1; }   // le même son, partagé
@@ -356,8 +406,12 @@
     for (const X of touched) await padsSave(X);
     return cuts.length;
   }
+  // suite : banques qui prennent la suite quand les pads de B ne suffisent pas (découpe EQUAL jusqu'à 64 : banques B, C, D…)
+  async function padSlice(B, k, mode, n, suite) { return sliceTo(B, k, mode, n, B, k, suite); }
+  // [LOOP → PADS] découpe le sample d'une banque (src) et écrit les tranches dans une autre banque de pads (dst)
+  async function padSliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll) { return sliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll); }
   return {
-    player, boucle, TRIG, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padNormalize, padDetectRoot, detectRoot, padCrop, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
+    player, boucle, TRIG, sliceBounds, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padSliceTo, padNormalize, padDetectRoot, detectRoot, padCrop, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
     get rev() { return rev; }, on: (f) => subs.push(f),
     list: () => [...BANKS.values()].sort((a, b) => (b.date || 0) - (a.date || 0)), get: (id) => BANKS.get(id) || null,
     names: (id) => { const B = BANKS.get(id); return B ? B.zones.map((z) => z.n) : []; }
@@ -368,16 +422,17 @@ if (typeof self !== 'undefined') self.SMP = SMP;
 TB_MODULE({
   id: 'sample', n: 'ÉCHANTILLONS', court: 'SAMPLES', pistes: 'toutes', root: 60,
   mix: { drive: 0, send: 0.05, level: 0.75 },
-  defaults: () => ({ bank: '', smp: 0, map: 0, tranches: 0, slice: 0, mode: 0, start: 0, end: 1, rev: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 }),
+  defaults: () => ({ bank: '', smp: 0, map: 0, tranches: 0, smode: 0, slices: 16, slice: 0, mode: 0, start: 0, end: 1, rev: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 }),
   labels: [['smp', 'start', 'end', 'tune'], ['atk', 'rel', 'cut', 'res']],
   ui: (H) => ({
     smp: Object.assign(H.en(['—'], 'ÉCHANTILLON'), { dynf: (kv) => { const n = SMP.names(kv.p.bank); return n.length ? n.map((x) => x.toUpperCase().slice(0, 18)) : ['—']; } }),
-    map: H.en(['1 SON', 'CLAVIER'], 'JEU'), tranches: H.en(['PADS', 'TRANCHES 10 ms'], 'MODE DÉCOUPE'), mode: H.en(['ONE-SHOT', 'TENU', 'BOUCLE'], 'LECTURE'),
+    map: H.en(['1 SON', 'CLAVIER'], 'JEU'), tranches: H.en(['PADS', 'TRANCHES'], 'MODE DÉCOUPE'),
+    smode: H.en(['TRANSITOIRES', 'GRILLE'], 'DÉCOUPE'), slices: H.int(2, 64, 'TRANCHES', (x) => x), mode: H.en(['ONE-SHOT', 'TENU', 'BOUCLE'], 'LECTURE'),
     start: H.lin(0, 1, 'DÉBUT', H.pct), end: Object.assign(H.lin(0, 1, 'FIN', H.pct), { def: 1 }), rev: H.en(['NON', 'OUI'], 'À L’ENVERS'),
     ftype: H.en(['PASSE-BAS', 'PASSE-HAUT', 'PASSE-BANDE'], 'TYPE FILTRE'), poly: H.int(1, 16, 'POLYPHONIE', (x) => x),
     dec: H.log(0.01, 10, 'DECAY', H.sec), sus: Object.assign(H.lin(0, 1, 'SUSTAIN', H.pct), { def: 1 })
   }),
-  pages: (P) => [{ n: 'ÉCHANTILLON', k: ['smp', 'map', 'tranches', 'mode', 'start', 'end', 'rev', 'tune', 'vel'] }, { n: 'ENVELOPPE · FILTRE', k: ['atk', 'dec', 'sus', 'rel', 'cut', 'res', 'ftype', 'poly'] }, { n: 'MIX', k: P.MIX }],
+  pages: (P) => [{ n: 'ÉCHANTILLON', k: ['smp', 'map', 'tranches', 'mode', 'start', 'end', 'rev', 'tune', 'vel'] }, { n: 'ENVELOPPE · FILTRE', k: ['atk', 'dec', 'sus', 'rel', 'cut', 'res', 'ftype', 'poly'] }, { n: 'MIX', k: P.MIX }, { n: 'DÉCOUPE', k: ['tranches', 'smode', 'slices'] }],
   macros: [{ n: 'FILTRE', d: [['cut', 0.3, 1]] }, { n: 'ACCORD', d: [['tune', 0.35, 0.65]] }, { n: 'LONGUEUR', d: [['end', 0.08, 1]] }, { n: 'ESPACE', d: [['mix.send', 0, 0.8]] }],
   // familles de lecture : mêmes idées que les presets, pour « SON DANS LE STYLE »
   styles: { droit: { n: 'Droit' }, coupe: { n: 'Coupé' }, nappe: { n: 'Nappe' }, boucle: { n: 'Boucle' }, lofi: { n: 'Lo-fi' }, etire: { n: 'Étiré' } },
@@ -435,7 +490,8 @@ TB_MODULE({
   // ◀ ▶ PRESET : échantillon précédent / suivant de la banque
   step(kv, d) { const n = SMP.names(kv.p.bank).length; if (n) kv.p.smp = ((kv.p.smp | 0) + d + n) % n; return n > 0; },
   // [PADS] une banque de pads jouée au clavier (JEU CLAVIER) : chaque note est un pad ; ni la gamme ni la transposition ne les déplacent
-  fixe(kv) { const B = SMP.get(kv.p.bank); return (kv.p.tranches | 0) === 1 || !!(B && B.pads && (kv.p.map | 0) === 1); },
-  desc(kv) { const B = SMP.get(kv.p.bank); if (!B) return 'AUCUNE BANQUE · TOUCHEZ Tn'; const z = B.zones[(kv.p.smp | 0) % Math.max(1, B.zones.length)]; return ((kv.p.tranches | 0) === 1 ? 'TRANCHES 10 ms' : kv.p.map === 1 ? B.name + ' · CLAVIER' : z ? z.n : B.name).toUpperCase(); },
+  // [TRANCHES] idem pour les tranches : en TRANCHES, ou en CLAVIER sur un loop à une seule zone, note − racine = tranche
+  fixe(kv) { const B = SMP.get(kv.p.bank); return (kv.p.tranches | 0) === 1 || ((kv.p.map | 0) === 1 && !!B && (!!B.pads || (B.zones && B.zones.length === 1))); },
+  desc(kv) { const B = SMP.get(kv.p.bank); if (!B) return 'AUCUNE BANQUE · TOUCHEZ Tn'; const z = B.zones[(kv.p.smp | 0) % Math.max(1, B.zones.length)]; return ((kv.p.tranches | 0) === 1 ? ((kv.p.smode | 0) === 1 ? 'TRANCHES GRILLE' : 'TRANCHES TRANSITOIRES') : kv.p.map === 1 ? B.name + ' · CLAVIER' : z ? z.n : B.name).toUpperCase(); },
   player: SMP.player
 });

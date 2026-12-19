@@ -3,8 +3,8 @@
  */
 /* ============================ SAUVEGARDE ============================ */
 const KEY='tambour5.v1';
-function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
-function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
+function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,fcurve:S.fcurve==null?0:S.fcurve,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
+function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;S.fcurve=j.fcurve==null?0:clamp(+j.fcurve||0,0,1);if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
  if(j.dj&&typeof j.dj==='object'){if(isFinite(+j.dj.xf))DJ.xf=clamp(+j.dj.xf);if(isFinite(+j.dj.cut)){DJ.cut=Math.max(0,Math.min(1,+j.dj.cut));DJ.curve=DJ.cut>0?1:0;}if(j.dj.curve!=null)DJ.curve=j.dj.curve?1:0;if(j.dj.ham!=null)DJ.ham=j.dj.ham?1:0;djXf();}
  // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
  PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
@@ -16,6 +16,20 @@ function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.ki
  for(let k=0;k<64;k++){const e=S.bank[k];if(e!=null&&(typeof e!=='object'||!Array.isArray(e.t))){corr.push('séquence '+(k+1)+' invalide retirée');S.bank[k]=null;}}
  if(corr.length&&typeof console!=='undefined')console.warn('[TAMBOUR] chargement corrigé : '+corr.join(', '));
  pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);if(typeof TB_REPETITION!=='undefined')TB_REPETITION.importer(j.repetition);pushAllParams();applyParams();commit();}
+// [NOUVEAU PROJET VIDE] remet tous les réglages de piste, les effets globaux, les sons et les séquences à zéro.
+// Les bibliothèques (SONS, KITS, PATTERNS, SONGS) restent en place ; ↶ ramène le projet d'avant.
+function projetVide(){
+ const p={format:'tambour5',version:1,bpm:120,quant:0,kit:defKit(),pat:newPat(),
+  midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},
+  bank:null,slot:-1,bankNew:0,bankKit:1,launch:2,djfx:[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12],
+  pfxl:Array.from({length:16},(_,k)=>k),lay:null,act:null,fcurve:0,repetition:null,
+  dj:{xf:.5,cut:1,curve:1,ham:0}};
+ load(p);
+ PFX.on.fill(0);PFX.x.fill(.5);
+ if(typeof DJFX!=='undefined'){DJFX.on.fill(0);DJFX.x.fill(.5);DJFX.hold=0;DJFX.slot=[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12];}
+ emit({type:'kit',v:-1});emit({type:'pfx',k:-1});emit({type:'djfx',k:-1});
+ return true;
+}
 // [STOCKAGE] le projet est sauvé dans IndexedDB (store « projet ») : plus de limite de ~5 Mo du localStorage.
 // Le localStorage reste écrit en secours (et lu pour reprendre les anciennes sauvegardes) ; les écritures
 // IndexedDB sont regroupées : une seule copie en attente, la plus récente.

@@ -1,6 +1,10 @@
-    // ===== [GRAND GRAPHE] pièce jointe : la matrice des tranches de 10 ms du sample choisi =====
-    // [TRANCHES 10 ms] grand graphe : quand la piste choisie est ÉCHANTILLONS en mode TRANCHES, le graphe laisse
-    // la place à la matrice des tranches de 10 ms de son sample (8 × 8, 64 tranches au plus).
+    // ===== [GRAND GRAPHE] pièce jointe : la matrice des tranches du sample choisi =====
+    // [TRANCHES] grand graphe : quand la piste choisie est ÉCHANTILLONS en mode TRANCHES, le graphe laisse
+    // la place à la matrice des tranches de son sample (8 × 8, 64 tranches au plus).
+    function sliceCountOf(buf, p) {
+      return (typeof SMP !== 'undefined' && SMP.sliceBounds) ? SMP.sliceBounds(buf, p).length
+        : Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
+    }
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -9,13 +13,12 @@
       const nz = B.zones.length, zi = (((kv.p.smp | 0) % nz) + nz) % nz, z = B.zones[zi];
       const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
       if (!S || !S.buf) return null;
-      const frames = Math.max(1, Math.round(S.buf.sampleRate * 10 / 1000));
-      const count = Math.max(1, Math.min(64, Math.ceil(S.buf.length / frames)));
+      const count = sliceCountOf(S.buf, kv.p);
       const sel = Math.max(0, Math.min(count - 1, kv.p.slice | 0));
       return { i, count, sel, label: (B.name || 'BANQUE') + ' · ' + (z.n || 'SON') };
     }
-    // [TRANCHES 10 ms · DEUXIÈME MATRICE] double-tap sur le cube d'une piste ÉCHANTILLONS : le graphe s'efface
-    // et la colonne de gauche devient une vraie matrice 8 × 8 des tranches de 10 ms du sample,
+    // [TRANCHES · DEUXIÈME MATRICE] double-tap sur le cube d'une piste ÉCHANTILLONS : le graphe s'efface
+    // et la colonne de gauche devient une vraie matrice 8 × 8 des tranches du sample,
     // dessinée directement sur le canevas du cube, à la taille de la colonne : cellules carrées, comme la matrice
     // des pas à droite. CUBE.f donne le fondu pendant le zoom 3D ⇄ 2D.
     function flatSliceState() {
@@ -29,10 +32,52 @@
       const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
       const label = (B.name || 'BANQUE') + ' · ' + (z && z.n ? z.n : 'SON');
       if (!S || !S.buf) return { i, count: 0, sel: 0, label };
-      const frames = Math.max(1, Math.round(S.buf.sampleRate * 10 / 1000));
-      const count = Math.max(1, Math.min(64, Math.ceil(S.buf.length / frames)));
+      const count = sliceCountOf(S.buf, kv.p);
       const sel = Math.max(0, Math.min(count - 1, kv.p.slice | 0));
       return { i, count, sel, label };
+    }
+    // [PADS · MATRICE 8 × 8] en JEU = CLAVIER et MODE DÉCOUPE = PADS, la matrice à plat montre les 64 pads
+    // du sampler (A1 → D16, deux rangées par banque) : les cases des sons assignés sont remplies, les autres
+    // restent vides. 16 tranches chargées sur PADS A remplissent donc les 16 premières cases.
+    function flatPadState() {
+      if (!CUBE.flat && !(CUBE.f > 0.01)) return null;
+      const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1) return null;
+      if (typeof PADS === 'undefined' || !PADS.banks) return null;
+      const banks = PADS.banks; if (!banks.some(Boolean)) return null;
+      const full = new Uint8Array(64); let n = 0;
+      for (let b = 0; b < 4; b++) {
+        const X = banks[b]; if (!X || !X.zones) continue;
+        for (let k = 0; k < Math.min(16, X.zones.length); k++) {
+          const z = X.zones[k]; if (z && (z.smp >= 0 || z.mo)) { full[b * 16 + k] = 1; n++; }
+        }
+      }
+      const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : {};
+      const sel = Math.max(0, Math.min(63, (e.bank | 0) * 16 + (e.sel & 15)));
+      return { i, full, count: n, sel, label: 'PADS A–D · ' + n + ' SON' + (n > 1 ? 'S' : '') };
+    }
+    // [TRANCHE · PROPRIÉTÉS] lignes affichées dans la zone PARAMÈTRES quand une case de la matrice
+    // des tranches est touchée : numéro, note, début, fin, durée, mode de découpe, échantillon et piste.
+    // Renvoie null si la tranche n'existe plus (sample changé, piste changée…).
+    function cubeSliceCard(i, k) {
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (!kv || kv.type !== 'sample') return null;
+      const p = kv.p || {};
+      const B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
+      if (!B || !B.zones || !B.zones.length) return null;
+      const nz = B.zones.length, zi = (((p.smp | 0) % nz) + nz) % nz, z = B.zones[zi];
+      const S = z && z.smp >= 0 && B.samples ? B.samples[z.smp] : null;
+      if (!S || !S.buf) return null;
+      const bounds = (typeof SMP.sliceBounds === 'function') ? SMP.sliceBounds(S.buf, p) : null;
+      if (!bounds || !bounds.length) return null;
+      const n = Math.max(0, Math.min(bounds.length - 1, k | 0)), sb = bounds[n] || { a: 0, b: S.buf.duration || 0 };
+      const sec = (v) => { v = +v || 0; return v < 1 ? Math.round(v * 1000) + ' MS' : v.toFixed(2).replace('.', ',') + ' S'; };
+      const NOTES = (typeof TB !== 'undefined' && TB.tonal && TB.tonal.NOTES) || ['DO', 'DO#', 'RÉ', 'RÉ#', 'MI', 'FA', 'FA#', 'SOL', 'SOL#', 'LA', 'LA#', 'SI'];
+      const nt = (kv.root | 0) + n, nom = NOTES[((nt % 12) + 12) % 12] + (Math.floor(nt / 12) - 1);
+      const label = String((B.name || 'BANQUE') + ' · ' + ((z && z.n) || 'SON')).toUpperCase();
+      return [['T1 · TRANCHE', '#' + (n + 1) + ' / ' + bounds.length], ['T2 · NOTE', nom], ['T3 · DÉBUT', sec(sb.a)],
+        ['T4 · FIN', sec(sb.b)], ['T5 · DURÉE', sec(sb.b - sb.a)], ['T6 · MODE', (p.smode | 0) === 1 ? 'GRILLE' : 'TRANSITOIRES'],
+        ['T7 · ÉCHANTILLON', label], ['T8 · PISTE', 'T' + (i + 1)]];
     }
     function drawFlatSliceMatrix(c, s, W, H, a) {
       // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes,
@@ -45,11 +90,15 @@
       const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
       c.save();
       c.clearRect(0, 0, W, H);
-      c.globalAlpha = A; c.fillStyle = '#0C0C0B'; c.fillRect(0, 0, W, H);
+      // [FOND] pas de fond plein : la matrice des tranches laisse voir le fond de l'écran / du cube
+      c.globalAlpha = A;
       for (let k = 0; k < 64; k++) {
-        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap), inL = k < s.count, here = k === s.sel;
+        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap), inL = s.full ? !!s.full[k] : k < s.count, here = inL && k === s.sel;
         if (inL) {
-          c.globalAlpha = A; c.fillStyle = (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09'); c.fillRect(x, y, cell, cell);
+          // matrice des pads : chaque son assigné remplit sa case en blanc ; matrice des tranches : teinte du pas
+          c.globalAlpha = s.full ? A * (here ? 1 : 0.82) : A;
+          c.fillStyle = s.full ? '#FFFFFF' : (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09');
+          c.fillRect(x, y, cell, cell);
         }
         if (here) {
           c.globalAlpha = A * 0.35; c.fillStyle = col; c.fillRect(x - halo, y - halo, cell + halo * 2, cell + halo * 2);
@@ -61,11 +110,11 @@
       }
       c.restore();
     }
-    // [TRANCHES 10 ms · ASSIGNATION] chaque case k de la matrice (0–63) est la tranche k+1 : elle est
+    // [TRANCHES · ASSIGNATION] chaque case k de la matrice (0–63) est la tranche k+1 : elle est
     // assignée à la note racine + k du clavier de la piste. Toucher une case la choisit (p.slice) et la
     // joue, glisser d'une case à l'autre enchaîne les tranches ; au-delà du nombre de tranches, rien.
     // Retourne la case sous (lx, ly) pour la matrice dessinée par drawFlatSliceMatrix, sinon -1.
-    function flatSliceCellAt(lx, ly, W, H, count) {
+    function flatSliceCellAt(lx, ly, W, H, count, full) {
       const n = 8, side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
       const cell = (side - gap * 7) / n, x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
       const q = Math.floor((lx - x0) / (cell + gap)), r = Math.floor((ly - y0) / (cell + gap));
@@ -73,7 +122,7 @@
       // le jeu entre les cases ne déclenche rien (même règle que les cellules de la matrice des pas)
       if (lx - x0 - q * (cell + gap) > cell || ly - y0 - r * (cell + gap) > cell) return -1;
       const k = r * n + q;
-      return k < count ? k : -1;
+      return full ? (full[k] ? k : -1) : k < count ? k : -1;
     }
     // Même chose pour la matrice du grand graphe (dessinée par drawSliceMatrix dans le repère du canevas scope).
     function scopeSliceCellAt(lx, ly, W, H, count) {
@@ -102,31 +151,60 @@
       }
       return [u, v];
     }
+    // [TRANCHES · ASSIGNATION] le grand graphe est plaqué sur le plan par une transformation AFFINE
+    // (drawImage transformé par les coins q0, q1, q3) ; le repère de la souris se fait avec ces trois coins,
+    // sinon les cases du bas à droite ne tombent pas sur le dessin (le q2 projeté n'est pas A + B - C en 3D).
+    function cubeAffineUV(px, py, q) {
+      if (!q) return null;
+      const A = q[0], B = q[1], C = q[3];
+      const ex = B[0] - A[0], ey = B[1] - A[1], fx = C[0] - A[0], fy = C[1] - A[1];
+      const det = ex * fy - ey * fx; if (!det) return null;
+      const dx = px - A[0], dy = py - A[1];
+      return [(dx * fy - dy * fx) / det, (ex * dy - ey * dx) / det];
+    }
     // Case de tranche sous un point du canevas du cube : matrice à plat (colonne gauche) ou matrice du grand
     // graphe en 3D. Renvoie -1 hors matrice ou sur une case sans tranche.
     function cubeSliceCellAt(lx, ly, W, H) {
-      const fm = flatSliceState();
+      const pm = flatPadState(), fm = flatSliceState();
+      if (pm) return flatSliceCellAt(lx, ly, W, H, 0, pm.full);
       if (fm) return fm.count ? flatSliceCellAt(lx, ly, W, H, fm.count) : -1;
       const gs = sliceGraphState();
       if (!gs || !CUBE.q) return -1;
-      const uv = cubeInvQuad(lx, ly, CUBE.q);
+      const uv = cubeAffineUV(lx, ly, CUBE.q);
+      if (!uv) return -1;
       if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) return -1;
       return scopeSliceCellAt(uv[0] * scope.width, uv[1] * scope.height, scope.width, scope.height, gs.count);
     }
     // Assigne la tranche k à la piste i et la joue (note racine + k) ; en mode PADS, la piste passe d'abord en
-    // TRANCHES 10 ms pour que la case sonne la tranche. Renvoie la note tenue (à relâcher) ou null.
+    // TRANCHES pour que la case sonne la tranche. Renvoie la note tenue (à relâcher) ou null.
     function sliceMatrixHit(i, k, vel) {
       const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || k < 0) return null;
-      if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES 10 ms'); }
+      if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
       const nt = (kv.root | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
     }
+    // [PADS · MATRICE] toucher une case de la matrice des pads choisit ce pad, relie la piste à sa banque
+    // (A à D) et le joue ; la case reste ensuite la sélection du sampler. Renvoie la note tenue.
+    function padMatrixHit(i, k, vel) {
+      if (typeof PADS === 'undefined' || !PADS.banks || k < 0 || k > 63) return null;
+      const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null; if (!z || (!(z.smp >= 0) && !z.mo)) return null;
+      if (ST.ech && typeof ST.ech === 'object') { ST.ech.bank = b; ST.ech.sel = k; if (i >= 4) ST.ech.track = i; }
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (kv && (kv.type !== 'sample' || kv.p.bank !== B.id || (kv.p.map | 0) !== 1)) {
+        if (kv.type !== 'sample') TB.setType(i, 'sample');
+        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', 0);
+        TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      }
+      const nt = SMP.PADN + p;
+      try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
+      return nt;
+    }
     function drawSliceMatrix(s) {
       const W = scope.width, H = scope.height, c = sx, col = ROWC[s.i] || '#FFC56A';
-      c.clearRect(0, 0, W, H); c.fillStyle = '#0C0C0B'; c.fillRect(0, 0, W, H);
+      c.clearRect(0, 0, W, H);   // [FOND] pas de fond plein : le plan du cube reste visible derrière les tranches
       const n = 8, grid = Math.min(W - 90, H - 84), cell = grid / n;
       const x0 = Math.round((W - grid) / 2), y0 = Math.round((H - grid) / 2) - 4, gap = Math.max(2, Math.round(cell * 0.07));
       c.save();
@@ -148,7 +226,7 @@
       c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '500 13px "Share Tech Mono", monospace';
       c.fillText(String(s.label).toUpperCase().slice(0, 40), W / 2, 20);
       c.fillStyle = col; c.font = '600 15px "Share Tech Mono", monospace';
-      c.fillText('TRANCHES 10 ms · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
+      c.fillText('TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
       c.restore();
     }
     function drawMorph(now) {

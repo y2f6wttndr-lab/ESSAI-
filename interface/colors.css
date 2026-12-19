@@ -14,3 +14,31 @@
 .cl-val { font: 11px var(--lcd); color: #9FE5D0; text-align: right; }
 .cl-bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 .cl-hex { font: 12px var(--lcd); color: #F4DBA8; letter-spacing: .05em; }
+
+/* ---------- [COULEURS DES ÉCRANS] RÉGLAGES › APPARENCE › ÉCRAN 3D ----------
+   Trois teintes réglables (CUBECOL, interface/ui-cube-colors.js) posées en variables sur <html> :
+   BLEU = textes, libellés, valeurs, cadre et plan · VERT = courbe et jauge · AMBRE = forme d'onde.
+   Elles s'appliquent aux 8 petits écrans des tranches, au grand écran et au cube 3D. */
+:root {
+  --cube-bleu: #82B9E1; --cube-bleu-rgb: 130,185,225;
+  --cube-vert: #33FF66; --cube-vert-rgb: 51,255,102;
+  --cube-ambre: #FFC45C; --cube-ambre-rgb: 255,196,92;
+}
+/* 8 petits écrans (tranches à l'écran) : libellé, valeur et cadre en bleu, jauge en vert, onde en ambre */
+.scr.pistes .strip.ecran .oled.small2 { box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 0 0 2.5px rgba(var(--cube-bleu-rgb), .38); }
+.scr.pistes .strip.sel .oled.small2 { box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 0 0 3.5px rgba(var(--cube-bleu-rgb), .85), 0 0 10px 3px rgba(var(--cube-bleu-rgb), .35); }
+.scr.pistes .strip.ecran .oled.small2 .sval { color: var(--cube-bleu) !important; }
+.scr.pistes .strip.ecran .oled.small2 .sval .slab,
+.scr.pistes .strip.ecran .oled.small2 .sval .snum { text-shadow: 0 0 4px rgba(var(--cube-bleu-rgb), .55) !important; }
+.scr.pistes .strip.ecran .oled.small2 .sgauge { color: var(--cube-vert) !important; }
+/* 8 petits écrans en mode SMC branché (les 3 lignes de texte) */
+.scr.pistes .strip.ecran .oled.big .onm,
+.scr.pistes .strip.ecran .oled.big .otx { color: var(--cube-bleu) !important; text-shadow: 0 0 4px rgba(var(--cube-bleu-rgb), .55) !important; }
+.scr.pistes .strip.ecran .oled.big .otx.pre { color: rgba(var(--cube-bleu-rgb), .82) !important; }
+.scr.pistes .strip.sel .oled.big { box-shadow: inset 0 0 8px #000, 0 0 0 2px #262626, 0 0 0 3.5px rgba(var(--cube-bleu-rgb), .85), 0 0 10px 3px rgba(var(--cube-bleu-rgb), .35); }
+/* grand écran : cadre, titre et étiquette ENVELOPPE en bleu ; l'onde et la courbe sont peintes sur les canevas */
+.scr.pistes .ed-img canvas.scope,
+.scr.pistes .ed-img canvas.env { border-color: rgba(var(--cube-bleu-rgb), .45) !important; }
+html.e8 .scr.pistes .ed-img { border-color: rgba(var(--cube-bleu-rgb), .5) !important; }
+.scr.pistes .ed-img .ed-info { color: var(--cube-bleu) !important; text-shadow: 0 0 6px rgba(var(--cube-bleu-rgb), .6) !important; }
+.scr.pistes .ed-img .ed-envt { color: var(--cube-bleu) !important; border-color: rgba(var(--cube-bleu-rgb), .55) !important; text-shadow: 0 0 5px rgba(var(--cube-bleu-rgb), .7) !important; }

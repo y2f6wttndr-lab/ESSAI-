@@ -168,9 +168,25 @@ const PARAMS = (() => {
   const P_VOICE = ['vmode', 'poly', 'glide', 'prio', 'uniN', 'uniDet', 'vel', 'lev'];
   const P_MIX = ['mix.level', 'mix.send', 'mix.drive', 'pan', 'gain', 'img', 'tune', 'root'];
   const opPage = (o) => ['ratio', 'lvl', 'a', 'd', 's', 'r', 'fb', 'vel'].map((k) => 'op' + o + '.' + k);
+  // [TRANCHE] piste ÉCHANTILLONS en JEU CLAVIER + MODE PADS, reliée à la banque de pads du pad choisi :
+  // la page règle le pad/slice sélectionné (les cibles pad: lisent le pad choisi dans ui-sampler.js).
+  function pageTranche(kv) {
+    if (!kv || kv.type !== 'sample' || (kv.p.map | 0) !== 1 || (kv.p.tranches | 0) === 1) return null;
+    if (typeof PADS === 'undefined' || !PADS.banks || typeof ST === 'undefined' || !ST.ech) return null;
+    const e = ST.ech, k = (e.sel | 0) & 15, B = PADS.banks[(e.sel | 0) >> 4];
+    if (!B || B.id !== kv.p.bank || !B.zones || !B.zones[k] || !(B.zones[k].smp >= 0)) return null;
+    const z = B.zones[k];
+    return { n: 'TRANCHE · ' + String(z.n || ('PAD ' + (k + 1))).toUpperCase().slice(0, 18),
+      k: ['pad:md', 'pad:a', 'pad:b', 'pad:rev', 'pad:tune', 'pad:gain', 'pad:cut', 'pad:root'] };
+  }
   function pages(i) {
     const kv = ETAT.kit.v[i], lab = TB.labels(i), main = lab[0].concat(lab[1]);
-    if (MODS[kv.type] && MODS[kv.type].pages) return MODS[kv.type].pages({ main, FILT: P_FILT, MOD: P_MOD, VOICE: P_VOICE, MIX: P_MIX });
+    if (MODS[kv.type] && MODS[kv.type].pages) {
+      const pgs = MODS[kv.type].pages({ main, FILT: P_FILT, MOD: P_MOD, VOICE: P_VOICE, MIX: P_MIX });
+      const tr = pageTranche(kv);
+      if (tr) pgs.unshift(tr);
+      return pgs;
+    }
     switch (kv.type) {
       case 'drum': return [
         { n: 'PRINCIPAL', k: main },

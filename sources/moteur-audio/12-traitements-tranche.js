@@ -19,7 +19,7 @@
 (function (G) {
   'use strict';
   const TA = G.TB_AUDIO = G.TB_AUDIO || {};
-  const { lisser, clamp } = TA.parametres;
+  const { lisser, clamp, courbeFader } = TA.parametres;
   const FXDEF = { lo: 0, mid: 0, mf: 0.5, hi: 0, flt: 0, res: 0.25, lfr: 0.5, lfd: 0, bits: 0, sr: 0, drv: 0, cmp: 0, crel: 0.35, out: 0.5, dmqf: 1000, dmqg: 0 };
 
   TA.definir({
@@ -33,6 +33,7 @@
       drive: { defaut: 0, min: 0, max: 1 },
       send: { defaut: 0, min: 0, max: 1 },
       level: { defaut: 0.7, min: 0, max: 1 },
+      fcurve: { defaut: 0, min: 0, max: 1 },
       pan: { defaut: 0, min: -1, max: 1 },
       cutoff: { defaut: 20000, min: 20, max: 22050, unite: 'Hz' },
       filtre: { defaut: 0, min: 0, max: 2 },
@@ -42,7 +43,7 @@
     },
     creer(ctx, options) {
       const p = Object.assign({
-        drive: 0, send: 0, level: 0.7, pan: 0, cutoff: 20000, filtre: 0, pfx: 0, bpm: 120,
+        drive: 0, send: 0, level: 0.7, fcurve: 0, pan: 0, cutoff: 20000, filtre: 0, pfx: 0, bpm: 120,
         fx: Object.assign({}, FXDEF),
       }, options.params || {});
       const type = options.kind || options.type || 'synthe';
@@ -83,7 +84,9 @@
         const t = ctx.currentTime;
         if (flt) lisser(flt.frequency, Math.min(p.cutoff, ctx.sampleRate * 0.45), 0.012, t);
         lisser(send.gain, p.send * p.send, 0.012, t);
-        lisser(lvl.gain, p.level * p.level * 1.2, 0.012, t);
+        // [COURBE FADER] le niveau est la position du fader ; la courbe choisie dans RÉGLAGES › DÉVELOPPEUR
+        // transforme cette position en gain (DOUCE par défaut, SCRATCH aux extrémités).
+        lisser(lvl.gain, courbeFader(p.level, p.fcurve) * 1.2, 0.012, t);
         lisser(pan.pan, p.pan, 0.012, t);
         lisser(dry.gain, 1 - p.pfx, 0.012, t);
         lisser(wet.gain, p.pfx, 0.012, t);

@@ -7,11 +7,13 @@
     const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.remove('sons');
     sonsI = -1;
   }
-  function renderSons(i) {
+  // cut : couper les notes en cours (ouverture du panneau ou changement de piste) ; les redessins
+  // qui suivent un choix (moteur, preset, banque) ne coupent PAS l'essai sonore lancé par l'appelant.
+  function renderSons(i, cut) {
     if (!sonsBox) return;
     const kv = ETAT.kit.v[i], st = TB.styles(i);
     sonsI = i; sonsBox.textContent = '';
-    try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ }
+    if (cut) { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } }
     UI.closePop();
     const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
     press(x, { tap: closeSons });
@@ -41,6 +43,8 @@
         CTRL.audition(i); UI.kitRev++; reopen();
       }));
     }
+    // [SAMPLES] en mode ÉCHANTILLONS : arborescence du dossier TAMBOUR/SAMPLES + PRÉCOUTER (ui-sons.js)
+    if (SONS.samplesUI && kv.type === 'sample') SONS.samplesUI(colR, i, reopen);
     // [SONS DnB] générateur de basses Drum & Bass (ui-sons.js) : sous-genre + GÉNÉRER, le preset
     // créé entre dans PRESETS (ci-dessus) et répond à PRESET ◀ ▶ (controle.js : TB.preset.list)
     if (SONS.dnbUI) SONS.dnbUI(colR, i, reopen);
@@ -63,12 +67,12 @@
   function sounds(anchor, i) {
     if (!sonsBox) return;
     if (sonsBox.classList.contains('on') && sonsI === i) { closeSons(); return; }
-    renderSons(i);
+    renderSons(i, true);
   }
   // [SONS ⇄ TRANCHES] le choix du son reste ouvert pendant qu'on change de piste (toucher une tranche, une touche EDIT,
   // le SMC…) : il se rouvre aussitôt sur la piste choisie, et « ENREGISTRER SON + MOTIF » enregistre cette piste-là.
   ETAT.abonner(() => {
-    if (sonsBox && sonsBox.classList.contains('on') && sonsI !== (ST.sel | 0)) renderSons(ST.sel | 0);
+    if (sonsBox && sonsBox.classList.contains('on') && sonsI !== (ST.sel | 0)) renderSons(ST.sel | 0, true);
   });
 
   // ---------- tranches ----------
@@ -100,30 +104,18 @@
     return el;
   }
   function stripEcran(i) {
-    // [DÉMASQUAGE] la fente du fader montre les deux réglages de la piste : couleur = fréquence ciblée,
-    // intensité = gain (−18 dB → presque sombre, 0 dB → moyen, +18 dB → vif). L'échelle des teintes suit les octaves.
-    const DMQ_HUES = [[20, 355], [60, 20], [120, 35], [250, 48], [500, 80], [1000, 145], [2000, 180], [4000, 205], [8000, 235], [16000, 280], [20000, 300]];
-    function dmqHue(f) {
-      const fq = clamp(+f || 1000, 20, 20000), lf = Math.log2(fq);
-      for (let k = 1; k < DMQ_HUES.length; k++) {
-        const a = DMQ_HUES[k - 1], b = DMQ_HUES[k];
-        if (fq <= b[0]) { const t = clamp((lf - Math.log2(a[0])) / (Math.log2(b[0]) - Math.log2(a[0]))); return a[1] + (b[1] - a[1]) * t; }
-      }
-      return DMQ_HUES[DMQ_HUES.length - 1][1];
-    }
-    const dmqColor = (f) => 'hsl(' + dmqHue(f).toFixed(0) + ', 95%, 62%)';
+    // [DÉMASQUAGE] la fente du fader montre le gain (−18 dB → presque sombre, 0 dB → moyen, +18 dB → vif) ;
+    // sa couleur est celle de la matrice (COULEUR DE L'ÉCRAN), comme le VU-mètre : plus de teintes par fréquence.
     const dmqGainK = (g) => { const x = clamp((+g || 0) / 18, -1, 1); return x >= 0 ? 0.5 + 0.5 * x : 0.5 + 0.4 * x; };
-    // [MORPHING] la fente entière est éclairée ; sa teinte glisse du blanc (son A, chapeau en bas) à l'orange
-    // (son B, chapeau en haut) selon la position du fader — le chapeau est le repère, pas une barre de niveau.
-    const morphColor = (x) => { const t = clamp(+x || 0, 0, 1); return 'rgb(255,' + Math.round(255 - 117 * t) + ',' + Math.round(255 - 225 * t) + ')'; };
     // fader rendu en 3D : platine peinte (fente traversante), lumière de la fente (démasquage), chapeau alu
-    // [VUE MÈTRE] un VU-mètre est intégré dans la fente : barre qui monte du bas, dans la couleur de la piste
-    // (--vu-c = ROWC[i]) ; il ne dépend pas de FREQ./GAIN du démasquage, qui restent la lueur de fond de la fente.
+    // [VUE MÈTRE] un VU-mètre est intégré dans la fente : barre qui monte du bas, dans la couleur de la matrice
+    // (--vu-c = CTRL.amb(), la couleur de l'écran) ; la fente elle-même (--led) prend la même teinte.
     const led = h('div', { class: 'fled' }), spill = h('div', { class: 'fspill' });
     const vu = h('i', { class: 'fvu', 'aria-hidden': 'true' });
     const fimg = img('3d/fader-platine.webp', '', 'fplate'), cap = img('3d/fader-chapeau.webp', '', 'fcap'), gh = h('div', { class: 'fghost' });
     const fx0 = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {};
-    const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + dmqColor(+fx0.dmqf || 1000) + ';--ledk:' + dmqGainK(+fx0.dmqg || 0).toFixed(2) + ';--vu-c:' + ROWC[i] }, led, fimg, vu, spill, gh, cap);
+    const matC = CTRL.amb();   // [COULEURS ÉCRANS] couleur de la matrice = couleur de l'écran, commune à tous les faders
+    const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + matC + ';--ledk:' + dmqGainK(+fx0.dmqg || 0).toFixed(2) + ';--vu-c:' + matC }, led, fimg, vu, spill, gh, cap);
     const fid = () => PAGES.faderId(PAGES.cur(), i);
     drag(fz, fid, { range: 108, axis: 'y' });
     const kE = key(30, 38, 'k_small', 'k_small_on', '■', { cls: 'smck' }), kM = key(30, 38, 'k_small', 'k_small_on', 'M', { cls: 'smck' }), kS = key(30, 38, 'k_small', 'k_small_on', 'S', { cls: 'smck' }), kR = key(30, 38, 'k_small', 'k_small_on', 'R', { cls: 'smck' });
@@ -131,10 +123,10 @@
     // [GRAPHE] le petit écran montre la forme d'onde de la piste et, en bas, la valeur de la molette de même rang
     // (les 8 potentiomètres du grand écran sont masqués) ; le nom reste sur les tranches SMC branchées
     const spark = h('canvas', { width: 244, height: 170, class: 'spark' });
-    spark.style.color = ROWC[i];
+    spark.style.color = 'var(--cube-ambre)';   // [COULEURS ÉCRANS] halo de la mini-onde : ambre réglable
     const plab = h('div', { class: 'slab' }), pgauge = h('div', { class: 'sgauge' }, h('i'), h('b')), pnum = h('div', { class: 'snum' });
     const sval = h('div', { class: 'sval' }, plab, pgauge, pnum);
-    pgauge.style.color = ROWC[i];   // [ÉCRAN] le curseur garde la couleur de la piste ; le libellé et la valeur suivent la couleur de l'écran
+    // [COULEURS ÉCRANS] jauge en vert, libellé et valeur en bleu : voir interface/colors.css (--cube-vert, --cube-bleu)
     const oled = h('div', { class: 'oled small2', role: 'button', 'aria-label': 'Choisir T' + (i + 1) }, spark, sval, h('div', { class: 'pix' }));
     // [PETIT GRAPH] toucher le graphique d'une tranche choisit la piste ET rend les 8 potentiomètres
     // aux paramètres du son de cette piste (même si les molettes étaient sur la matrice ou les effets).
@@ -150,7 +142,8 @@
       let a = null; if (TB.ctx && TB.scope) { try { a = TB.scope(i, wf); } catch (e) { a = null; } }
       let pk = 0; if (a) for (let k = 0; k < a.length; k++) { const v = Math.abs(a[k]); if (v > pk) pk = v; }
       const x0 = 36, w = W - x0 - 4, live = !!a && pk > 0.0001 && lv01 > 0.02;
-      sx.save(); sx.strokeStyle = ROWC[i]; sx.fillStyle = ROWC[i]; sx.lineCap = 'round'; sx.lineJoin = 'round';
+      // [COULEURS ÉCRANS] mini-onde en ambre, numéro T1…T8 en bleu (mêmes teintes que le cube et le grand écran)
+      sx.save(); sx.strokeStyle = cubeC('ambre'); sx.fillStyle = cubeC('bleu'); sx.lineCap = 'round'; sx.lineJoin = 'round';
       sx.font = '600 20px "Share Tech Mono", monospace'; sx.textBaseline = 'middle'; sx.globalAlpha = 0.9;
       sx.fillText('T' + (i + 1), 4, mid);
       if (live) {
@@ -175,10 +168,11 @@
         const pg = PAGES.cur();
         keyView(kE, 'SEL', i, pg); keyView(kM, 'M', i, pg); keyView(kS, 'S', i, pg); keyView(kR, 'R', i, pg);
         el.classList.toggle('soloed-out', CTRL.anySolo() && !ST.solo[i]); el.classList.toggle('dort', !TB.pistes.ok(i));
-        // [SMC ⇄ ÉCRAN] le petit écran montre ce que la molette de même rang règle dans la PAGE EN COURS (pages.js : vpotInfo).
-        // ÉDITION et CLAVIER : les 8 molettes ambre du grand écran (mêmes cibles que les V-pots : slot:n) ;
-        // MIXEUR, EFFETS, MORPHING, RÉGLAGES : la cible de la page (FILTRE, PANO, ENVOI FX, MACRO, réglage d'effet, NIVEAU, TEMPO…).
-        const pi = (pg === 'edit' || pg === 'clav') ? ((E && E.el && E.el._potInfo) ? E.el._potInfo(i) : null) : PAGES.vpotInfo(pg, i);
+        // [SMC ⇄ ÉCRAN] SOURCE UNIQUE : le petit écran montre exactement ce que la molette SMC de même rang
+        // règle dans la PAGE EN COURS, via la même table que le routage MIDI (pages.js : vpotInfo) — la même
+        // que celle lue par les molettes du SMC (midi.js : PAGES.vpot(PAGES.cur(), …)). Molettes et écrans ne
+        // peuvent donc plus diverger, y compris en ÉDITION / CLAVIER (slot:n), MIXEUR (FILTRE, PANO…), EFFETS, etc.
+        const pi = PAGES.vpotInfo(pg, i);
         if (pi) {
           if (plab.textContent !== pi.l) plab.textContent = pi.l;
           if (pnum.textContent !== pi.v) pnum.textContent = pi.v;
@@ -194,20 +188,19 @@
         }
         // [TEMPS RÉEL] le graphe suit la forme d'onde à chaque image, comme un oscilloscope
         const db = TB.ctx ? TB.level(i) : -120, lv01 = db > -90 ? Math.min(1, Math.pow(Math.pow(10, db / 20), 0.6) * 1.4) : 0;
-        // [DÉMASQUAGE] la fente suit FREQ. (couleur) et GAIN (intensité) dès qu'ils changent
-        const fx = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {}, fq = clamp(+fx.dmqf || 1000, 20, 20000), gn = clamp(+fx.dmqg || 0, -18, 18);
-        // [MORPHING] la teinte de toute la fente (et de son halo) suit la position du fader : blanc en A, orange en B
-        const morph = pg === 'morph', mc = morph ? morphColor(x) : '';
-        const ds = fq + '|' + gn + '|' + (morph ? mc : '');
+        // [DÉMASQUAGE] la fente suit le GAIN (intensité) ; sa couleur reste celle de la matrice (couleur de l'écran)
+        const fx = (ETAT.kit.v[i] && ETAT.kit.v[i].fx) || {}, gn = clamp(+fx.dmqg || 0, -18, 18);
+        const morph = pg === 'morph', matNow = CTRL.amb();
+        const ds = matNow + '|' + gn + '|' + (morph ? 'm' : '');
         if (ds !== lastDmq) {
           lastDmq = ds;
-          fz.style.setProperty('--led', morph ? mc : dmqColor(fq));
+          fz.style.setProperty('--led', matNow);
           fz.style.setProperty('--ledk', dmqGainK(gn).toFixed(2));
-          fz.style.setProperty('--vu-c', morph ? mc : ROWC[i]);
+          fz.style.setProperty('--vu-c', matNow);
         }
         // [VUE MÈTRE] VU-mètre de la piste dans la fente : −48 dB (éteint) → 0 dB (fente pleine), attaque rapide, retombée lente
         // [MORPHING] la fente reste entièrement éclairée (barre pleine) ; c'est le chapeau du fader qui repère la position
-        // A → B, et la teinte de toute la fente suit cette position (blanc en A, orange en B, mélange entre les deux).
+        // A → B ; la teinte reste celle de la matrice (couleur de l'écran).
         let vuCible;
         if (morph) { vuLvl = 1; vuCible = 1; }
         else {

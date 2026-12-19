@@ -55,8 +55,8 @@
 .fled { position: absolute; left: 56px; top: 13px; width: 10px; height: 160px; border-radius: 5px; pointer-events: none;
   background: linear-gradient(90deg, #070605 0, var(--led) 32%, rgba(255, 250, 240, .9) 50%, var(--led) 68%, #070605 100%), #070605;
   opacity: calc(.12 + .88 * var(--ledk, .5)); }
-/* [VUE MÈTRE] VU-mètre intégré dans la fente du fader : la barre monte du bas dans la couleur de la piste
-   (var --vu-c = ROWC[i], indépendante de FREQ./GAIN du démasquage) ; hauteur = var(--vu, 0) × var(--vu-h, 160 px).
+/* [VUE MÈTRE] VU-mètre intégré dans la fente du fader : la barre monte du bas dans la couleur de la matrice
+   (var --vu-c = CTRL.amb(), la couleur de l'écran, commune à tous les faders) ; hauteur = var(--vu, 0) × var(--vu-h, 160 px).
    Les graduations horizontales découpent la barre en segments lumineux, comme une colonne de LED. */
 .fvu { position: absolute; left: 56px; bottom: 13px; width: 10px; height: calc(var(--vu, 0) * var(--vu-h, 160px));
   max-height: var(--vu-h, 160px); border-radius: 5px; pointer-events: none; z-index: 1;
@@ -71,8 +71,8 @@
 .fcap { position: absolute; left: 21px; width: 80px; height: 60px; max-width: none; padding: 0 !important; pointer-events: none;
   object-position: 0 0 !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
 .scr.pistes.pg-morph .fzone { box-shadow: none !important; }
-/* [VUE MÈTRE] mode MORPHING (son A → son B) : la fente entière reste éclairée et sa teinte suit la position du fader
-   (le chapeau est le repère) — --vu-c glisse du blanc en A à l'orange (#FF8A1E) en B, calculé dans ui-pistes */
+/* [VUE MÈTRE] mode MORPHING (son A → son B) : la fente entière reste éclairée (le chapeau est le repère) ;
+   la teinte reste celle de la matrice (--vu-c), commune à tous les faders */
 .scr.pistes.pg-morph .fvu {
   background:
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0) 0 4px, rgba(0, 0, 0, .5) 4px 5px),

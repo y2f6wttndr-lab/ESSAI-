@@ -90,6 +90,7 @@ const DEV = (() => {
       bpm: g(() => TB.S.bpm), demasquage: g(() => TB.dmq.get()), telecommande: g(() => !!(typeof NET !== 'undefined' && NET.remote)),
       orientation: window.innerHeight > window.innerWidth ? 'portrait' : 'paysage', fenetre: window.innerWidth + '×' + window.innerHeight,
       mode4pistes: !!(typeof QUATRE !== 'undefined' && QUATRE.actif()),
+      courbeFaders: g(() => TB.S.fcurve == null ? 0 : TB.S.fcurve),
       surcouches: document.documentElement.classList.contains('sans-deco') ? 'non' : 'oui',
       skin: (Array.from(document.documentElement.classList).filter((x) => /^sk-/.test(x)).join(',') || 'photo') };
   }
@@ -338,6 +339,22 @@ const DEV = (() => {
     const jl = h('pre', { class: 'dev-res dev-journal' });
     const showJ = () => { jl.textContent = J.slice(-60).reverse().map((e) => e.t.slice(5, 19).replace('T', ' ') + '  ' + e.type.toUpperCase() + '  ' + e.msg).join('\n') || 'JOURNAL VIDE'; };
     showJ();
+    // [COURBE FADER] même geste que le curseur du crossfader DJ : 0 = DOUCE (par défaut), 1 = SCRATCH.
+    // La loi est appliquée aux huit faders de niveau des pistes par le moteur audio.
+    const fcT = h('div', { class: 'dj-crt' }), fcH = h('div', { class: 'dj-crk' }), fcV = h('span', { class: 'dj-crvv' }, 'DOUCE');
+    const fc = h('div', { class: 'dj-crv', style: 'flex:1;min-width:200px', role: 'slider', 'aria-label': 'Courbe des faders de piste' }, h('div', { class: 'dj-crs' }, fcT, fcH), fcV);
+    const setFc = (x) => { if (typeof TB.setFaderCurve !== 'function') return; TB.setFaderCurve(x); TB.save(); };
+    const fcAt = (e) => { const r = fcT.getBoundingClientRect(); setFc(Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)))); };
+    let fcDrag = false;
+    fc.addEventListener('pointerdown', (e) => { e.preventDefault(); fcDrag = true; try { fc.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } fcAt(e); });
+    fc.addEventListener('pointermove', (e) => { if (fcDrag) fcAt(e); });
+    fc.addEventListener('pointerup', () => { fcDrag = false; }); fc.addEventListener('pointercancel', () => { fcDrag = false; });
+    K.live(() => {
+      const c = Math.max(0, Math.min(1, TB.S.fcurve == null ? 0 : +TB.S.fcurve || 0));
+      fcH.style.left = 'calc(' + (c * 100).toFixed(1) + '% - 6px)';
+      const t = c < 0.005 ? 'DOUCE' : c > 0.995 ? 'SCRATCH' : Math.round(c * 100) + ' %';
+      if (fcV.textContent !== t) fcV.textContent = t;
+    });
     const lancer = (complet) => {
       if (busy) { toast('TESTS EN COURS'); return; }
       if (!TB.ctx && typeof NET !== 'undefined' && NET.remote) { toast('TÉLÉCOMMANDE : PAS DE SON ICI, RIEN À MESURER'); return; }
@@ -353,6 +370,7 @@ const DEV = (() => {
     return [
       ...(typeof LEARNLOCK !== 'undefined' ? LEARNLOCK.panel(K) : []),
       ...(typeof FXDEV !== 'undefined' ? FXDEV.panel(K) : []),
+      K.line('COURBE FADERS', fc, h('span', { class: 'rnote' }, 'COMME LE CROSSFADER DU MODE DJ : DOUCE (PUISSANCE CONSTANTE, PAR DÉFAUT) → SCRATCH (COUPURE FRANCHE). S’APPLIQUE AUX HUIT FADERS DE NIVEAU DES PISTES.')),
       K.line('ÉCRAN', K.btn('PLEIN ÉCRAN', () => { if (typeof FULL !== 'undefined') FULL.toggle(); else toast('PLEIN ÉCRAN INDISPONIBLE'); }), h('span', { class: 'rnote' }, 'Bascule l’interface en plein écran ; recalcul automatique de l’échelle.')),
       K.line('SON SIGNATURE', seg(['OUI','NON'], ETAT.kit.sig && ETAT.kit.sig.on === 0 ? 1 : 0, (x) => { ETAT.kit.sig = Object.assign({ on: 1, vol: .6, voix: 1, note: 0 }, ETAT.kit.sig || {}); ETAT.kit.sig.on = x ? 0 : 1; try { STORE.retirer('tambour5.signature'); } catch (e) { /* rien */ } TB.commit(); TB.save(); toast(x ? 'SON SIGNATURE COUPÉ' : 'SON SIGNATURE ACTIVÉ'); })),
       ...(typeof FONTS !== 'undefined' ? FONTS.panel(K) : []),

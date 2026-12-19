@@ -133,7 +133,7 @@ const PERSO = (() => {
       bank8(B, el) {
         const row = h('div', { class: 'ps-row8' }), ks = []; el.append(row);
         for (let n = 0; n < 8; n++) { const ring = h('div', { class: 'ps-ring' }, h('i')), l = h('span', {}, ''), t = h('b', {}, ''), c = h('div', { class: 'ps-k8' }, ring, l, t); row.append(c);
-          const idOf = () => { const pg = PARAMS.pages(ST.sel)[B.page | 0] || PARAMS.pages(ST.sel)[0], kk = pg && pg.k[n]; return kk ? 'p:' + ST.sel + ':' + kk : null; };
+          const idOf = () => { const pg = PARAMS.pages(ST.sel)[B.page | 0] || PARAMS.pages(ST.sel)[0], kk = pg && pg.k[n]; return kk ? (kk.indexOf(':') >= 0 ? kk : 'p:' + ST.sel + ':' + kk) : null; };
           UI.drag(ring, idOf, { range: 170 }); ks.push({ ring, l, t, idOf }); }
         live.push(() => ks.forEach((k) => { const id = k.idOf(); if (!id) { k.l.textContent = ''; k.t.textContent = ''; return; } const x = CTRL.get01(id); k.ring.firstChild.style.transform = 'rotate(' + (-135 + 270 * x) + 'deg)'; k.ring.style.setProperty('--x', x); const m = CTRL.meta(id); k.l.textContent = m ? m.lbl : ''; k.t.textContent = CTRL.text(id); }));
       },
@@ -250,7 +250,7 @@ const PERSO = (() => {
             out.push(['PISTE', 'NIVEAU', 'lvl:' + i], ['PISTE', 'FILTRE', 'cut:' + i], ['PISTE', 'ENVOI FX', 'send:' + i], ['PISTE', 'PANO', 'p:' + i + ':pan'], ['PISTE', 'MORPH A → B', 'morph:' + i]);
             for (let k = 0; k < 4; k++) out.push(['MACROS', 'MACRO ' + (k + 1) + ' · ' + MACRO.name(i, k), 'mac:' + i + ':' + k]);
           }
-          if (st.cat === 'son' || st.cat === 'insert') for (const pg of (st.cat === 'son' ? PARAMS.pages(i) : PARAMS.trackFxPages(i))) for (const k of pg.k) if (k) { const m = PARAMS.meta(i, k); if (m) out.push([pg.n, m.lbl, 'p:' + i + ':' + k]); }
+          if (st.cat === 'son' || st.cat === 'insert') for (const pg of (st.cat === 'son' ? PARAMS.pages(i) : PARAMS.trackFxPages(i))) for (const k of pg.k) if (k) { const id = k.indexOf(':') >= 0 ? k : 'p:' + i + ':' + k, m = CTRL.meta(id); if (m) out.push([pg.n, m.lbl, id]); }
           if (st.cat === 'fx') for (const k in PARAMS.FX) out.push(['EFFETS', PARAMS.FX[k].lbl, 'fx:' + k]);
           if (st.cat === 'jeu') {
             for (let k = 0; k < 16; k++) { const n = TB.pfx.name(k); out.push(['JEU · LANCER', n, 'pfx:' + k], ['JEU · RÉGLER', n, 'pfxx:' + k], ['JEU · ENVOI', n, 'pfxs:' + k]); }

@@ -322,7 +322,7 @@ const UI = (() => {
     CTRL.ext('fn2', { fire: (r, on) => { if (on === false) return; ST.p4selAlt = ST.p4selAlt ? 0 : 1; CTRL.saveSoon(); }, label: () => 'SHIFT · AFFICHAGE DES 8 BOUTONS' });
     const mem = key(54, 40, 'k_small', 'k_small_on', 'MÉMOIRE', { cls: 'memk', aria: 'Mémoire : sons et séquences' });
     mem.style.display = 'none';   // [CLAVIER] la mémoire est maintenant dans l'écran CLAVIER
-    press(mem, { tap: () => MEM.open(mem), tip: 'MÉMOIRE : SONS, KITS, PATTERNS (16 du song), SONGS, BOUCLES, AMBIANCES (aussi page RÉGLAGES ■8 du SMC)' });
+    press(mem, { tap: () => MEM.open(mem), tip: 'MÉMOIRE : SONS, KITS, PATTERNS (16 du song), MOTIF, SONGS, PROJET, BOUCLES, AMBIANCES (aussi page RÉGLAGES ■8 du SMC)' });
     // [DJ] écran DJ (platines, pads, crossfader) : toucher = y aller ou revenir à la page en cours
     const djk = key(40, 40, 'k_small', 'k_small_on', 'DJ', { cls: 'djk', aria: 'Écran DJ : platines, pads, crossfader' });
     djk.append(h('i', { class: 'navg' }, NAV8[7]));

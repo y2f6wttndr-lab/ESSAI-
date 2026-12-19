@@ -10,6 +10,21 @@ const PISTES = (() => {
   const D = Math.PI / 180;
   // une teinte par piste : mêmes couleurs que le graphe du démasquage et les rangées de la matrice
   const ROWC = ['#FF4040', '#FF8A1E', '#FFD21C', '#46E04A', '#1FD6EA', '#3D7DFF', '#A55CFF', '#FF4FB8'];
+  // [COULEURS ÉCRAN 3D] bleu (textes et plan), vert (courbe), ambre (forme d'onde) : réglés dans
+  // RÉGLAGES › APPARENCE (CUBECOL). Repli sur les teintes d'origine si le module n'est pas chargé.
+  const cubeC = (k, a) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.rgba(k, a);
+    const f = { bleu: '130,185,225', vert: '51,255,102', ambre: '255,196,92' }[k] || '255,255,255';
+    return 'rgba(' + f + ',' + (a == null ? 1 : a) + ')';
+  };
+  const cubeRGB = (k) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.rgb(k);
+    return { bleu: [130, 185, 225], vert: [51, 255, 102], ambre: [255, 196, 92] }[k] || [255, 255, 255];
+  };
+  const cubeHex = (k) => {
+    if (typeof CUBECOL !== 'undefined') return CUBECOL.hex(k);
+    return { bleu: '#82B9E1', vert: '#33FF66', ambre: '#FFC45C' }[k] || '#FFFFFF';
+  };
   // effets globaux : ST.fxMode vaut true (bouton GLOBAL, page FX GLOB.) — avant, l'écran attendait 1 et ses molettes restaient vides
   const GLOB = () => !!ST.fxMode && ST.fxMode !== 2;
   let E = null; // écran d'édition

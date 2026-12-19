@@ -23,6 +23,7 @@ const DRUM={
  hit:    {n:'Hit',a:[['ntone',[0,2]],['metal',[0,1]],['fold',[2]],['zap',[1]]],r:{tune:[.3,.8],decay:[.1,.35],p1:[.2,.8],p2:[.2,.8],click:[.2,.7],punch:[.3,.8],sat:[0,.4]}},
  tom:    {n:'Tom',a:[['complex',[0,1]],['fold',[0,1]],['simple',[0,1]],['wt',[3,4,5]]],r:{tune:[.25,.55],decay:[.35,.6],p1:[.1,.5],p2:[.2,.5],pcurve:[.2,.6],click:[0,.3]}},
  hat:    {n:'Hat',a:[['nhat',[0,1,2]],['achat',[0,1]],['ntone',[1]]],r:{tune:[.35,.75],decay:[.05,.35],p1:[.3,.9],p2:[0,.2],filt:2,cutoff:[.4,.7]}},
+ ahat:   {n:'Hi-hat acoustique',a:[['achat',[0,1,2]]],r:{tune:[.45,.85],decay:[.08,.55],p1:[.45,.95],p2:[.15,.75],click:[.1,.45],noise:[0,.2],sat:[0,.12],var:[.05,.25],filt:2,cutoff:[.5,.9]}},
  snap:   {n:'Snap (doigts)',a:[['snap',[0]]],r:{tune:[.35,.7],decay:[.1,.35],p1:[.3,.9],p2:[.1,.6]}},
  beatbox:{n:'Beatbox',a:[['bbox',[0,1,2,3,4,5,6,7]]],r:{tune:[.1,.6],decay:[.2,.5],p1:[0,1],p2:[.2,.8],sat:[0,.2]}},
  metal:  {n:'Métal',a:[['metal',[0,1,2,3]],['ntone',[1,2]]],r:{tune:[.2,.8],decay:[.35,.75],p1:[.1,.9],p2:[.3,.9],send:[.1,.4]}},

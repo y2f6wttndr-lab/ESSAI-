@@ -47,7 +47,7 @@ let apT=0;function applyParamsSoon(){if(O||!G||G!==LIVE){applyParams();return;}i
 function applyParams(){
  if(!G||!G.moteur)return;const m=G.moteur,K=S.kit;
  K.v.forEach((kv,i)=>{const t=m.noeud('t'+(i+1));if(!t)return;const mix=kv.type==='drum'?{drive:kv.p.drive||0,send:kv.p.send||0,level:kv.p.level==null?.8:kv.p.level}:kv.mix||{drive:0,send:0,level:.7};
-  t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
+   t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,fcurve:S.fcurve==null?0:S.fcurve,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
   if(kv.fx)t.regler('fx',kv.fx);});
  m.regler('bbd',Object.assign({},K.bbd||{},{bpm:S.bpm}));
  m.regler('reverb',K.rev||{});

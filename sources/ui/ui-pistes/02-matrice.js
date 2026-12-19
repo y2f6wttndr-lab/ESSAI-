@@ -1,12 +1,12 @@
     // ---- grille 8×8 : les 64 pas de la piste choisie (rangée 1 = pas 1–8 … rangée 8 = pas 57–64) ----
     // toucher : allumer / éteindre (au-delà de la longueur, la piste s'allonge) · glisser : peindre · appui long : accent
     const pgx = pat.getContext('2d'); let patSig = '', touchK = -1, seenEcran = null;
-    // [SHIFT] touche SHIFT tenue (écran ou clavier physique) : la case s'efface au lieu de se jouer
+    // [SHIFT] touche SHIFT tenue (écran ou clavier physique) : la case s'efface avec toutes ses propriétés
     const gridShift = (e) => (e && e.shiftKey) || (typeof KIT !== 'undefined' && KIT.shiftOn ? KIT.shiftOn() : !!ST.shift);
     // pas allumés en couleurs vives, une teinte par rangée (comme les pads RVB d'un contrôleur) : ils ressortent sur l'ambre de l'écran
     pat._tip = () => (ST.edGrid | 0) === 7
       ? 'SMART KEY : 8 rangées = T1–T8 · 8 colonnes = notes de la gamme en cours\nToucher = jouer avec le mode intelligent actif · la piste s’enregistre si elle est armée'
-      : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
+      : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nSHIFT + case : efface le pas et ses propriétés (ratchet, durée, hauteur…)\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
     // [SMART] marqueurs des pas : carré blanc = accent (existant), S = figure intelligente, R + nombre = ratchet.
     function drawStepMarks(c, x, y, cs, st, here) {
       if (!st || here) return;
@@ -33,6 +33,22 @@
       if (!on) delete st.sm;   // [SMART] retirer le pas retire aussi sa figure intelligente
       if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, !!on);   // [TÉLÉCOMMANDE] le pas part vers l'autre iPad
       ST.stepLast = k; ST.stepRow = k >> 3; if (on && audition && !TB.playing) MODES.auditionStep(i, k);
+      CTRL.emit('pattern', i); CTRL.commitSoon(300);
+    }
+    // [SHIFT] efface entièrement le pas : on, accent, ratchet, probabilité, hasard, hauteur,
+    // durée, transposition, verrou et figure intelligente sont remis aux valeurs par défaut.
+    function clearStep(i, k) {
+      if (LY()) {
+        const st = SS(i)[k];
+        if (st) { st.on = 0; st.acc = 0; st.nt = 0; delete st.sm; }
+        patSig = ''; CTRL.emit('pattern', i); CTRL.commitSoon(250); return;
+      }
+      const T = TB.S.pat.t[i]; if (!T || !T.s[k]) return;
+      T.s[k] = (TB.seq && TB.seq.newStep) ? TB.seq.newStep() : { on: 0, acc: 0, rat: 1, pr: 0, odds: 0, lk: null, nt: 0, gt: 1 };
+      ST.stepLast = k; ST.stepRow = k >> 3;
+      if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, false);
+      patSig = '';
+      toast('PAS ' + (k + 1) + ' EFFACÉ · PROPRIÉTÉS REMISES À ZÉRO');
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
     }
     function stepAcc(i, k) {
@@ -68,7 +84,7 @@
         }
         if (gridShift(e)) {   // [SHIFT] effacement de la case (pas, mémoire, chaîne, automation ou séquence)
           const i = ST.sel;
-          if (gm0 === 0 || gm0 === 1) { setStep(i, k, false); patSig = ''; return; }
+          if (gm0 === 0 || gm0 === 1) { clearStep(i, k); return; }
           if (gm0 === 2) { if (TB.motif.clear(i, k)) { TB.save(); UI.kitRev++; CTRL.emit('pattern', i); toast('MÉMOIRE ' + (k + 1) + ' EFFACÉE'); } patSig = ''; return; }
           if (gm0 === 3) {
             if (k < 16) {
@@ -81,7 +97,7 @@
             patSig = ''; return;
           }
           if (gm0 === 4) { eraseAuto(k >> 3, k & 7); patSig = ''; return; }
-          if (gm0 === 5) { setStep(k >> 3, patPage * 8 + (k & 7), false); patSig = ''; return; }
+          if (gm0 === 5) { clearStep(k >> 3, patPage * 8 + (k & 7)); return; }
           if (gm0 === 6) { if (TB.bank.list[k]) { TB.bank.clear(k); toast('SÉQUENCE ' + (k + 1) + ' VIDÉE'); } patSig = ''; return; }
         }
         touchK = k; patSig = '';
@@ -162,13 +178,13 @@
       if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) { ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec(); }
       if (q === 0) { const T = TB.S.pat.t[r]; if (T) { delete T.au; T.auOn = 0; } }
       else { const L = TB.couches.get(r, q); if (L) delete L.au; }
-      ST.sel = r; ST.edLay = q; patSig = ''; TB.save();
+      CTRL.pickTrack(r); ST.edLay = q; patSig = ''; TB.save();
       CTRL.emit('pattern', r); CTRL.emit('state', 'all'); CTRL.commitSoon(250);
     }
     function gridTap(i, k, gm) {
       if (gm === 5) {
         const r = k >> 3, q = k & 7, step = patPage * 8 + q;
-        ST.sel = r; ST.edLay = 0; ST.stepLast = step;
+        CTRL.pickTrack(r); ST.edLay = 0; ST.stepLast = step;
         setStep(r, step, !(TB.S.pat.t[r].s[step] && TB.S.pat.t[r].s[step].on), true);
         patSig = ''; CTRL.emit('state', 'all'); return;
       }
@@ -187,11 +203,11 @@
           return;
         }
         if (q) {
-          const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+          const on = TB.couches.toggle(r, q); CTRL.pickTrack(r); ST.edLay = q; TB.save(); patSig = '';
           toast('T' + (r + 1) + ' · AUTOMATION COUCHE ' + (q + 1) + (on ? ' REMISE' : ' COUPÉE'));
           return;
         }
-        const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+        const on = TB.couches.toggle(r, q); CTRL.pickTrack(r); ST.edLay = q; TB.save(); patSig = '';
         toast('T' + (r + 1) + ' · BASE' + (on ? ' ON' : ' OFF') + (TB.playing ? ' · ' + TB.dj.LAUNCH[TB.dj.launch] : ''));
         return;
       }
@@ -201,12 +217,12 @@
       const c = TB.motif.get(i).chain; c[k] = pick + 1; TB.motif.chain(i, c); TB.save(); patSig = '';
     }
     function gridLong(i, k, gm) {
-      if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; ST.sel = r; ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
+      if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; CTRL.pickTrack(r); ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
       if (gm === 6) { TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
       if (gm === 4) {
         const r = k >> 3, q = k & 7;
         if (ST.shift) { eraseAuto(r, q); return; }
-        ST.sel = r;
+        CTRL.pickTrack(r);
         // [COUCHES] la BASE (colonne 0) s'arme comme les couches 1–7 : son automation s'écrit dans le motif de base.
         // Tant que la case clignote, l'automation de la piste est enregistrée : si la lecture est arrêtée, on la lance.
         // La photo de l'état de la piste est prise ici, à l'appui long, avant tout geste d'enregistrement.

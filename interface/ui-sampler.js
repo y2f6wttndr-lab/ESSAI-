@@ -42,10 +42,11 @@ const SAMPLER = (() => {
     toast('PAD ' + BK[b] + (k + 1) + ' VIDÉ');
   };
   const kvT = () => ETAT.kit.v[E().track];
-  // [SAMPLER SLICE] mode d'affichage propre au module SLICE : matrice des tranches de 10 ms à la place de la
-  // forme d'onde, et dossier de samples (banques et sons) entre les deux matrices.
-  // [TRANCHES 10 ms] ÉCHANTILLONS et SAMPLER SLICE regroupés : le mode de découpe de la piste ÉCHANTILLONS
-  // (p.tranches) affiche la même matrice que l'ancien module SLICE, dont la piste garde le mode d'affichage.
+  // [SAMPLER SLICE] mode d'affichage propre au module SLICE : matrice des tranches (10 ms pour l'ancien module) à la
+  // place de la forme d'onde, et dossier de samples (banques et sons) entre les deux matrices.
+  // [TRANCHES] ÉCHANTILLONS et SAMPLER SLICE regroupés : le mode de découpe de la piste ÉCHANTILLONS
+  // (p.tranches) affiche la même matrice que l'ancien module SLICE ; ses tranches sont les transitoires détectés
+  // ou la grille définis par p.smode / p.slices (voir module-echantillons.js).
   const sliceMode = () => { const kv = kvT(); return !!kv && (kv.type === 'slice' || (kv.type === 'sample' && (kv.p.tranches | 0) === 1)); };
   let flatRev = -1, flatCache = [];
   const flatSamples = () => {
@@ -58,7 +59,7 @@ const SAMPLER = (() => {
     const kv = kvT(), p = (kv && kv.p) || {}, flat = flatSamples();
     let ent = null, idx = -1, buf = null, label = '';
     if (kv && kv.type === 'sample') {
-      // [TRANCHES 10 ms] ÉCHANTILLONS : le sample découpé est celui de la banque et de la zone choisies sur la piste
+      // [TRANCHES] ÉCHANTILLONS : le sample découpé est celui de la banque et de la zone choisies sur la piste
       const B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
       const nz = B && B.zones ? B.zones.length : 0, zi = nz ? ((((p.smp | 0) % nz) + nz) % nz) : 0;
       const z = nz ? B.zones[zi] : null;
@@ -71,8 +72,11 @@ const SAMPLER = (() => {
       if (ent && ent.buf) { buf = ent.buf; label = ent.label; }
     }
     let count = 0;
-    if (buf) count = Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
-    return { count, slice: p.slice | 0, ent, idx, flat, buf, label };
+    if (buf) count = kv && kv.type === 'sample' && typeof SMP !== 'undefined' && SMP.sliceBounds
+      ? SMP.sliceBounds(buf, p).length
+      : Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
+    const sel = p.slice | 0;
+    return { count, slice: count ? Math.max(0, Math.min(count - 1, sel)) : 0, ent, idx, flat, buf, label };
   };
   const linkedTo = (b) => { const kv = kvT(), x = banks()[b]; return kv.type === 'sample' && !!x && kv.p.bank === x.id; };
   const joueSampler = () => { const kv = kvT(); return kv.type === 'sample' && banks().some((x) => x && x.id === kv.p.bank); };
@@ -118,6 +122,11 @@ const SAMPLER = (() => {
   const P = {
     tune: { lbl: 'ACCORD', type: 'int', min: -24, max: 24, def: 0, get: (z) => Math.round((z.tune || 0) / 100), set: (z, v) => { z.tune = v * 100 + ((z.tune || 0) - Math.round((z.tune || 0) / 100) * 100); }, fmt: (v) => (v > 0 ? '+' : '') + v + ' DT' },
     fin: { lbl: 'FIN', type: 'int', min: -50, max: 50, def: 0, get: (z) => (z.tune || 0) - Math.round((z.tune || 0) / 100) * 100, set: (z, v) => { z.tune = Math.round((z.tune || 0) / 100) * 100 + v; }, fmt: (v) => (v > 0 ? '+' : '') + v + ' CENTS' },
+    // [TRANCHE] début / fin (0..1 du son du pad, comme le cadre de la forme d'onde) et lecture / à l'envers
+    a: { lbl: 'DÉBUT', type: 'lin', min: 0, max: 1, def: 0, get: (z) => (z.a == null ? 0 : z.a), set: (z, v) => { z.a = clamp(v, 0, Math.max(0, (z.b == null ? 1 : z.b) - 0.005)); }, fmt: (v) => Math.round(v * 100) + ' %' },
+    b: { lbl: 'FIN', type: 'lin', min: 0, max: 1, def: 1, get: (z) => (z.b == null ? 1 : z.b), set: (z, v) => { z.b = clamp(v, Math.min(1, (z.a || 0) + 0.005), 1); }, fmt: (v) => Math.round(v * 100) + ' %' },
+    md: { lbl: 'LECTURE', type: 'int', min: 0, max: 2, def: 1, get: (z) => (z.md != null ? z.md | 0 : (z.lp ? 2 : 1)), set: (z, v) => { z.md = clamp(v | 0, 0, 2); z.lp = z.md === 2 ? 1 : 0; }, fmt: (v) => LECT[clamp(v | 0, 0, 2)] },
+    rev: { lbl: 'À L’ENVERS', type: 'int', min: 0, max: 1, def: 0, get: (z) => (z.rev ? 1 : 0), set: (z, v) => { z.rev = v ? 1 : 0; }, fmt: (v) => (v ? 'OUI' : 'NON') },
     gain: { lbl: 'GAIN', type: 'lin', min: 0, max: 4, def: 1, fmt: (v) => Math.round(v * 100) + ' %' },
     pan: { lbl: 'PANO', type: 'lin', min: -1, max: 1, def: 0, fmt: (v) => (Math.abs(v) < 0.01 ? 'C' : (v < 0 ? 'G ' : 'D ') + Math.round(Math.abs(v) * 100)) },
     atk: { lbl: 'ATTAQUE', type: 'log', min: 0.001, max: 1, def: 0.001, fmt: (v) => Math.round(v * 1000) + ' ms' },
@@ -135,6 +144,12 @@ const SAMPLER = (() => {
   const pval = (k) => { const z = Zsel(), d = P[k]; if (!z) return d.def != null ? d.def : d.min; if (d.get) return d.get(z); const v = z[k]; return v == null ? (d.def != null ? d.def : d.min) : v; };
   CTRL.ext('smp', {
     meta: (a) => { const d = P[a[1]]; if (!d) return null; const e = E(); return { type: d.type, min: d.min, max: d.max, def: a[1] === 'root' ? SMP.PADN + (e.sel & 15) : d.def, lbl: 'PAD ' + BK[e.sel >> 4] + ((e.sel & 15) + 1) + ' · ' + d.lbl, fmt: d.fmt }; },
+    get: (a) => pval(a[1]),
+    set: (a, v) => { const z = Zsel(), d = P[a[1]]; if (!z || !d) return; if (d.set) d.set(z, v); else z[a[1]] = v; save(); }
+  });
+  // [TRANCHE] mêmes réglages que smp: (le pad/slice choisi), avec des libellés courts pour les molettes du SMC
+  CTRL.ext('pad', {
+    meta: (a) => { const d = P[a[1]]; if (!d) return null; return { type: d.type, min: d.min, max: d.max, def: d.def, lbl: d.lbl, fmt: d.fmt }; },
     get: (a) => pval(a[1]),
     set: (a, v) => { const z = Zsel(), d = P[a[1]]; if (!z || !d) return; if (d.set) d.set(z, v); else z[a[1]] = v; save(); }
   });
@@ -158,7 +173,7 @@ const SAMPLER = (() => {
       else if (n === 'taille') e.n = +a | 0;
       else if (n === 'banque') { e.bank = a === '+1' ? (e.bank + 1) % 4 : a === '-1' ? (e.bank + 3) % 4 : clamp(+a | 0, 0, 3); if (e.n < 8) e.sel = e.bank * 16 + (e.sel & 15); }
       else if (n === 'piste') e.track = clamp(+a | 0, 4, 7);
-      // [TRANCHES 10 ms] bascule le mode de découpe de la piste ÉCHANTILLONS : PADS ⇄ TRANCHES
+      // [TRANCHES] bascule le mode de découpe de la piste ÉCHANTILLONS : PADS ⇄ TRANCHES
       else if (n === 'tranches') {
         const k0 = kvT(); if (!k0) return;
         // [REGROUPE] un seul moteur : la piste passe en ÉCHANTILLONS si elle jouait autre chose
@@ -166,7 +181,7 @@ const SAMPLER = (() => {
         const kv = kvT(), v = (kv.p.tranches | 0) ? 0 : 1;
         TB.setParam(e.track, 'tranches', v); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
         const has = !!(kv.p.bank && typeof SMP !== 'undefined' && SMP.get(kv.p.bank));
-        toast('T' + (e.track + 1) + (v ? ' · TRANCHES 10 ms · CLAVIER DEPUIS ' + nomN(kv.root | 0) + (has ? '' : ' · CHOISIR UN SAMPLE DANS LE DOSSIER') : ' · PADS'));
+        toast('T' + (e.track + 1) + (v ? ' · TRANCHES · CLAVIER DEPUIS ' + nomN(kv.root | 0) + (has ? '' : ' · CHOISIR UN SAMPLE DANS LE DOSSIER') : ' · PADS'));
       }
       // banque du pad choisi : DÉCLENCHEMENT (NOTE, VÉLOCITÉ, HASARD, SUIVANT) et MONO
       else if (n === 'trig' || n === 'mono') { const B = Bsel(); if (!B) return; if (n === 'trig') B.trig = clamp(+a | 0, 0, 3); else B.mono = B.mono ? 0 : 1; save(e.sel >> 4);
@@ -190,7 +205,7 @@ const SAMPLER = (() => {
       if (n === 'taille') return 'SAMPLER · MATRICE ' + a + ' × ' + a;
       if (n === 'banque') return 'SAMPLER · BANQUE ' + (a === '+1' ? 'SUIVANTE' : a === '-1' ? 'PRÉCÉDENTE' : BK[+a | 0]);
       if (n === 'piste') return 'SAMPLER · PISTE T' + ((+a | 0) + 1);
-      if (n === 'tranches') return 'SAMPLER · MODE TRANCHES 10 ms';
+      if (n === 'tranches') return 'SAMPLER · MODE TRANCHES';
       if (n === 'jouer') return 'SAMPLER · JOUER LA BANQUE SUR LA PISTE';
       if (n === 'trig') return 'SAMPLER · DÉCLENCHEMENT ' + (SMP.TRIG[+a | 0] || '');
       if (n === 'mono') return 'SAMPLER · BANQUE MONO / POLY';
@@ -264,15 +279,16 @@ const SAMPLER = (() => {
       el.append(h('span', { class: 'kit-k' }, 'TRANSPOSER'), KIT.boutons([{ n: '−1', id: 'transp:-1', tap: () => CTRL.fire('transp:-1') }, { n: '+1', id: 'transp:+1', tap: () => CTRL.fire('transp:+1') }, { n: '0', id: 'transp:0', tap: () => CTRL.fire('transp:0') }]).el, v);
       return { el, sync() { const t = TB.transpose.get(), T = TB.tonal.get(), kv = kvT(), R = kv.mr == null ? T.root | 0 : kv.mr; KIT.txt(v, (t > 0 ? '+' : '') + t + ' DT' + (T.on ? ' · ' + TB.tonal.NOTES[((R + t) % 12 + 12) % 12] + ' ' + TB.tonal.SCALES[T.sc].n.toUpperCase() : '')); } }; };
 
-    // ---------- [SAMPLER SLICE] matrice des tranches de 10 ms + dossier de samples ----------
+    // ---------- [SAMPLER SLICE] matrice des tranches + dossier de samples ----------
     // Le haut de la vue 1 (forme d'onde) devient une matrice de tranches ; le dossier de samples se place
     // entre cette matrice et la matrice de pads. Tout reste invisible hors mode piste SAMPLER SLICE.
     const mS = KIT.matrice({
       n: () => 8,
       etat: (k) => { const s = sliceState(); return { plein: k < s.count, sel: k === s.slice, joue: false, nom: String(k + 1) }; },
       down: (k) => { const s = sliceState(); if (k >= s.count) return; const i = E().track, kv = kvT(); TB.setParam(i, 'slice', k);
-        // [TRANCHES 10 ms] toucher une tranche la joue (clavier chromatique : racine + n° de tranche)
-        if (kv && kv.type === 'sample') { const nt = (kv.root | 0) + k; try { TB.noteOn(i, nt, 0.9); setTimeout(() => { try { TB.noteOff(i, nt); } catch (e) { /* rien */ } }, 70); } catch (e) { /* rien */ } }
+        // [TRANCHES] toucher une tranche la joue (clavier chromatique : racine + n° de tranche) ;
+        // même geste pour l'ancien module SAMPLER SLICE (type 'slice'), qui garde ses projets.
+        if (kv && (kv.type === 'sample' || kv.type === 'slice')) { const nt = (kv.root | 0) + k; try { TB.noteOn(i, nt, 0.9); setTimeout(() => { try { TB.noteOff(i, nt); } catch (e) { /* rien */ } }, 70); } catch (e) { /* rien */ } }
         TB.commit(); TB.save(); CTRL.emit('state', 'kit'); },
       up: () => {}
     });
@@ -347,8 +363,8 @@ const SAMPLER = (() => {
     const t2 = h('div', { class: 'kit-t' });
     const pisteP = KIT.puces([4, 5, 6, 7].map((i) => ({ n: 'T' + (i + 1), v: i, id: 'ech:piste:' + i })), () => E().track, (v) => CTRL.fire('ech:piste:' + v));
     const jouer = KIT.boutons([{ n: 'JOUER SUR LA PISTE', id: 'ech:jouer', tap: () => CTRL.fire('ech:jouer'), on: () => linkedTo(E().sel >> 4) }]);
-    // [TRANCHES 10 ms] mode de découpe du moteur ÉCHANTILLONS : la matrice des tranches remplace la forme d'onde
-    const trancheB = KIT.boutons([{ n: 'TRANCHES 10 ms', id: 'ech:tranches', tap: () => CTRL.fire('ech:tranches'), on: () => { const kv = kvT(); return !!(kv && kv.type === 'sample' && (kv.p.tranches | 0) === 1); } }]);
+    // [TRANCHES] mode de découpe du moteur ÉCHANTILLONS : la matrice des tranches remplace la forme d'onde
+    const trancheB = KIT.boutons([{ n: 'TRANCHES', id: 'ech:tranches', tap: () => CTRL.fire('ech:tranches'), on: () => { const kv = kvT(); return !!(kv && kv.type === 'sample' && (kv.p.tranches | 0) === 1); } }]);
     const lectP = KIT.puces(LECT.map((n, k) => ({ n, v: k, id: 'ech:lecture:' + k })), () => { const z = Zsel(); return z ? (z.md != null ? z.md : (z.lp ? 2 : 1)) : -1; }, (v) => CTRL.fire('ech:lecture:' + v));
     const lectB = KIT.boutons([{ n: 'PING-PONG', id: 'ech:pp', tap: () => CTRL.fire('ech:pp'), on: () => { const z = Zsel(); return !!(z && z.pp); } },
       { n: 'PLAY THRU', id: 'ech:thru', tap: () => CTRL.fire('ech:thru'), on: () => { const z = Zsel(); return !!(z && z.thru); } }]);
@@ -512,7 +528,7 @@ const SAMPLER = (() => {
         if (ST.jeu && ST.jeu.mapAuto && jeu.melodique()) { const kv = kvT(), b = banks()[e.sel >> 4]; if (b && kv.type === 'sample' && ((kv.p.smp | 0) !== (e.sel & 15) || kv.p.bank !== b.id)) { TB.setParam(e.track, 'bank', b.id); TB.setParam(e.track, 'smp', e.sel & 15); } }
         if (v === 1) {
           o1.sync(); j1.sync(); m1.sync(); mS.sync(); dossier.sync();
-          if (sm) { const sl = sliceState(), kv = kvT(); KIT.txt(sliceT, 'TRANCHES 10 ms · ' + (sl.ent ? '#' + (sl.slice + 1) + ' / ' + sl.count + ' · ' + String(sl.ent.label).toUpperCase().slice(0, 18) : 'AUCUN ÉCHANTILLON') + (kv && kv.type === 'sample' && sl.count ? ' · CLAVIER ' + nomN((kv.root | 0) + sl.slice) : '')); }
+          if (sm) { const sl = sliceState(), kv = kvT(); KIT.txt(sliceT, 'TRANCHES · ' + (sl.ent ? '#' + (sl.slice + 1) + ' / ' + sl.count + ' · ' + String(sl.ent.label).toUpperCase().slice(0, 18) : 'AUCUN ÉCHANTILLON') + (kv && kv.type === 'sample' && sl.count ? ' · CLAVIER ' + nomN((kv.root | 0) + sl.slice) : '')); }
         }
         else if (v === 3) { o3.sync(); m3.sync(); kb3.sync(); tr3.sync(); syncNotes(); KIT.txt(acTitre, 'ACCORDAGE · PISTE ' + (e.track + 1) + ' ' + TB.NAMES[e.track]); }
         else if (v === 5) {

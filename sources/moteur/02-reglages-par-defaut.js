@@ -41,17 +41,17 @@ function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:
  p:Object.assign({tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,velb:0,pan:0,cutoff:1,drive:0,send:0,level:.8},p)};}
 function synthDef(kind,root,mix){return{type:kind,root,mix:Object.assign({drive:0,send:0,level:.7},mix),p:DEFS[kind](),fx:fxDef()};}
 const defKit=()=>({v:[
- synthDef('fm',48,{drive:.1,send:.15,level:.7}),
- synthDef('voix',57,{send:.25,level:.65}),
- synthDef('acid',36,{drive:.2,send:.1,level:.65}),
- synthDef('bassline',36,{drive:.1,send:.15,level:.7}),
+ drumDef('fold',0,0,{tune:.2,decay:.4,p1:.25,p2:.55,click:.25,punch:.55,pcurve:.35,sat:.25,var:.08,cutoff:.9,drive:.08,send:0,level:.8}),
+ drumDef('complex',0,0,{tune:.35,decay:.4,p1:.25,p2:.45,click:.15,punch:.15,pcurve:.55,sat:.1,noise:.03,ndec:.25,ncol:.6,cutoff:.85,drive:.05,send:.05,level:.75}),
+ drumDef('reso',0,0,{tune:.48,decay:.35,p1:.55,p2:.35,click:.2,punch:.25,pcurve:.5,sat:.12,noise:.4,ndec:.24,ncol:.68,cutoff:.9,drive:.05,send:.08,level:.8}),
+ drumDef('achat',0,0,{tune:.8,decay:.2,click:.55,p1:.8,p2:.35,noise:.15,ndec:.2,ncol:.7,sat:.05,var:.12,cutoff:.9,drive:0,send:.05,level:.75}),
  synthDef('nappe',60,{send:.4,level:.55}),
  synthDef('animal',72,{send:.3,level:.55}),
  synthDef('tts',48,{send:.2,level:.7}),
  synthDef('fm',60,{drive:.1,send:.1,level:.6})],
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
- lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,5,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
+ lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,3,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
  // [ENVOIS] au démarrage, les huit pistes sont en DIRECT : les effets globaux (delay BBD, réverb master, effets de jeu)
  // ne reçoivent rien tant qu'on ne monte pas leur envoi. Seule la ligne RETOURS part aux effets de jeu.
  pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
@@ -68,4 +68,4 @@ function demoPat(){const p=newPat(),on=(t,i,o={})=>Object.assign(p.t[t].s[i],{on
  [[0,0],[3,0],[6,12],[8,0],[11,7],[14,10]].forEach(([i,n])=>on(5,i,{nt:n,acc:i%8==0?1:0,gt:.8}));
  on(6,9,{pr:2,gt:4});on(7,0,{nt:0,gt:7.5});on(7,8,{nt:5,gt:7.5});
  p.shuf=.12;p.grv=.35;return p;}
-let S={bpm:120,quant:0,kit:defKit(),pat:demoPat(),midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},bank:null,slot:-1,bankNew:0};
+let S={bpm:120,quant:0,kit:defKit(),pat:demoPat(),midi:{mode:0,target:4,drumCh:10,pbr:2,vcurve:1,zone:1,zb:36},bank:null,slot:-1,bankNew:0,fcurve:0};
