@@ -781,6 +781,16 @@ canvas.pat { display: block; width: 216px; height: 216px; }
 .ed-info { position: absolute; left: 10px; top: 8px; right: 104px; font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(var(--amb-rgb),.6); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; }
 .ed-gh button { cursor: pointer; touch-action: none; }
 .ed-gh button.lcdt { background: transparent; border: 1px solid rgba(var(--amb-rgb),.45); border-radius: 2px; padding: 1px 6px; }   /* « 16 PAS » : plus de fond gris de bouton */
+/* [PADS PAR PAGE] sélecteur de pads au-dessus de la matrice sample (16/32/64 + pages 1/4, 1/2) */
+.mat-ctl { display: none; align-items: center; gap: 5px; flex: none; min-width: 0; }
+.mat-ctl.on { display: flex; }
+.mat-k { font: 700 9px var(--lbl, monospace); letter-spacing: .05em; color: var(--amb); opacity: .75; }
+.mat-seg, .mat-pg { display: flex; align-items: center; gap: 2px; }
+.mat-pg.hide { display: none; }
+.mat-b { min-width: 24px; height: 18px; padding: 0 4px; font: 700 10px var(--lbl, monospace); line-height: 1; color: var(--amb); background: transparent; border: 1px solid rgba(var(--amb-rgb), .45); border-radius: 2px; cursor: pointer; touch-action: none; }
+.mat-b.on { background: var(--amb); color: #140c05; border-color: var(--amb); }
+.mat-b:disabled { opacity: .3; }
+.mat-l { min-width: 26px; text-align: center; font: 600 10px var(--lcd, monospace); color: var(--amb); }
 
 /* [iPad] app native : pas de mélange de calques, pas d'animation permanente, pas de fondu au toucher (craquements audio) */
 .ios *, .ios *::before, .ios *::after { mix-blend-mode: normal !important; transition: none !important; }

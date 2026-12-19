@@ -181,7 +181,7 @@ const SAMPLER = (() => {
         const kv = kvT(), v = (kv.p.tranches | 0) ? 0 : 1;
         TB.setParam(e.track, 'tranches', v); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
         const has = !!(kv.p.bank && typeof SMP !== 'undefined' && SMP.get(kv.p.bank));
-        toast('T' + (e.track + 1) + (v ? ' · TRANCHES · CLAVIER DEPUIS ' + nomN(kv.root | 0) + (has ? '' : ' · CHOISIR UN SAMPLE DANS LE DOSSIER') : ' · PADS'));
+        toast('T' + (e.track + 1) + (v ? ' · TRANCHES · CLAVIER DEPUIS ' + nomN(SMP.PADN) + (has ? '' : ' · CHOISIR UN SAMPLE DANS LE DOSSIER') : ' · PADS'));
       }
       // banque du pad choisi : DÉCLENCHEMENT (NOTE, VÉLOCITÉ, HASARD, SUIVANT) et MONO
       else if (n === 'trig' || n === 'mono') { const B = Bsel(); if (!B) return; if (n === 'trig') B.trig = clamp(+a | 0, 0, 3); else B.mono = B.mono ? 0 : 1; save(e.sel >> 4);
@@ -286,9 +286,9 @@ const SAMPLER = (() => {
       n: () => 8,
       etat: (k) => { const s = sliceState(); return { plein: k < s.count, sel: k === s.slice, joue: false, nom: String(k + 1) }; },
       down: (k) => { const s = sliceState(); if (k >= s.count) return; const i = E().track, kv = kvT(); TB.setParam(i, 'slice', k);
-        // [TRANCHES] toucher une tranche la joue (clavier chromatique : racine + n° de tranche) ;
+        // [TRANCHES] toucher une tranche la joue (clavier chromatique depuis DO2 : DO2 + n° de tranche) ;
         // même geste pour l'ancien module SAMPLER SLICE (type 'slice'), qui garde ses projets.
-        if (kv && (kv.type === 'sample' || kv.type === 'slice')) { const nt = (kv.root | 0) + k; try { TB.noteOn(i, nt, 0.9); setTimeout(() => { try { TB.noteOff(i, nt); } catch (e) { /* rien */ } }, 70); } catch (e) { /* rien */ } }
+        if (kv && (kv.type === 'sample' || kv.type === 'slice')) { const nt = (kv.type === 'sample' ? SMP.PADN : (kv.root | 0)) + k; try { TB.noteOn(i, nt, 0.9); setTimeout(() => { try { TB.noteOff(i, nt); } catch (e) { /* rien */ } }, 70); } catch (e) { /* rien */ } }
         TB.commit(); TB.save(); CTRL.emit('state', 'kit'); },
       up: () => {}
     });
@@ -528,7 +528,7 @@ const SAMPLER = (() => {
         if (ST.jeu && ST.jeu.mapAuto && jeu.melodique()) { const kv = kvT(), b = banks()[e.sel >> 4]; if (b && kv.type === 'sample' && ((kv.p.smp | 0) !== (e.sel & 15) || kv.p.bank !== b.id)) { TB.setParam(e.track, 'bank', b.id); TB.setParam(e.track, 'smp', e.sel & 15); } }
         if (v === 1) {
           o1.sync(); j1.sync(); m1.sync(); mS.sync(); dossier.sync();
-          if (sm) { const sl = sliceState(), kv = kvT(); KIT.txt(sliceT, 'TRANCHES · ' + (sl.ent ? '#' + (sl.slice + 1) + ' / ' + sl.count + ' · ' + String(sl.ent.label).toUpperCase().slice(0, 18) : 'AUCUN ÉCHANTILLON') + (kv && kv.type === 'sample' && sl.count ? ' · CLAVIER ' + nomN((kv.root | 0) + sl.slice) : '')); }
+          if (sm) { const sl = sliceState(), kv = kvT(); KIT.txt(sliceT, 'TRANCHES · ' + (sl.ent ? '#' + (sl.slice + 1) + ' / ' + sl.count + ' · ' + String(sl.ent.label).toUpperCase().slice(0, 18) : 'AUCUN ÉCHANTILLON') + (kv && kv.type === 'sample' && sl.count ? ' · CLAVIER ' + nomN(SMP.PADN + sl.slice) : '')); }
         }
         else if (v === 3) { o3.sync(); m3.sync(); kb3.sync(); tr3.sync(); syncNotes(); KIT.txt(acTitre, 'ACCORDAGE · PISTE ' + (e.track + 1) + ' ' + TB.NAMES[e.track]); }
         else if (v === 5) {

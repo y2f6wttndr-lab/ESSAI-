@@ -70,7 +70,7 @@
   }
   function midiOff(i, note, t, c) { const L = MV[i]; for (let k = L.length - 1; k >= 0; k--) if (note == null || L[k].note === note) { midiMsg(false, L[k], 0, t, c); L.splice(k, 1); } }
   // [TRANCHES] même moteur que les pads, mais chaque touche joue une tranche du sample chargé :
-  // la note racine de la piste (kv.root) joue la tranche 1, la suivante la tranche 2, etc. (64 tranches au plus).
+  // le clavier part de DO2 (PADN = 36) : cette note joue la tranche 1, la suivante la tranche 2, etc. (64 tranches au plus).
   // Découpe du script CHOP : 'transitoires' (RMS > 0,35 sur des fenêtres de 10 ms, anti-doublon de 50 ms)
   // ou 'grille' (N parts égales). Les bornes sont en secondes, recalculées pour chaque buffer et mémorisées.
   function detectTransients(buf, threshold = 0.35) {
@@ -117,8 +117,11 @@
   function playSlice(i, note, vel, t, A) {
     const c = A.ctx, G = A.G; if (!c || !G) return null;
     const kv = A.S.kit.v[i], p = kv.p, si = sliceInfo(kv, p); if (!si) return null;
-    const idx = (note | 0) - (kv.root | 0);
+    const idx = (note | 0) - PADN;
     if (idx < 0 || idx >= si.count) return null;
+    // [TRANCHE JOUÉE] en jeu réel, la tranche déclenchée devient la tranche choisie de la piste :
+    // le graphe des tranches et son cadre la mettent ainsi en évidence pendant qu'elle sonne.
+    if (!(typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext)) p.slice = idx;
     const L = vl(c, i), poly = Math.max(1, p.poly | 0);
     while (L.length >= poly) { const o = L.shift(); release(o, t, 0.006); }
     if (!(typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext)) {

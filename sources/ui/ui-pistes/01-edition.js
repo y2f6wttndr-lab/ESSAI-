@@ -333,7 +333,7 @@
         sortir(UI.screens && UI.screens.reglages, p4regBox, 'p4-embed');
         sortir(UI.screens && UI.screens.effets, p4fxBox, 'p4-embed-fx');
         sortir(UI.screens && UI.screens.sampler, p4padsBox, 'p4-embed-pads');
-        projInfo.append(tfx, pageCtl, fx); edPages.append(xyB); head.append(chip, projT, edPages);
+        projInfo.append(tfx, pageCtl, fx); edPages.append(xyB); head.append(chip, projT, matCtl, edPages);
         left.append(head, edImg, vide); ghRow.append(gh); mid.append(ghRow, pat); grid.append(...knobs, kaoss);
         p4.remove(); inner.append(left, mid, grid);
       }

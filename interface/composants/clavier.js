@@ -16,17 +16,28 @@ KIT.clavier = (o) => {
   const WHITE = [0, 2, 4, 5, 7, 9, 11], N = () => TB.tonal.NOTES;
   const nom = (n) => N()[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   // [PADS/TRANCHES] piste ÉCHANTILLONS à tranches fixes : le clavier part du pad A1 (note 36) pour une banque
-  // de pads, ou de la racine de la piste (note racine + k = tranche k) ; les autres pistes gardent l'octave choisie.
+  // de pads, ou de DO2 (note 36) pour les tranches (DO2 + k = tranche k) ; les autres pistes gardent l'octave choisie.
   const base = () => {
     const i = o.piste(), kv = i != null && ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
     if (kv && kv.type === 'sample' && typeof SMP !== 'undefined' && SMP.get) {
       const B = SMP.get(kv.p.bank);
       if (B) {
-        if ((kv.p.tranches | 0) === 1) return clamp(kv.root | 0, 0, 96);
-        if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(kv.root | 0, 0, 96) : 48 + 12 * (ST.kbOct | 0));
+        if ((kv.p.tranches | 0) === 1) return clamp(SMP.PADN, 0, 96);
+        if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(SMP.PADN, 0, 96) : 48 + 12 * (ST.kbOct | 0));
       }
     }
     return 48 + 12 * (ST.kbOct | 0);
+  };
+  // [PAGES DE PADS] en tranches, la page de la matrice décale le clavier : DO2 joue la première case de la page.
+  const pageTranches = (kv) => {
+    if (!kv || kv.type !== 'sample') return 0;
+    const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
+    const tranches = (p.tranches | 0) === 1 || ((p.map | 0) === 1 && B && B.zones && B.zones.length === 1 && !B.pads);
+    if (!tranches) return 0;
+    const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
+    const np = [16, 32, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
+    const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
+    return pg * np;
   };
   // couleurs du clavier : NOTE = une couleur fixe par demi-ton ; ACCORD = la couleur de l'accord tenu
   const COUL = ['note', 'accord', 'classique'];
@@ -92,7 +103,7 @@ KIT.clavier = (o) => {
   const keyAt = (x, y) => { const t = document.elementFromPoint(x, y); const k = t && t.closest && t.closest('.kit-key'); return k && kb.contains(k) ? +k.dataset.off : null; };
   function start(pid, off, y) {
     if (!TB.ctx || off == null) return;
-    const i = o.piste(), kv = ETAT.kit.v[i], raw = base() + off, n = TB.tonal.get().on && !TB.tonal.fixe(i) ? TB.tonal.snap(raw, kv.mr) : raw;
+    const i = o.piste(), kv = ETAT.kit.v[i], raw = base() + off + pageTranches(kv), n = TB.tonal.get().on && !TB.tonal.fixe(i) ? TB.tonal.snap(raw, kv.mr) : raw;
     const r = kb.getBoundingClientRect(), vel = clamp(0.55 + 0.45 * (y - r.top) / Math.max(1, r.height), 0.3, 1);
     let rec = null;
     if (TB.KIND[i] === 'drum') { TB.hit(i, vel, n - 60); CTRL.record(i, n, vel); }

@@ -226,6 +226,12 @@
     };
     const cubeListPanel = (slot, W, H, rows, title) => {
       const head = title || 'PARAMÈTRES';
+      // [TRANCHE JOUÉE] la tranche déclenchée (clavier, MIDI, séquenceur, matrice) met à jour p.slice :
+      // la carte suit ce changement pour que le graph et les propriétés montrent la tranche qui sonne.
+      const kvSel = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[ST.sel] : null;
+      if (cubeCard && cubeCard.i === ST.sel && kvSel && kvSel.p) {
+        const pv = kvSel.p.slice | 0; if ((cubeCard.k | 0) !== pv) cubeCard.k = pv;
+      }
       // [CADRE] le graphe du sample suit la tranche touchée dans la matrice (cubeCard), même avant que p.slice change
       const g = cubeSampleGraph(ST.sel, cubeCard && cubeCard.i === ST.sel ? cubeCard.k : null);
       const gsb = g && g.bounds && g.bounds[g.sel];

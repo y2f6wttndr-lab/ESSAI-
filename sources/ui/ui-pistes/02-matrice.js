@@ -468,6 +468,22 @@
         // [COULEUR D'ÉCRAN] le cadre de la matrice suit le thème : on la redessine dès que la couleur change
         if (seenEcran !== ST.ecran) { seenEcran = ST.ecran; patSig = ''; }
         drawEnv(); drawPat();
+        // [PADS PAR PAGE] le sélecteur n'apparaît que quand la matrice sample à plat est affichée
+        {
+          const on = !p4on && !!(flatPadState() || flatSliceState());
+          if (on !== matOn) { matOn = on; matCtl.classList.toggle('on', on); projT.style.display = on ? 'none' : ''; }
+          const np = matPadsCount(), pages = matPadPages(np), pg = matPadPage(np), ms = np + '|' + pg;
+          if (ms !== matSig) {
+            matSig = ms;
+            matPadBtns.forEach((b) => b.classList.toggle('on', (+b.textContent) === np));
+            matPgT.textContent = (pg + 1) + '/' + pages;
+            matPg.classList.toggle('hide', pages <= 1);
+            matPgL.disabled = pg <= 0; matPgR.disabled = pg >= pages - 1;
+          }
+          // la piste suit la première case de la page de pads : DO2 (note 36) joue cette case
+          if (on) { const bk = ST.sel + '|' + ms; if (bk !== matBankKey) { matBankKey = bk; matSyncBank(); } }
+          else matBankKey = '';
+        }
         if (!p4on && (!document.body.classList.contains('leger') || fr % 2 === 0)) drawCube(performance.now());   // [ÉCRAN 3D] cube + plan démasqué, dans l'écran gauche
         { const kv2 = ETAT.kit.v[ST.sel], G = TB.motif.get(ST.sel), sl = TB.bank.slot, pd = TB.bank.pending;
           const t = String(kv2.preset || kv2.style || TB.NAMES[ST.sel]).toUpperCase() + (ST.edLay ? ' · COUCHE ' + (ST.edLay + 1) : '') + ' · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · MÉM. ' + ((G.slot | 0) + 1) + (G.chainOn ? ' · CHAÎNE ' + (G.pos + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/64';

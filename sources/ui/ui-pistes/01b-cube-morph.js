@@ -5,6 +5,72 @@
       return (typeof SMP !== 'undefined' && SMP.sliceBounds) ? SMP.sliceBounds(buf, p).length
         : Math.max(1, Math.min(64, Math.ceil(buf.length / (buf.sampleRate * 0.01))));
     }
+    // [PADS PAR PAGE] la matrice sample 8 × 8 montre N pads/tranches par page (16, 32 ou 64) :
+    // une case = un pad/slice, dans l'ordre (case 1 = pad/slice 1 de la page) ; la page choisit le
+    // groupe de N (en mode 16 : page 1/4 = 16 premiers, 2/4 = suivant 16, 3/4, 4/4).
+    const MATPADS = [16, 32, 64];
+    const matPadsCount = () => { const v = ST.matPads | 0; return MATPADS.indexOf(v) >= 0 ? v : 64; };
+    const matPadPages = (n) => 64 / n;
+    const matPadPage = (n) => { const pages = 64 / n; return Math.max(0, Math.min(pages - 1, ST.matPage | 0)); };
+    // [GRILLE DES PADS] chaque pad de la page est un bloc de cases (4 cases = carré 2 × 2 en mode 16,
+    // 2 cases en mode 32, 1 case en mode 64) ; les blocs se lisent dans l'ordre (pad 1 en haut à gauche,
+    // puis à droite, puis rangée suivante), donc les slices/pads gardent leur ordre.
+    function matTiling(n) {
+      const area = 64 / n;
+      let best = { bc: area, br: 1, d: 99 };
+      for (let bc = 1; bc <= 8; bc++) if (8 % bc === 0) {
+        for (let br = 1; br <= 8; br++) if (8 % br === 0 && bc * br === area) {
+          const d = Math.abs(bc - br);
+          if (d < best.d) best = { bc, br, d };
+        }
+      }
+      return best;
+    }
+    // [CARRÉS COLORÉS] une teinte distincte par pad/bloc de la page, dans l'ordre :
+    // chaque page déploie tout le cercle des teintes (16, 32 ou 64 couleurs).
+    function matPadColor(g, n) {
+      return 'hsl(' + Math.round((g | 0) * 360 / n) + ', 88%, 58%)';
+    }
+    // [PADS PAR PAGE] quand on change de page de pads, la piste suit la banque de la première case
+    // de la page : le clavier (DO2 = note 36) joue alors la première case de la matrice affichée.
+    function matSyncBank() {
+      const np = matPadsCount(), page = matPadPage(np);
+      const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1) return;
+      if (typeof PADS === 'undefined' || !PADS.banks) return;
+      const bi = (page * np) >> 4, B = PADS.banks[bi]; if (!B) return;
+      if (ST.ech && typeof ST.ech === 'object') ST.ech.bank = bi;
+      if (kv.p.bank !== B.id) { TB.setParam(i, 'bank', B.id); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit'); }
+    }
+    // [PADS PAR PAGE] barre de sélection au-dessus de la matrice sample : 16, 32 ou 64 pads par page,
+    // et sélecteur de pages (16 pads = 4 pages, 32 pads = 2 pages, 64 pads = 1 page).
+    function matCtlBuild() {
+      const el = h('div', { class: 'mat-ctl', 'aria-label': 'Pads par page de la matrice sample' });
+      const seg = h('div', { class: 'mat-seg' });
+      const btns = [16, 32, 64].map((v) => {
+        const b = h('button', { class: 'mat-b', 'aria-label': v + ' pads par page' }, String(v));
+        press(b, { tap: () => {
+          // la page affichée suit le pad choisi : passer de 64 à 16 pads garde le pad courant visible
+          const st = flatPadState() || flatSliceState();
+          ST.matPads = v;
+          ST.matPage = st ? Math.max(0, Math.min(matPadPages(v) - 1, Math.floor((st.sel | 0) / v))) : 0;
+          matSyncBank();
+          CTRL.saveSoon();
+        } });
+        seg.append(b); return b;
+      });
+      const pgL = h('button', { class: 'mat-b', 'aria-label': 'Page de pads précédente' }, '◀');
+      const pgT = h('span', { class: 'mat-l' }, '1/1');
+      const pgR = h('button', { class: 'mat-b', 'aria-label': 'Page de pads suivante' }, '▶');
+      const pg = h('div', { class: 'mat-pg' }, pgL, pgT, pgR);
+      el.append(h('span', { class: 'mat-k' }, 'PADS'), seg, pg);
+      press(pgL, { tap: () => { const np = matPadsCount(), pages = matPadPages(np); ST.matPage = (matPadPage(np) - 1 + pages) % pages; matSyncBank(); CTRL.saveSoon(); } });
+      press(pgR, { tap: () => { const np = matPadsCount(), pages = matPadPages(np); ST.matPage = (matPadPage(np) + 1) % pages; matSyncBank(); CTRL.saveSoon(); } });
+      return { el, btns, pg, pgL, pgT, pgR };
+    }
+    const matUi = matCtlBuild(), matCtl = matUi.el, matPadBtns = matUi.btns, matPg = matUi.pg, matPgL = matUi.pgL, matPgT = matUi.pgT, matPgR = matUi.pgR;
+    head.insertBefore(matCtl, edPages);
+    let matOn = false, matSig = '', matBankKey = '';
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -73,18 +139,22 @@
       const n = Math.max(0, Math.min(bounds.length - 1, k | 0)), sb = bounds[n] || { a: 0, b: S.buf.duration || 0 };
       const sec = (v) => { v = +v || 0; return v < 1 ? Math.round(v * 1000) + ' MS' : v.toFixed(2).replace('.', ',') + ' S'; };
       const NOTES = (typeof TB !== 'undefined' && TB.tonal && TB.tonal.NOTES) || ['DO', 'DO#', 'RÉ', 'RÉ#', 'MI', 'FA', 'FA#', 'SOL', 'SOL#', 'LA', 'LA#', 'SI'];
-      const nt = (kv.root | 0) + n, nom = NOTES[((nt % 12) + 12) % 12] + (Math.floor(nt / 12) - 1);
+      const nt = ((typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0) + n, nom = NOTES[((nt % 12) + 12) % 12] + (Math.floor(nt / 12) - 1);
       const label = String((B.name || 'BANQUE') + ' · ' + ((z && z.n) || 'SON')).toUpperCase();
       return [['T1 · TRANCHE', '#' + (n + 1) + ' / ' + bounds.length], ['T2 · NOTE', nom], ['T3 · DÉBUT', sec(sb.a)],
         ['T4 · FIN', sec(sb.b)], ['T5 · DURÉE', sec(sb.b - sb.a)], ['T6 · MODE', (p.smode | 0) === 1 ? 'GRILLE' : 'TRANSITOIRES'],
         ['T7 · ÉCHANTILLON', label], ['T8 · PISTE', 'T' + (i + 1)]];
     }
     function drawFlatSliceMatrix(c, s, W, H, a) {
-      // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes,
-      // cases teintées/encadrées pour les tranches disponibles (comme la longueur de la matrice des pas),
-      // cases éteintes au-delà, tranche courante pleine en blanc (comme la tête de lecture).
+      // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes.
+      // [CARRÉS COLORÉS] chaque pad/slice disponible est un bloc de cases de sa propre couleur, dans l'ordre ;
+      // le pad courant est plein en blanc (comme la tête de lecture), les pads vides restent éteints.
+      // [PADS PAR PAGE] en mode 16 (ou 32) la page affiche 16 (ou 32) pads, chacun sur 4 (ou 2) cases :
+      // 16 pads = 4 pages de carrés 2 × 2 ; la page choisit le groupe de 16 pads.
       // La grille carrée prend toute la hauteur disponible de la colonne (même taille que la matrice de droite).
-      const A = a == null ? 1 : a, n = 8, col = ROWC[s.i] || '#FFC56A';
+      const A = a == null ? 1 : a, n = 8;
+      const np = matPadsCount(), page = matPadPage(np);
+      const tl = matTiling(np), pcols = 8 / tl.bc;
       const side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
       const cell = (side - gap * 7) / n, halo = 5 * u;
       const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
@@ -93,16 +163,16 @@
       // [FOND] pas de fond plein : la matrice des tranches laisse voir le fond de l'écran / du cube
       c.globalAlpha = A;
       for (let k = 0; k < 64; k++) {
-        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap), inL = s.full ? !!s.full[k] : k < s.count, here = inL && k === s.sel;
+        const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
+        const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
+        const inL = s.full ? !!s.full[idx] : idx < s.count, here = inL && idx === s.sel;
+        const col = matPadColor(g, np);
         if (inL) {
-          // matrice des pads : chaque son assigné remplit sa case en blanc ; matrice des tranches : teinte du pas
-          c.globalAlpha = s.full ? A * (here ? 1 : 0.82) : A;
-          c.fillStyle = s.full ? '#FFFFFF' : (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09');
+          // case du pad disponible : couleur de son pad ; pad courant : blanc avec halo
+          if (here) { c.globalAlpha = A * 0.35; c.fillStyle = col; c.fillRect(x - halo, y - halo, cell + halo * 2, cell + halo * 2); }
+          c.globalAlpha = here ? A : A * (s.full ? 0.82 : 1);
+          c.fillStyle = here ? '#FFFFFF' : col;
           c.fillRect(x, y, cell, cell);
-        }
-        if (here) {
-          c.globalAlpha = A * 0.35; c.fillStyle = col; c.fillRect(x - halo, y - halo, cell + halo * 2, cell + halo * 2);
-          c.globalAlpha = A; c.fillStyle = '#FFFFFF'; c.fillRect(x, y, cell, cell);
         }
         c.globalAlpha = A; c.lineWidth = (here ? 4 : 2) * u;
         c.strokeStyle = here ? '#FFF2D6' : inL ? CTRL.rgba('.38') : CTRL.rgba('.12');
@@ -111,7 +181,7 @@
       c.restore();
     }
     // [TRANCHES · ASSIGNATION] chaque case k de la matrice (0–63) est la tranche k+1 : elle est
-    // assignée à la note racine + k du clavier de la piste. Toucher une case la choisit (p.slice) et la
+    // assignée à DO2 + k sur le clavier (PADN = 36). Toucher une case la choisit (p.slice) et la
     // joue, glisser d'une case à l'autre enchaîne les tranches ; au-delà du nombre de tranches, rien.
     // Retourne la case sous (lx, ly) pour la matrice dessinée par drawFlatSliceMatrix, sinon -1.
     function flatSliceCellAt(lx, ly, W, H, count, full) {
@@ -121,8 +191,10 @@
       if (q < 0 || r < 0 || q >= n || r >= n) return -1;
       // le jeu entre les cases ne déclenche rien (même règle que les cellules de la matrice des pas)
       if (lx - x0 - q * (cell + gap) > cell || ly - y0 - r * (cell + gap) > cell) return -1;
-      const k = r * n + q;
-      return full ? (full[k] ? k : -1) : k < count ? k : -1;
+      // [PADS PAR PAGE] la case appartient au bloc (pad) de la page : 4 cases = 1 pad en mode 16
+      const np = matPadsCount(), page = matPadPage(np), tl = matTiling(np), pcols = 8 / tl.bc;
+      const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
+      return full ? (full[idx] ? idx : -1) : idx < count ? idx : -1;
     }
     // Même chose pour la matrice du grand graphe (dessinée par drawSliceMatrix dans le repère du canevas scope).
     function scopeSliceCellAt(lx, ly, W, H, count) {
@@ -182,7 +254,7 @@
       if (!kv || kv.type !== 'sample' || k < 0) return null;
       if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
-      const nt = (kv.root | 0) + k;
+      const nt = ((typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
     }
@@ -212,11 +284,12 @@
       c.font = '600 ' + Math.max(11, Math.round(cell * 0.28)) + 'px "Share Tech Mono", monospace';
       for (let k = 0; k < 64; k++) {
         const r = Math.floor(k / n), q = k % n, x = x0 + q * cell + gap / 2, y = y0 + r * cell + gap / 2, z = cell - gap;
+        const rc = ROWC[r] || col;   // [COULEUR PAR RANGÉE] même palette que la matrice du séquenceur (rouge → rose)
         if (k < s.count) {
           const on = k === s.sel;
-          c.globalAlpha = on ? 0.75 : 0.2; c.fillStyle = col; c.fillRect(x, y, z, z);
-          c.globalAlpha = 0.95; c.strokeStyle = on ? '#FFFFFF' : col; c.lineWidth = on ? 3 : 1.4; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
-          c.globalAlpha = on ? 1 : 0.85; c.fillStyle = on ? '#FFFFFF' : col; c.fillText(String(k + 1), x + z / 2, y + z / 2 + 1);
+          c.globalAlpha = on ? 0.75 : 0.35; c.fillStyle = on ? '#FFFFFF' : rc; c.fillRect(x, y, z, z);
+          c.globalAlpha = 0.95; c.strokeStyle = on ? '#FFFFFF' : rc; c.lineWidth = on ? 3 : 1.4; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
+          c.globalAlpha = on ? 1 : 0.85; c.fillStyle = on ? '#FFFFFF' : rc; c.fillText(String(k + 1), x + z / 2, y + z / 2 + 1);
         } else {
           c.globalAlpha = 0.25; c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
         }

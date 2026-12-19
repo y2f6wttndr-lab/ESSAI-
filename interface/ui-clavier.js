@@ -40,12 +40,12 @@ const KEYS = (() => {
   const noteName = (n) => N()[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   const save = () => { TB.commit(); TB.save(); };
   // [PADS/TRANCHES] piste ÉCHANTILLONS dont le clavier joue des tranches fixes : la 1re touche est le pad A1
-  // (note 36) pour une banque de pads, ou la racine de la piste (note racine + k = tranche k) sinon.
+  // (note 36) pour une banque de pads, ou DO2 (note 36) pour les tranches (DO2 + k = tranche k).
   const ancreClavier = (kv) => {
     if (!kv || kv.type !== 'sample' || typeof SMP === 'undefined' || !SMP.get) return null;
     const B = SMP.get(kv.p.bank); if (!B) return null;
-    if ((kv.p.tranches | 0) === 1) return clamp(kv.root | 0, 0, 96);
-    if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(kv.root | 0, 0, 96) : null);
+    if ((kv.p.tranches | 0) === 1) return clamp(SMP.PADN, 0, 96);
+    if ((kv.p.map | 0) === 1) return B.pads ? clamp(SMP.PADN, 0, 96) : ((B.zones && B.zones.length === 1) ? clamp(SMP.PADN, 0, 96) : null);
     return null;
   };
   const baseOf = (i) => {
@@ -53,6 +53,18 @@ const KEYS = (() => {
     if (a != null) return a;
     if (KB.base[i] != null) return KB.base[i];
     return kv.type === 'drum' ? 48 : 12 * Math.floor((kv.root - 6) / 12);
+  };
+  // [PAGES DE PADS] quand le clavier joue des tranches (TRANCHES ou loop à une zone), la page de la
+  // matrice décale le clavier : DO2 (note 36) joue la première case (tranche) de la page affichée.
+  const pageTranches = (kv) => {
+    if (!kv || kv.type !== 'sample') return 0;
+    const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
+    const tranches = (p.tranches | 0) === 1 || ((p.map | 0) === 1 && B && B.zones && B.zones.length === 1 && !B.pads);
+    if (!tranches) return 0;
+    const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
+    const np = [16, 32, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
+    const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
+    return pg * np;
   };
   const tonOn = () => !!TB.tonal.get().on;
   const played = (n, i = ST.sel) => (tonOn() && KB.snap && !TB.tonal.fixe(i) ? TB.tonal.snap(n, ETAT.kit.v[i].mr) : n);
@@ -265,7 +277,7 @@ const KEYS = (() => {
   }
 
   function start(pid, note, vel, track) {
-    const i = track == null ? ST.sel : track, kv = ETAT.kit.v[i], n = played(note, i);
+    const i = track == null ? ST.sel : track, kv = ETAT.kit.v[i], n = played(note + pageTranches(kv), i);
     if (!TB.ctx) { toast('TOUCHEZ L’ÉCRAN DE DÉMARRAGE POUR ALLUMER LE SON'); return; }
     // [AUTO] l'accompagnement n'existe que tant qu'une touche est tenue ; un nouvel appui repart proprement.
     if (typeof SMART !== 'undefined' && SMART.mode === 'auto') { autoStop(); SMART.autoPress(pid); SMART.lastNote = n; }
