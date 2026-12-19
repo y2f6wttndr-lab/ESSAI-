@@ -1,7 +1,7 @@
 # gen_assets.py  --  pip install pillow
 # Version photoréaliste avec variantes métalliques
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-import os, json, math, random
+import colorsys, os, json, math, random
 
 OUT = "assets"
 os.makedirs(OUT, exist_ok=True)
@@ -80,6 +80,116 @@ METALS = {
         "cap_shadow": (18, 35, 65),
         "brush_color": (100, 150, 200),
         "screw_color": (60, 95, 140),
+    },
+    "titane": {
+        "plate_base": (38, 44, 56),
+        "plate_highlight": (85, 98, 126),
+        "plate_shadow": (14, 17, 24),
+        "cap_top": (196, 206, 224),
+        "cap_mid": (150, 164, 188),
+        "cap_bot": (88, 100, 122),
+        "cap_highlight": (238, 244, 252),
+        "cap_shadow": (42, 50, 64),
+        "brush_color": (160, 172, 194),
+        "screw_color": (126, 138, 160),
+    },
+    "bronze": {
+        "plate_base": (46, 34, 20),
+        "plate_highlight": (104, 72, 36),
+        "plate_shadow": (20, 14, 8),
+        "cap_top": (220, 165, 95),
+        "cap_mid": (165, 112, 55),
+        "cap_bot": (95, 62, 28),
+        "cap_highlight": (250, 205, 140),
+        "cap_shadow": (55, 34, 15),
+        "brush_color": (190, 135, 70),
+        "screw_color": (150, 100, 48),
+    },
+    "emeraude": {
+        "plate_base": (20, 40, 30),
+        "plate_highlight": (48, 105, 78),
+        "plate_shadow": (8, 16, 12),
+        "cap_top": (130, 225, 170),
+        "cap_mid": (55, 160, 105),
+        "cap_bot": (22, 85, 55),
+        "cap_highlight": (190, 250, 215),
+        "cap_shadow": (10, 45, 30),
+        "brush_color": (80, 180, 125),
+        "screw_color": (55, 125, 85),
+    },
+    "rubis": {
+        "plate_base": (44, 22, 26),
+        "plate_highlight": (105, 48, 56),
+        "plate_shadow": (18, 8, 10),
+        "cap_top": (235, 120, 130),
+        "cap_mid": (170, 55, 70),
+        "cap_bot": (95, 25, 38),
+        "cap_highlight": (255, 185, 190),
+        "cap_shadow": (55, 12, 20),
+        "brush_color": (190, 80, 95),
+        "screw_color": (150, 55, 66),
+    },
+    "saphir": {
+        "plate_base": (18, 26, 50),
+        "plate_highlight": (45, 68, 130),
+        "plate_shadow": (7, 10, 22),
+        "cap_top": (120, 165, 245),
+        "cap_mid": (55, 95, 200),
+        "cap_bot": (25, 45, 120),
+        "cap_highlight": (180, 210, 255),
+        "cap_shadow": (12, 22, 65),
+        "brush_color": (80, 125, 220),
+        "screw_color": (50, 80, 160),
+    },
+    "rose": {
+        "plate_base": (48, 34, 36),
+        "plate_highlight": (108, 78, 82),
+        "plate_shadow": (20, 13, 14),
+        "cap_top": (240, 190, 185),
+        "cap_mid": (200, 135, 135),
+        "cap_bot": (125, 70, 75),
+        "cap_highlight": (255, 225, 222),
+        "cap_shadow": (70, 35, 40),
+        "brush_color": (215, 155, 155),
+        "screw_color": (180, 115, 118),
+    },
+    "arcenciel": {
+        "rainbow": True,
+        "plate_base": (52, 56, 64),
+        "plate_highlight": (170, 175, 190),
+        "plate_shadow": (18, 20, 26),
+        "cap_top": (245, 245, 250),
+        "cap_mid": (180, 185, 200),
+        "cap_bot": (70, 75, 90),
+        "cap_highlight": (255, 255, 255),
+        "cap_shadow": (30, 32, 42),
+        "brush_color": (210, 215, 225),
+        "screw_color": (205, 210, 222),
+    },
+    "blanc": {
+        "light": True,
+        "plate_base": (186, 190, 198),
+        "plate_highlight": (245, 247, 250),
+        "plate_shadow": (118, 123, 134),
+        "cap_top": (252, 253, 255),
+        "cap_mid": (225, 229, 236),
+        "cap_bot": (150, 156, 168),
+        "cap_highlight": (255, 255, 255),
+        "cap_shadow": (95, 100, 112),
+        "brush_color": (235, 238, 244),
+        "screw_color": (190, 195, 205),
+    },
+    "noir": {
+        "plate_base": (16, 17, 20),
+        "plate_highlight": (42, 45, 52),
+        "plate_shadow": (5, 6, 8),
+        "cap_top": (58, 61, 68),
+        "cap_mid": (38, 41, 47),
+        "cap_bot": (16, 18, 22),
+        "cap_highlight": (95, 100, 110),
+        "cap_shadow": (6, 7, 9),
+        "brush_color": (55, 58, 66),
+        "screw_color": (75, 80, 90),
     },
 }
 
@@ -172,6 +282,22 @@ def brushed_metal_texture(w, h, base_color, highlight_color, scale=1):
 
     return img
 
+def rainbow_metal_texture(w, h, scale=1, hue_start=0.0, hue_span=1.0):
+    """Métal brossé anodisé arc-en-ciel : la teinte tourne sur toute la largeur."""
+    gray = brushed_metal_texture(w, h, (55, 55, 55), (215, 215, 215), scale).convert("L")
+    shade = vgrad(w, h, (255, 255, 255), (60, 60, 60)).convert("L")
+    lum = Image.blend(gray, shade, 0.45)
+    lp = lum.load()
+    out = Image.new("RGB", (w, h))
+    op = out.load()
+    for y in range(h):
+        for x in range(w):
+            hue = (hue_start + (x / max(1, w - 1)) * hue_span) % 1.0
+            r, g, b = colorsys.hsv_to_rgb(hue, 0.66, 1.0)
+            v = 0.24 + 0.76 * (lp[x, y] / 255.0)
+            op[x, y] = (int(255 * r * v), int(255 * g * v), int(255 * b * v))
+    return out
+
 def rrect(draw, box, r, fill=None, outline=None, width=1):
     draw.rounded_rectangle(box, radius=r, fill=fill, outline=outline, width=width)
 
@@ -207,13 +333,16 @@ def make_plate(scale, metal_name="argent"):
     w, h = PW*scale, PH*scale
 
     # Fond avec texture métal brossé
-    base_texture = brushed_metal_texture(w, h, metal["plate_base"], metal["plate_highlight"], scale)
-    rgb = base_texture.copy()
-    d = ImageDraw.Draw(rgb)
-
-    # Dégradé vertical subtil par-dessus
-    overlay = vgrad(w, h, metal["plate_highlight"], metal["plate_shadow"])
-    rgb = Image.blend(rgb, overlay, 0.4)
+    if metal.get("rainbow"):
+        rgb = rainbow_metal_texture(w, h, scale)
+        overlay = vgrad(w, h, metal["plate_highlight"], metal["plate_shadow"])
+        rgb = Image.blend(rgb, overlay, 0.22)
+    else:
+        base_texture = brushed_metal_texture(w, h, metal["plate_base"], metal["plate_highlight"], scale)
+        rgb = base_texture.copy()
+        # Dégradé vertical subtil par-dessus
+        overlay = vgrad(w, h, metal["plate_highlight"], metal["plate_shadow"])
+        rgb = Image.blend(rgb, overlay, 0.4)
     d = ImageDraw.Draw(rgb)
 
     # Biseau extérieur avec reflets
@@ -243,19 +372,26 @@ def make_plate(scale, metal_name="argent"):
     f = font(8*scale)
     for lab, ty in ticks:
         ty = ty*scale
-        # Ligne de graduation avec effet de profondeur
-        tick_color = lerp_color(metal["plate_base"], (200,202,208), 0.7)
+        # Ligne de graduation avec effet de profondeur ; encre sombre sur platine claire (blanc)
+        if metal.get("light"):
+            tick_color = (70, 72, 80)
+            text_color = (38, 40, 46)
+            text_shadow = (255, 255, 255)
+            minor_color = (96, 99, 108)
+        else:
+            tick_color = lerp_color(metal["plate_base"], (200,202,208), 0.7)
+            text_color = lerp_color(metal["plate_base"], (220,222,228), 0.85)
+            text_shadow = (0, 0, 0)
+            minor_color = lerp_color(metal["plate_base"], (120,122,128), 0.5)
         d.line([SLOT_CX*scale - 6*scale, ty, SLOT_CX*scale - 14*scale, ty],
                fill=tick_color, width=max(1, scale))
         # Ombre sous le texte
-        text_color = lerp_color(metal["plate_base"], (220,222,228), 0.85)
         d.text((SLOT_CX*scale - 16*scale + scale, ty - 5*scale + scale), lab,
-               fill=(0,0,0), font=f, anchor="rm")
+               fill=text_shadow, font=f, anchor="rm")
         d.text((SLOT_CX*scale - 16*scale, ty - 5*scale), lab, fill=text_color, font=f, anchor="rm")
         # Petits traits intermédiaires
         for k in range(1,4):
             yy = ty + k*4*scale
-            minor_color = lerp_color(metal["plate_base"], (120,122,128), 0.5)
             d.line([SLOT_CX*scale - 5*scale, yy, SLOT_CX*scale - 9*scale, yy],
                    fill=minor_color, width=max(1, scale))
 
@@ -315,11 +451,16 @@ def make_cap(scale, metal_name="argent"):
     w, h = CAP_W*scale, CAP_H*scale
 
     # Texture de métal brossé pour le cap
-    base = brushed_metal_texture(w, h, metal["cap_mid"], metal["cap_highlight"], scale)
-
-    # Dégradé vertical pour la forme 3D
-    grad = vgrad(w, h, metal["cap_top"], metal["cap_bot"])
-    base = Image.blend(base, grad, 0.6)
+    if metal.get("rainbow"):
+        # même portion de spectre que la platine sous le chapeau (x 31 → 53 sur 122)
+        base = rainbow_metal_texture(w, h, scale, hue_start=0.25, hue_span=0.20)
+        grad = vgrad(w, h, metal["cap_top"], metal["cap_bot"])
+        base = Image.blend(base, grad, 0.15)
+    else:
+        base = brushed_metal_texture(w, h, metal["cap_mid"], metal["cap_highlight"], scale)
+        # Dégradé vertical pour la forme 3D
+        grad = vgrad(w, h, metal["cap_top"], metal["cap_bot"])
+        base = Image.blend(base, grad, 0.6)
 
     d = ImageDraw.Draw(base)
 
@@ -479,7 +620,8 @@ sheet = Image.new("RGBA", (2*pad + sum(p.width for _, p in previews) + gap*(len(
 x = pad
 for m, p in previews:
     sheet.alpha_composite(p, (x, pad))
-    ImageDraw.Draw(sheet).text((x + p.width//2, pad + p.height + 8), m.upper(),
+    nom = m.upper().replace("ARCENCIEL", "ARC-EN-CIEL")
+    ImageDraw.Draw(sheet).text((x + p.width//2, pad + p.height + 8), nom,
                                fill=(235, 235, 235), font=font(16), anchor="ma")
     x += p.width + gap
 sheet.save(f"{OUT}/preview_metaux.png")

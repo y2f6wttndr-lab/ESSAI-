@@ -130,7 +130,7 @@ const REG = (() => {
       const nmS = h('input', { class: 'mem-in', type: 'text', maxlength: '28', value: (S0.n + ' (PERSO)').slice(0, 28), 'aria-label': 'Nom du skin enregistré' }); nmS.addEventListener('keydown', (e) => e.stopPropagation());
       out.push(line('ENREGISTRER', nmS, btn('ENREGISTRER LE SKIN', () => { const C = SKIN.saveComplete(SKIN.cur(), nmS.value); SKIN.apply(C.id); toast('SKIN ENREGISTRÉ : ' + C.n); open('skin'); }),
         h('span', { class: 'rnote' }, 'copie complète : couleurs du skin, métal, façade, écran (couleur, style, fond), couleurs de l’écran 3D, couleurs RVB et disposition')));
-      // [MÉTAL] cinq apparences pour la platine, le chapeau et les touches M / S / R / ■ des tranches
+      // [MÉTAL] quatorze apparences pour la platine, le chapeau et les touches M / S / R / ■ des tranches
       if (typeof METAL !== 'undefined') out.push(line('MÉTAL DES FADERS',
         seg(METAL.list.map((m) => ({ n: m.n, v: m.id })), METAL.cur(), (v) => { METAL.set(v); open('skin'); }),
         h('span', { class: 'rnote' }, 'platine, chapeau et touches M / S / R / ■ des tranches · gardé sur cet appareil')));

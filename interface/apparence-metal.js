@@ -10,7 +10,16 @@ const METAL = (() => {
     ['or', 'OR'],
     ['laiton', 'LAITON'],
     ['cuivre', 'CUIVRE'],
-    ['anodise', 'ANODISÉ']
+    ['anodise', 'ANODISÉ'],
+    ['titane', 'TITANE'],
+    ['bronze', 'BRONZE'],
+    ['emeraude', 'ÉMERAUDE'],
+    ['rubis', 'RUBIS'],
+    ['saphir', 'SAPHIR'],
+    ['rose', 'OR ROSE'],
+    ['arcenciel', 'ARC-EN-CIEL ANODISÉ'],
+    ['blanc', 'BLANC'],
+    ['noir', 'NOIR']
   ];
   const ids = LIST.map((x) => x[0]);
   const norm = (v) => (ids.indexOf(v) >= 0 ? v : 'argent');

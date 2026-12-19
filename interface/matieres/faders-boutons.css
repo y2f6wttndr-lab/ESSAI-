@@ -1,7 +1,9 @@
 /* TAMBOUR·5 — tranches : nouveau design du FADER et des BOUTONS M / S / R / ■ (réf. « BTN OFF » / « BTN ON »).
  * Géométrie : assets/layout.json (platine 122×186, fente centrée x=42, chapeau 22×30, 4 boutons 30×30 centrés x=86,
  * y = 34 / 70 / 106 / 142). Images : assets/<métal>/… (outils/gen_assets.py).
- * Cinq apparences : argent (défaut), or, laiton, cuivre, anodisé — classe data-metal posée par apparence-metal.js.
+ * Quatorze apparences : argent (défaut), or, laiton, cuivre, anodisé, titane, bronze, émeraude, rubis, saphir, or rose,
+ * arc-en-ciel anodisé, blanc, noir —
+ * classe data-metal posée par apparence-metal.js.
  * Ce fichier est chargé en dernier pour remplacer le rendu précédent sans toucher aux autres feuilles.
  * Licence : GPL-3.0 (voir CREDITS.md). */
 
@@ -40,6 +42,69 @@ html[data-metal="anodise"] {
   --smc-s-off: url(../../assets/anodise/btn_S_off_2x.png); --smc-s-on: url(../../assets/anodise/btn_S_on_2x.png);
   --smc-r-off: url(../../assets/anodise/btn_R_off_2x.png); --smc-r-on: url(../../assets/anodise/btn_R_on_2x.png);
   --smc-e-off: url(../../assets/anodise/btn_sq_off_2x.png); --smc-e-on: url(../../assets/anodise/btn_sq_on_2x.png);
+}
+html[data-metal="titane"] {
+  --metal-plate: url(../../assets/titane/plate_2x.png); --metal-cap: url(../../assets/titane/cap_2x.png);
+  --smc-m-off: url(../../assets/titane/btn_M_off_2x.png); --smc-m-on: url(../../assets/titane/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/titane/btn_S_off_2x.png); --smc-s-on: url(../../assets/titane/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/titane/btn_R_off_2x.png); --smc-r-on: url(../../assets/titane/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/titane/btn_sq_off_2x.png); --smc-e-on: url(../../assets/titane/btn_sq_on_2x.png);
+}
+html[data-metal="bronze"] {
+  --metal-plate: url(../../assets/bronze/plate_2x.png); --metal-cap: url(../../assets/bronze/cap_2x.png);
+  --smc-m-off: url(../../assets/bronze/btn_M_off_2x.png); --smc-m-on: url(../../assets/bronze/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/bronze/btn_S_off_2x.png); --smc-s-on: url(../../assets/bronze/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/bronze/btn_R_off_2x.png); --smc-r-on: url(../../assets/bronze/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/bronze/btn_sq_off_2x.png); --smc-e-on: url(../../assets/bronze/btn_sq_on_2x.png);
+}
+html[data-metal="emeraude"] {
+  --metal-plate: url(../../assets/emeraude/plate_2x.png); --metal-cap: url(../../assets/emeraude/cap_2x.png);
+  --smc-m-off: url(../../assets/emeraude/btn_M_off_2x.png); --smc-m-on: url(../../assets/emeraude/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/emeraude/btn_S_off_2x.png); --smc-s-on: url(../../assets/emeraude/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/emeraude/btn_R_off_2x.png); --smc-r-on: url(../../assets/emeraude/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/emeraude/btn_sq_off_2x.png); --smc-e-on: url(../../assets/emeraude/btn_sq_on_2x.png);
+}
+html[data-metal="rubis"] {
+  --metal-plate: url(../../assets/rubis/plate_2x.png); --metal-cap: url(../../assets/rubis/cap_2x.png);
+  --smc-m-off: url(../../assets/rubis/btn_M_off_2x.png); --smc-m-on: url(../../assets/rubis/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/rubis/btn_S_off_2x.png); --smc-s-on: url(../../assets/rubis/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/rubis/btn_R_off_2x.png); --smc-r-on: url(../../assets/rubis/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/rubis/btn_sq_off_2x.png); --smc-e-on: url(../../assets/rubis/btn_sq_on_2x.png);
+}
+html[data-metal="saphir"] {
+  --metal-plate: url(../../assets/saphir/plate_2x.png); --metal-cap: url(../../assets/saphir/cap_2x.png);
+  --smc-m-off: url(../../assets/saphir/btn_M_off_2x.png); --smc-m-on: url(../../assets/saphir/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/saphir/btn_S_off_2x.png); --smc-s-on: url(../../assets/saphir/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/saphir/btn_R_off_2x.png); --smc-r-on: url(../../assets/saphir/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/saphir/btn_sq_off_2x.png); --smc-e-on: url(../../assets/saphir/btn_sq_on_2x.png);
+}
+html[data-metal="rose"] {
+  --metal-plate: url(../../assets/rose/plate_2x.png); --metal-cap: url(../../assets/rose/cap_2x.png);
+  --smc-m-off: url(../../assets/rose/btn_M_off_2x.png); --smc-m-on: url(../../assets/rose/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/rose/btn_S_off_2x.png); --smc-s-on: url(../../assets/rose/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/rose/btn_R_off_2x.png); --smc-r-on: url(../../assets/rose/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/rose/btn_sq_off_2x.png); --smc-e-on: url(../../assets/rose/btn_sq_on_2x.png);
+}
+html[data-metal="arcenciel"] {
+  --metal-plate: url(../../assets/arcenciel/plate_2x.png); --metal-cap: url(../../assets/arcenciel/cap_2x.png);
+  --smc-m-off: url(../../assets/arcenciel/btn_M_off_2x.png); --smc-m-on: url(../../assets/arcenciel/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/arcenciel/btn_S_off_2x.png); --smc-s-on: url(../../assets/arcenciel/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/arcenciel/btn_R_off_2x.png); --smc-r-on: url(../../assets/arcenciel/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/arcenciel/btn_sq_off_2x.png); --smc-e-on: url(../../assets/arcenciel/btn_sq_on_2x.png);
+}
+html[data-metal="blanc"] {
+  --metal-plate: url(../../assets/blanc/plate_2x.png); --metal-cap: url(../../assets/blanc/cap_2x.png);
+  --smc-m-off: url(../../assets/blanc/btn_M_off_2x.png); --smc-m-on: url(../../assets/blanc/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/blanc/btn_S_off_2x.png); --smc-s-on: url(../../assets/blanc/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/blanc/btn_R_off_2x.png); --smc-r-on: url(../../assets/blanc/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/blanc/btn_sq_off_2x.png); --smc-e-on: url(../../assets/blanc/btn_sq_on_2x.png);
+}
+html[data-metal="noir"] {
+  --metal-plate: url(../../assets/noir/plate_2x.png); --metal-cap: url(../../assets/noir/cap_2x.png);
+  --smc-m-off: url(../../assets/noir/btn_M_off_2x.png); --smc-m-on: url(../../assets/noir/btn_M_on_2x.png);
+  --smc-s-off: url(../../assets/noir/btn_S_off_2x.png); --smc-s-on: url(../../assets/noir/btn_S_on_2x.png);
+  --smc-r-off: url(../../assets/noir/btn_R_off_2x.png); --smc-r-on: url(../../assets/noir/btn_R_on_2x.png);
+  --smc-e-off: url(../../assets/noir/btn_sq_off_2x.png); --smc-e-on: url(../../assets/noir/btn_sq_on_2x.png);
 }
 
 /* ---------- panneau de la tranche ---------- */
