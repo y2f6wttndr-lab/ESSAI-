@@ -1729,7 +1729,7 @@ const PISTES = (() => {
       const etaitTts = !!(kv && kv.type === 'tts');
       if (kv && (kv.type !== 'sample' || kv.p.bank !== B.id || (kv.p.map | 0) !== 1)) {
         if (kv.type !== 'sample') TB.setType(i, 'sample');
-        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', 0);
+        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', p);
         TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
         if (etaitTts) toast('T' + (i + 1) + ' · TEXT TO SPEECH → ÉCHANTILLONS (PADS) · LES MOTS SONT SÉQUENÇABLES');
       }
