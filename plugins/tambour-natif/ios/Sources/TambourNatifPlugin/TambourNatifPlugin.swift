@@ -37,6 +37,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "tcSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "usbState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "djSession", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sessionPlayback", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "devInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "audioBuffer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "mixfaderStart", returnType: CAPPluginReturnPromise),
@@ -165,6 +166,25 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         if AVAudioSession.InterruptionType(rawValue: raw) == .ended {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.applyBuffer() }
         }
+    }
+
+    // [SESSION] catégorie « playback » : le son reste audible avec le commutateur silencieux.
+    // Le WebView iOS peut la remettre en SoloAmbient au lancement ou après une reprise : la page la réaffirme
+    // avant chaque lecture. On ne touche à rien pendant une entrée micro (FREDONNE) ou le vinyle.
+    @objc func sessionPlayback(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.poserSessionLecture()
+            call.resolve(["categorie": AVAudioSession.sharedInstance().category.rawValue])
+        }
+    }
+
+    private func poserSessionLecture() {
+        let av = AVAudioSession.sharedInstance()
+        guard tcEngine == nil, !micActif else { return }
+        if av.category != .playback {
+            try? av.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        }
+        try? av.setActive(true)
     }
 
     // [FREDONNE] prise au micro externe : le verrou d'entrée est décrit plus bas. « entreeExterne » reste pour

@@ -5,7 +5,7 @@
 const API={get ctx(){return ctx},get G(){return G},get S(){return S},get O(){return !!O},emit,clamp,get playing(){return playing}};
 syncKinds();commit();
 return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAMES,KIND,ALGOS:ALG,FTYPES,GROUPS,AMODES,CHORDS_N:['Unisson','Octave','Quinte','Majeur','Mineur','Sus2','Sus4','7','Maj7','m7','9','m9','add9','Quartes','Quinte+oct'],
- init,play,stop,setBpm,noteOn,noteOff,allOff,panicAll,hit:(i,vel=1,nt=0,t)=>{if(ctx)drumHit(i,t==null?ctx.currentTime:t,vel,null,nt);},
+ init,sessionLecture,play,stop,setBpm,noteOn,noteOff,allOff,panicAll,hit:(i,vel=1,nt=0,t)=>{if(ctx)drumHit(i,t==null?ctx.currentTime:t,vel,null,nt);},
  setParam,getParam,setFx,labels,styles,on:f=>listeners.push(f),
  random:{seed:TB_RNG.graine,get etat(){return TB_RNG.etat;},clone:randClone,style:(i,s,c)=>act(()=>randStyleControle(i,s,c)),full:(i,s,c)=>act(()=>randFullControle(i,s,c)),essai:(i,s,c,plein,sansMemoire)=>plein?randFullControle(i,sansMemoire):randStyleControle(i,s,c,undefined,sansMemoire),kit:(g,s,c)=>act(()=>randKit(g,s,c)),pattern:(i)=>act(()=>genTrack(i)),all:(poly,g)=>act(()=>genAll(poly,g))},
  preset:{animal:(i,n)=>act(()=>presetAnimal(i,n)),voix:(i,n)=>act(()=>presetVoix(i,n)),module:(i,n)=>act(()=>presetModule(i,n)),list:presets},

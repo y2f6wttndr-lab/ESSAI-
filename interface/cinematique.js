@@ -37,6 +37,10 @@ const CINE = (() => {
     return new Promise((resolve) => {
       const c = TB.ctx; if (!c || c.state === 'running') return resolve();
       let fini = false;
+      const relancer = () => {
+        try { if (TB && TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ }
+        try { return c.resume(); } catch (e) { return Promise.reject(e); }
+      };
       const retirer = () => {
         window.removeEventListener('pointerdown', geste, true);
         window.removeEventListener('keydown', geste, true);
@@ -45,16 +49,16 @@ const CINE = (() => {
       };
       const fin = () => {
         if (fini) return; fini = true; retirer();
-        try { c.resume().catch(() => {}); } catch (e) { /* rien */ }
+        try { relancer().catch(() => {}); } catch (e) { /* rien */ }
         etat('SON SIGNATURE'); resolve();
       };
       const etatCtx = () => { if (c.state === 'running') fin(); };
-      const geste = () => { try { c.resume().then(etatCtx).catch(() => {}); } catch (e) { /* rien */ } };
+      const geste = () => { try { relancer().then(etatCtx).catch(() => {}); } catch (e) { /* rien */ } };
       window.addEventListener('pointerdown', geste, true);
       window.addEventListener('keydown', geste, true);
       window.addEventListener('touchstart', geste, true);
       c.addEventListener('statechange', etatCtx);
-      try { c.resume().then(etatCtx).catch(() => {}); } catch (e) { /* rien */ }
+      try { relancer().then(etatCtx).catch(() => {}); } catch (e) { /* rien */ }
       if (c.state === 'running') { fin(); return; }
       etat('TOUCHER POUR LE SON');
     });

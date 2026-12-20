@@ -537,17 +537,16 @@ const UI = (() => {
       // à l'ouverture du contexte (128 échantillons) : c'est la demande FORCÉE d'après qui emporte la décision.
       CINE.etat('RÉGLAGE DU TAMPON…');
       await tampon();
-      // [MODULE DJ] la session iOS démarre TOUJOURS en lecture seule : au repos en « enregistrement + lecture », iOS
-      // peut router vers le récepteur (absent sur iPad : plus de son) et le mode silencieux coupe le haut-parleur ;
-      // au casque, le son reste audible, et débrancher interrompt la lecture.
-      // L'entrée ne s'ouvre qu'au moment où une platine en a besoin (djSess(1) avant l'ouverture, tcOpen côté natif).
-      if (TB.dj.on) { const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif; if (NP && NP.djSession) await NP.djSession({ rec: false }).catch(() => {}); }
+      // [SESSION] toujours « playback » avant de créer le contexte, même module DJ coupé : le WebView iOS pose
+      // SoloAmbient au lancement (son coupé par le commutateur silencieux). L'entrée DJ ouvrira play-and-record plus tard.
+      try { if (TB.sessionLecture) await TB.sessionLecture(); } catch (e) { /* rien */ }
       if (navigator.audioSession) try { navigator.audioSession.type = TB.dj && TB.dj.sessionType ? TB.dj.sessionType() : 'playback'; } catch (e) { /* rien */ }
       CINE.etat('DÉMARRAGE DU MOTEUR…');
       await TB.init();
       // [CINÉMATIQUE] le contexte reste parfois suspendu sans geste (règle des navigateurs) : on ne bloque pas le
       // démarrage ; le premier toucher sur l'écran d'accueil TAMBOUR ouvre le son, puis le son signature part.
       if (TB.ctx.state !== 'running') await CINE.attendreSon();
+      try { if (TB.sessionLecture) await TB.sessionLecture(); } catch (e) { /* rien */ }
       prechaufferBientot();
     } catch (e) {
       console.error('démarrage audio', e);
@@ -569,8 +568,8 @@ const UI = (() => {
       if (ms && r && r.tamponMs != null && r.tamponMs < ms * 0.95) setTimeout(() => tampon(true, true), 1500);
     });
     setTimeout(() => tampon(), 1500);
-    TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running') setTimeout(tampon, 400); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { tampon(); sessFix(); }, 600); });
+    TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running') { setTimeout(tampon, 400); try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } tampon(); sessFix(); }, 600); });
     // [MODULE DJ] filet : iOS peut rester en « enregistrement » alors qu'aucune entrée ne sert (haut-parleur muet,
     // son seulement au casque). On vérifie une fois le moteur lancé, puis à chaque retour dans l'app.
     setTimeout(sessFix, 1200);
@@ -718,6 +717,7 @@ const UI = (() => {
     ETAT.abonner((what) => { U.dirty = true; if (what === 'all') U.kitRev++; prechaufferBientot(); });
     // tout geste relance l'audio si le navigateur l'a mis en pause ; un tap hors d'une bulle la ferme
     U.app.addEventListener('pointerdown', (e) => {
+      try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ }
       if (TB.ctx && TB.ctx.state !== 'running' && !(typeof NET !== 'undefined' && NET.remote)) TB.ctx.resume().catch(() => {});
       if (popEl && !popEl.contains(e.target)) closePop();
     }, true);
