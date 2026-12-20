@@ -466,11 +466,28 @@ const UI = (() => {
     else if (e.type === 'saveerr') { U.dirty = true; console.warn(e.msg); toast(e.msg); }
     if (U.q.length > 4000) U.q.splice(0, U.q.length - 2000);
   }
+  // [LATENCE] ctx.outputLatency n'existe dans Safari qu'à partir d'iOS 18.4 : sous iOS 17, on retombe sur
+  // l'estimation AVAudioSession.outputLatency rapportée par audioBuffer(), sinon sur 0.
+  function latenceSortie() {
+    const c = TB.ctx;
+    if (c && Number.isFinite(c.outputLatency) && c.outputLatency > 0) return c.outputLatency;
+    const i = U.tamponInfo;
+    return i && Number.isFinite(i.latenceSortieMs) && i.latenceSortieMs > 0 ? i.latenceSortieMs / 1000 : 0;
+  }
+  // [LATENCE] signale une sortie Bluetooth (AirPods, enceinte) : le retard réel peut dépasser l'estimation du système.
+  function avertirSortie() {
+    const bt = !!(U.tamponInfo && U.tamponInfo.bluetooth);
+    if (bt && !U.btAverti) {
+      U.btAverti = 1;
+      toast('SORTIE BLUETOOTH : LATENCE AUDIO ÉLEVÉE · POUR LA BATTERIE, PRÉFÉREZ UN CASQUE FILAIRE OU LE HAUT-PARLEUR');
+    }
+    if (!bt) U.btAverti = 0;
+  }
   function frame(now) {
     requestAnimationFrame(frame);
     if (U.drawPause) return;   // [TEST] affichage coupé par l’essai « écran par accoups » (RÉGLAGES › DÉVELOPPEUR)
     if (TB.ctx) {
-      const ct = TB.ctx.currentTime - (TB.ctx.outputLatency || 0);
+      const ct = TB.ctx.currentTime - latenceSortie();
       if (U.q.length) {
         const keep = [];
         for (const e of U.q) {
@@ -634,7 +651,8 @@ const UI = (() => {
     if (frames && sr) ms = frames / sr * 1000;   // banc d'essai : taille en échantillons
     if (coupe('tamponNatif')) { ms = 0; frames = 0; sr = 0; }   // [SUSPECTS] 0 = « laisser iOS » : le natif ne redemande plus rien
     const pr = NP.audioBuffer({ ms, frames, sampleRate: sr, force: !!force }).then((r) => {
-      U.tamponInfo = { demande: ms, frames: frames || null, obtenu: r && r.tamponMs, obtenuFrames: r && r.frames, frequence: r && r.frequence, frequenceDemandee: sr || null };
+      U.tamponInfo = { demande: ms, frames: frames || null, obtenu: r && r.tamponMs, obtenuFrames: r && r.frames, frequence: r && r.frequence, frequenceDemandee: sr || null, latenceSortieMs: r && r.latenceSortieMs, bluetooth: !!(r && r.bluetooth) };
+      avertirSortie();
       if (typeof DEV !== 'undefined') DEV.note('son', 'tampon demandé ' + (frames && sr ? frames + ' éch. @ ' + sr + ' Hz' : (ms || 'par iOS') + (ms ? ' ms' : '')) + (force ? ' · FORCÉ' : '') + ' · obtenu ' + (r && r.tamponMs != null ? r.tamponMs.toFixed(1) + ' ms' : '?') + (r && r.frequence != null ? ' @ ' + Math.round(r.frequence) + ' Hz' : ''));
       // [CACHE] le tampon réellement accordé est gardé pour le prochain démarrage : le décider avant TB.init()
       // évite tout rechargement (voir la lecture du cache dans start()).
@@ -723,6 +741,12 @@ const UI = (() => {
     if (typeof ROTATION !== 'undefined' && ROTATION.demarrer) ROTATION.demarrer();
     else { let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fit, 90); }); }
     TB.on(onEngine);
+    // [LATENCE] iOS 17 n'expose pas ctx.outputLatency : le natif prévient à chaque changement de sortie
+    // (AirPods, casque, haut-parleur) pour rafraîchir l'estimation et l'avertissement Bluetooth.
+    try {
+      const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
+      if (NP && NP.addListener) NP.addListener('audioRoute', () => { tampon(); });
+    } catch (e) { /* module natif absent */ }
     // [SÉCURITÉ] au blur / arrière-plan : relâchement court (15 ms) pour ne pas laisser de note bloquée sans clic ;
     // la panique (MIDI.panic) reste le seul arrêt dur.
     try {
@@ -770,5 +794,5 @@ const UI = (() => {
     requestAnimationFrame(frame);
     setTimeout(start, 80);
   }
-  return Object.assign(U, { h, img, key, press, drag, pop, closePop, pbtn, seg, toast, local, show, boot, hideTip, fit, tampon, NAV8 });
+  return Object.assign(U, { h, img, key, press, drag, pop, closePop, pbtn, seg, toast, local, show, boot, hideTip, fit, tampon, latenceSortie, NAV8 });
 })();

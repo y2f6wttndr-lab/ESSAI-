@@ -3,7 +3,11 @@
  */
 /* ============================ BATTERIE : rendu et cache ============================ */
 const CACHE=new Map(),LAST=new Map(),PEND=new Set(),ATTENTE=new Map();
-const CACHE_MAX=160,GESTE_MS=180;
+// [CACHE] deux plafonds : le nombre de tampons (compatibilité) et surtout les OCTETS. Un rendu peut durer
+// jusqu'à 4 s (soit ~768 Ko à 48 kHz en mono) : 160 tampons pouvaient approcher 120 Mo. 40 Mio est une
+// valeur de départ prudente, à calibrer sur l'iPad le plus modeste (le processus web peut être tué pour mémoire).
+const CACHE_MAX=160,CACHE_MAX_OCTETS=40*1024*1024,GESTE_MS=180;
+let cacheOctets=0;
 let batDernierReglage=0,WK=null;
 // marque le début d'un geste de réglage : pendant GESTE_MS, le rendu du worker attend le relâchement
 function batToucher(){batDernierReglage=typeof performance!=='undefined'?performance.now():0;}
@@ -11,7 +15,15 @@ try{if(typeof Worker!='undefined'&&typeof Blob!='undefined'){const src='const D=
  WK=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
  WK.onmessage=e=>{const d=e.data;PEND.delete(d.key);putBuf(d.key,d.v,d.nt,d.o,d.sr);};WK.onerror=()=>{WK=null;PEND.clear();};}}catch(e){WK=null;}
 function mkBuf(d,sr){const b=new AudioBuffer({numberOfChannels:1,length:Math.max(1,d.length),sampleRate:sr});b.copyToChannel(d,0);return b;}
-function putBuf(key,v,nt,d,sr){const b=mkBuf(d,sr);CACHE.set(key,b);if(CACHE.size>CACHE_MAX)CACHE.delete(CACHE.keys().next().value);if(v!=null&&!O)LAST.set(v,{b,nt});return b;}
+const octetsBuf=b=>b.length*b.numberOfChannels*4;
+function putBuf(key,v,nt,d,sr){const b=mkBuf(d,sr),n=octetsBuf(b);
+ if(CACHE.has(key)){cacheOctets-=octetsBuf(CACHE.get(key));CACHE.delete(key);}
+ CACHE.set(key,b);cacheOctets+=n;
+ while(CACHE.size>1&&(CACHE.size>CACHE_MAX||cacheOctets>CACHE_MAX_OCTETS)){
+  const k=CACHE.keys().next().value;cacheOctets-=octetsBuf(CACHE.get(k));CACHE.delete(k);}
+ if(CACHE.size===1&&cacheOctets>CACHE_MAX_OCTETS){CACHE.delete(key);cacheOctets-=n;}   // un seul tampon trop gros : ne pas le garder
+ if(cacheOctets<0)cacheOctets=0;
+ if(v!=null&&!O)LAST.set(v,{b,nt});return b;}
 const RK=['tune','decay','p1','p2','click','punch','pcurve','sat','noise','ndec','ncol','crush'];
 const estBruite=P=>!['fold','wt','simple','complex','zap','bbox'].includes(ALG[P.algo].id)||P.noise>0;
 const cleBuf=(P,bruit,q)=>{q=q||400;return [q,SR,P.algo,P.mode,P.q,...RK.map(k=>Math.round((P[k]||0)*q)),P.nt||0,bruit].join(',');};

@@ -1,4 +1,4 @@
-# Latence — état du lot 7
+# Latence — état du lot 7 et suites iOS 17
 
 ## Chemin MIDI
 
@@ -37,22 +37,70 @@ sollicités que dans les modes SMART concernés.
   après ; pré-créer le contexte contredit cet ordre (QA1631) et ne peut pas être
   validé sans iPad. À reprendre avec une mesure réelle.
 
+## Synchro visuelle sous iOS 17
+
+- `AudioContext.outputLatency` n'est exposé par Safari qu'à partir d'iOS 18.4.
+  Sous iOS 17, `interface/ui-base.js` retombe donc sur `latenceSortieMs`, la
+  valeur `AVAudioSession.outputLatency` renvoyée par `audioBuffer()` du module
+  `tambour-natif`, puis sur 0 en dernier recours. Sans cette valeur, les flashs
+  de pads et la battue avançaient sur le son.
+- Une sortie Bluetooth (AirPods, enceinte) déclenche un avertissement au
+  démarrage et dans RÉGLAGES › AUDIO. La valeur annoncée par iOS reste une
+  estimation : le retard réel des AirPods est plus grand et varie avec le temps.
+  Aucune compensation chiffrée de ce retard n'est appliquée tant qu'il n'a pas
+  été mesuré sur iPad.
+- `latencyHint` n'est pas un levier fiable sur iOS (ticket WebKit encore ouvert).
+  Le forçage du tampon par `tambour-natif` reste le mécanisme de référence.
+
+## Cache batterie
+
+- Le cache est plafonné à **40 Mio** (`CACHE_MAX_OCTETS`) et à 160 tampons
+  (`CACHE_MAX`). La limite en octets évince les tampons les plus anciens ; un
+  tampon seul plus gros que le plafond n'est pas conservé.
+- 40 Mio est une valeur de départ, pas une mesure : elle est à calibrer sur
+  l'iPad le plus modeste. Le rapport développeur indique le nombre de tampons,
+  les octets utilisés et le plafond (`TB.cache`, `appareil.cacheOctets`).
+- La sauvegarde à la mise en arrière-plan reste inchangée.
+
 ## Tampon et mesures
 
-Le défaut reste `large` sur l'app iPad et `stable` ailleurs (`LATD`). La valeur
-réellement accordée reste affichée dans les réglages de latence via
-`UI.tamponInfo`. Aucune bascule large→stable n'est faite sans mesure.
+Le défaut est `stable` partout, y compris sur l'app iPad (`LATD='stable'`), et
+la taille demandée pour `normale` est de 9 ms
+(`TAMPON_MS = {min:0, normale:9, stable:12, large:23}`). `large` reste
+sélectionnable pour les iPad qui craquent. La valeur réellement accordée reste
+affichée dans les réglages de latence via `UI.tamponInfo`.
+
+Aucune campagne n'a encore été faite sur iPad avec ce défaut. Les correctifs de
+latence déjà présents (pré-rendu worker, compteurs de rendus froids, cache
+plafonné) ne remplacent pas cette mesure et ne justifient pas de changer le
+défaut sans données.
+
+## Options non appliquées faute de mesure
+
+- **Timer du séquenceur dans un Worker** : la marge actuelle de 25 ms / 160 ms
+  reste suffisante ; ne le déplacer que si `LOAD.lag` montre des retards réels
+  sur iPad.
+- **AudioWorklet muet sous iOS 17.6.1** : signalement non confirmé par Apple ;
+  à reproduire sur l'iPad avant d'ajouter une surveillance.
+- **FREDONNE et Bluetooth** : un ticket WebKit ouvert signale des saccades puis
+  un silence avec Web Audio + Bluetooth + micro. Demander la permission micro
+  avant de lancer la lecture et éviter Bluetooth + micro restent à valider sur
+  iPad ; aucun changement de ce chemin n'est appliqué ici.
 
 Protocole de campagne (à remplir dans `docs/mesures-latence.csv`) :
 
 1. iPad et ordinateur de référence, même version de l'application, cache et
-   appareils identiques.
-2. Relever le tampon demandé, le tampon obtenu et le réglage actif.
+   appareils identiques. Faire au moins une campagne sous iOS 17 et une sous
+   iOS 18.4 ou plus récent.
+2. Relever le tampon demandé, le tampon obtenu, le réglage actif, la source de
+   latence de sortie (`ctx.outputLatency` ou estimation native), le type de
+   sortie (haut-parleur, casque filaire, AirPods) et le cache en octets.
 3. Pour chaque scénario (premier tap, pad tenu, lecture, changement de kit),
-   noter les latences min/médiane/p95, les notes en retard, les trous et le
-   nombre de rendus froids.
+   noter les latences min/médiane/p95, les notes en retard, les trous, le
+   nombre de rendus froids et le temps de ces rendus. Si possible, filmer à
+   cadence élevée l'écran et le son pour chiffrer le décalage visuel Bluetooth.
 4. Comparer avant/après uniquement à conditions égales ; ne changer le défaut
-   qu'après une campagne complète.
+   et le plafond du cache qu'après une campagne complète.
 
 ## Vérifications
 

@@ -1,6 +1,7 @@
 # TAMBOUR·5 — Analyse de latence & plan d'amélioration (entrée des notes + latence générale)
 
-> Document de travail pour le développeur. **Aucun code n'a été modifié.**
+> Document de travail pour le développeur. **Mise à jour du 2026-12-20 :** les actions déjà appliquées sont signalées et les valeurs de tampon ont été remises sur le code réel. Aucune mesure iPad n'a été ajoutée.
+> Pour l'état courant des lots (MIDI, tactile, rendu à froid, tampon, mesures), voir `docs/refacto/LATENCE.md` et `docs/refacto/ETAT.md` ; ce plan garde les analyses d'origine.
 > Chaque constat est référencé `fichier:ligne`. Chemin = index.html → moteur → sortie iOS.
 > Portée : iPad (Capacitor/WKWebView) + navigateur desktop. Gate de non-régression : `npm run verifier` + `npm test`.
 
@@ -10,7 +11,7 @@
 
 | Étage | Coût estimé | Référence code |
 |---|---|---|
-| A. Côté audio (tampon HW ×2 + base WebKit) | ~6 à ~46 ms selon réglage LATENCE | `interface/ui-base.js:599` (`TAMPON_MS = {min:0, normale:6, stable:12, large:23}`), défaut app iOS `large` (`.tmp/extract-single/moteur__moteur.js:204`) |
+| A. Côté audio (tampon HW ×2 + base WebKit) | 0 à ~46 ms selon réglage LATENCE ; 12 ms demandés par défaut | `interface/ui-base.js:624` (`TAMPON_MS = {min:0, normale:9, stable:12, large:23}`), défaut `stable` partout (`moteur/moteur.js:189`) |
 | B. Traitement du geste / message MIDI sur le thread principal | 0–16 ms (variable) | voir §2 |
 | C. Mise en file dans le graphe audio | ~0 (déjà optimisé : `src.start(t)` avec `t = currentTime`) | `moteur/moteur.js:281-288` |
 | D. Rendu CPU du worklet par coup | µs si buffer en cache ; **ms si rendu synchrone à froid** | `moteur/moteur.js:271` (`getBuf` → `DSP.render(P,SR)` sur le thread principal) |
@@ -82,12 +83,18 @@ Corrections proposées (sans toucher au DSP lui-même) :
 
 ## 3. Latence générale (hors chemin note)
 
-### G1. Par défaut `large` (23 ms) sur iPad
-`.tmp/extract-single/moteur__moteur.js:204` : `LATD = IOSAPP ? 'large' : 'stable'`. Choix défensif (stabilité sur vieux iPad, cf. commentaires `ui-base.js:595-598`), mais **par défaut l'app la plus réactive possible n'est pas offerte au premier lancement**.
-Proposition :
-- Garder `large` uniquement pour les appareils connus fragiles (le repli automatique existe déjà : `TAMPON_MIN_MS`, `tambour5.tampon.vu`, `ui-base.js:490-497`).
-- Passer le défaut iOS à `'stable'` (12 ms demandés) et laisser le mécanisme de repli existant retomber en `large`/qualité basse si iOS refuse — il est conçu pour ça.
-- Ajouter dans RÉGLAGES › AUDIO une ligne « mesuré : X ms » (données déjà présentes : `U.tamponInfo`, `ui-base.js:608`) pour transparence.
+### G1. Défaut de tampon : `stable` (12 ms) partout
+`moteur/moteur.js:189` : `LATD='stable'`, et `interface/ui-base.js:624` :
+`TAMPON_MS = {min:0, normale:9, stable:12, large:23}`. Le défaut `large` sur
+l'app iPad décrit dans les versions antérieures de ce document **n'existe plus**.
+`large` reste sélectionnable pour les iPad connus fragiles, et le repli
+automatique (`TAMPON_MIN_MS`, `tambour5.tampon.vu`) reste en place.
+
+Aucune campagne n'a encore mesuré ce défaut sur iPad : il ne faut pas le
+changer (ni le passer à `normale`, dont la demande est maintenant de 9 ms) sans
+données. La valeur réellement accordée est déjà affichée par `UI.tamponInfo`
+dans RÉGLAGES › AUDIO ; le rapport développeur indique aussi l'occupation du
+cache batterie en octets.
 
 ### G2. `navigator.audioSession.type = 'playback'` vs `playAndRecord`
 `interface/ui-base.js:522-524` : en mode DJ/session micro, la catégorie `.playAndRecord` route l'I/O différemment (et iOS ajoute parfois du traitement). Le code bascule déjà en `.measurement` pour le vinyle (`TambourNatifPlugin.swift:1007-1011`, tampon 5 ms — excellent). À vérifier pour le **micro du fredonne** : `micActif` bloque le re-tamponnement (`swift:144-148`) — cohérent, mais demander explicitement `mode: .measurement` + petit buffer quand le micro sert au trigger et pas à la voix traitée.
@@ -114,7 +121,7 @@ Le premier tap doit : mesure iPad (`MODULES.attendre`) → `tampon()` → `TB.in
 | 3 | Compteur `DEVST.froid` + mesure du rendu à froid | `moteur/moteur.js:271` (via sources/ + assembler) | faible | diagnostique |
 | 4 | Pré-rendu worker au repos après édition/preset | `moteur/moteur.js` (getBuf/WK) | moyen | **fort** (1er coup) |
 | 5 | `addModule` worklet pendant le boot (contexte suspended) | `interface/ui-base.js` start() | moyen | fort (1re note) |
-| 6 | Défaut iOS `large → stable` + affichage tampon mesuré | `moteur` (LATD), `ui-reglages.js:252-260` | moyen | **fort** (perçu) |
+| 6 | Défaut `stable` + affichage tampon mesuré | `moteur` (LATD), `ui-reglages.js:252-260` | fait pour le défaut ; mesure iPad restante | à confirmer par campagne |
 | 7 | Batch `syncLeds` sale-flag + rAF | `interface/midi.js:151,561` | moyen | faible |
 | 8 | Poll manettes hors rAF quand connecté | `interface/entrees.js:70-97` | faible | moyen (manettes) |
 
@@ -124,7 +131,7 @@ Le premier tap doit : mesure iPad (`MODULES.attendre`) → `tampon()` → `TB.in
 
 1. **Note→son (tap écran)** : `performance.now()` dans le handler `pointerdown` (`ui-clavier.js:554`) vs horodatage `emit({type:'hit'})` (`moteur.js:295`) → écart = étage B. Instrumenter via `DEV.note` (existant).
 2. **Note→son (MIDI)** : `e.timeStamp` disponible dans `onMsg` (`midi.js:71`, déjà passé pour l'horloge) vs `emit hit` → écart = L1+L5.
-3. **Son→oreille (absolu)** : câble jack sortie casque → entrée micro d'un autre appareil, enregistrement, mesurer le décalage impulsion/réponse (script existant de référence : méthode `audiotester.html` + `plugins/audio-ios` pour jouer avec taille de tampon/fréquence). Consigner baseLatency/outputLatency (`ui-dev.js:81`).
+3. **Son→oreille (absolu)** : câble jack sortie casque → entrée micro d'un autre appareil, enregistrement, mesurer le décalage impulsion/réponse (méthode `audiotester.html` ; le module `tambour-natif` porte maintenant `audioBuffer` pour la taille de tampon et la fréquence). Consigner baseLatency/outputLatency (`ui-dev.js:81`), ainsi que la latence de sortie native quand `ctx.outputLatency` est absent (iOS 17).
 4. **Rafale** : séquence de 16 notes @ 32e jouées en MIDI, consigner max(`t_arrivée − t_précédente_traitée`) — révèle L1/L5 avant qu'ils ne sautent aux oreilles.
 5. Non-régression : `npm run verifier`, `npm test`, puis essai guidé : premier tap après rechargement (cache froid), jeu avec SMC branché (LEDs), manette connectée, bascule min/normale/stable/large.
 

@@ -7,7 +7,7 @@
  *   - les images et polices citées par les CSS ;
  *   - la syntaxe de tous les scripts de interface/, moteur/ et midi-ios.js ;
  *   - les images citées par les scripts (noms littéraux) ;
- *   - capacitor.config.json, package.json et la dépendance locale audio-ios ;
+ *   - capacitor.config.json, package.json et les dépendances locales (tambour-natif) ;
  *   - les fichiers indispensables au dossier web/ (celui que copie build-ipa.sh) ;
  *   - les prérequis de outils/fichier-unique.py.
  *

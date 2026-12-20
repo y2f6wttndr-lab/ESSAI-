@@ -25,6 +25,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
   calibrate:djCalibrate,get calibrating(){return !!DJ.cal},carrier:djCarrier,get f0(){return DJ.f0},get dir(){return DJ.dir}},
  couches:{W:LAY_W,all:()=>layFix(),get:(i,k)=>layFix()[i][k],has:layHas,toggle:layToggle,set:laySet,step:layStep,clear:layClear,fill:on=>{LAYS.fill=on?1:0;emit({type:'lay'});},get filling(){return LAYS.fill}},
+ // [CACHE] état du cache batterie : les octets sont le plafond réel (le nombre de tampons n'est qu'un garde-fou)
+ cache:{get tampons(){return CACHE.size},get octets(){return cacheOctets},get maxOctets(){return CACHE_MAX_OCTETS},get maxTampons(){return CACHE_MAX}},
  // [LINK] position du transport (en temps, à l'heure de rendu) et décalage du transport (secondes, positif = plus tard)
  transport:{beat:()=>playing&&ctx?(ctx.currentTime-(master.next-master.tick*base16()))/(4*base16()):null,shift:djShiftTransport,clock:()=>DJ.clk?Object.assign({},DJ.clk):null},
  // [SYNCHRO] qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR (TAMBOUR SUIT ne force alors pas le tempo)

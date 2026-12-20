@@ -133,8 +133,22 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             self.applyBuffer(force: force)
             DispatchQueue.main.asyncAfter(deadline: .now() + (force ? 0.8 : 0.4)) {
                 let av = AVAudioSession.sharedInstance()
-                call.resolve(["tamponMs": av.ioBufferDuration * 1000, "frequence": av.sampleRate])
+                // [LATENCE] Safari n'expose ctx.outputLatency qu'à partir d'iOS 18.4 : la page utilise cette
+                // estimation native quand il manque. La route permet aussi d'avertir en Bluetooth, où l'écart
+                // entre la valeur annoncée par iOS et le retard réel des AirPods reste important.
+                call.resolve([
+                    "tamponMs": av.ioBufferDuration * 1000,
+                    "frequence": av.sampleRate,
+                    "latenceSortieMs": av.outputLatency * 1000,
+                    "bluetooth": self.sortieBluetooth(av)
+                ])
             }
+        }
+    }
+
+    private func sortieBluetooth(_ av: AVAudioSession) -> Bool {
+        av.currentRoute.outputs.contains { o in
+            o.portType == .bluetoothA2DP || o.portType == .bluetoothLE || o.portType == .bluetoothHFP
         }
     }
 
@@ -648,6 +662,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8)  { self.applyBuffer() }
         } else if reason == .categoryChange {
             scheduleRoute()
+        }
+        // [LATENCE] la sortie a changé (AirPods, casque, haut-parleur) : la page rafraîchit la latence de
+        // sortie et l'avertissement Bluetooth sans attendre le prochain démarrage du moteur.
+        DispatchQueue.main.async {
+            let av = AVAudioSession.sharedInstance()
+            self.notifyListeners("audioRoute", data: [
+                "latenceSortieMs": av.outputLatency * 1000,
+                "bluetooth": self.sortieBluetooth(av)
+            ])
         }
     }
 

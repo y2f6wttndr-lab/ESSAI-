@@ -48,6 +48,24 @@ const TB_SMART_BEHAVIOR = {
   'T8-FM': { auto: { role: 'lead', pattern: 'FM' } }
 };
 
+// ---------- routage des pistes vers une famille de générateurs (données seules) ----------
+// Le point d'entrée genererPourInstrument(pid, mode) lit cette table : les sélecteurs T1-T8
+// et les noms de presets existants ne changent pas.
+const INSTRUMENT_ROUTING = {
+  'T1-BLN':           { famille: 'drum',   styleDefaut: 'boombap', motifDefaut: 'tambour' },
+  'T4-BLN':           { famille: 'drum',   styleDefaut: 'rock',    motifDefaut: 'tambour' },
+  'T5-BLN':           { famille: 'drum',   styleDefaut: 'house',   motifDefaut: 'tambour' },
+  'T2-VOIX':          { famille: 'voix',   styleDefaut: 'chant',   motifDefaut: 'auto' },
+  'T3-303':           { famille: 'acid',   styleDefaut: 'acid',    motifDefaut: 'tambour' },
+  'T6-ANIMAUX':       { famille: 'animal', styleDefaut: 'oiseau',  motifDefaut: 'evolution' },
+  'T7-TTS':           { famille: 'voix',   styleDefaut: 'parle',   motifDefaut: 'auto' },
+  'T8-FM':            { famille: 'fm',     styleDefaut: 'cloche',  motifDefaut: 'accord' },
+  'PIANO-FELT-01':    { famille: 'fm',     styleDefaut: 'epiano',  motifDefaut: 'accord' },
+  'GUITARE-NYLON-02': { famille: 'fm',     styleDefaut: 'pluck',   motifDefaut: 'strum' },
+  'CORDES-LEGATO-03': { famille: 'nappe',  styleDefaut: 'cordes',  motifDefaut: 'auto' },
+  'FUTE-BOIS-04':     { famille: 'fm',     styleDefaut: 'cuivre',  motifDefaut: 'auto' }
+};
+
 // clés de stockage pour les alias de presets (nom de patch → clé du mapping)
 const SMART_ALIAS_KEY = 'tambour5.smart.alias';
 const SMART_ALIAS_ANCIEN = 'tb-smart-alias';
@@ -499,3 +517,12 @@ class SmartModeEngine {
 }
 
 const SMART = new SmartModeEngine();
+
+// Export navigateur + Node : les générateurs de presets/motifs sont dans smartGenerateurs.js.
+if (typeof self !== 'undefined') self.SMART = SMART;
+if (typeof module !== 'undefined' && module.exports) {
+  try {
+    require('./smartGenerateurs.js')(SmartModeEngine, { INSTRUMENT_ROUTING, TB_SMART_BEHAVIOR });
+  } catch (e) { /* générateurs absents : le moteur de base reste utilisable */ }
+  module.exports = SMART;
+}

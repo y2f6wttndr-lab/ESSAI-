@@ -252,7 +252,9 @@ porte sur `kit`, `transport` et les notifications d'état.
   - le préchargement `audioWorklet.addModule` avant le toucher n'est pas
     appliqué : pré-créer le contexte contredit l'ordre de configuration du
     tampon (QA1631) et ne peut pas être validé sans iPad ;
-  - le défaut `large` de l'app iPad et `stable` ailleurs reste inchangé ;
+  - à l'époque de ce lot, le défaut était `large` sur l'app iPad et `stable`
+    ailleurs ; il est depuis passé à `stable` partout (`LATD='stable'`), avec
+    `normale` à 9 ms ;
   - la valeur réellement accordée reste visible dans les réglages de latence ;
   - le protocole est dans `docs/refacto/LATENCE.md` et le classeur
     `docs/mesures-latence.csv` est prêt pour les campagnes réelles.

@@ -109,7 +109,8 @@ const DEV = (() => {
     const A = { systemeUA: m ? m.slice(1).filter(Boolean).join('.') : '', ecran: screen.width + '×' + screen.height + ' @' + (window.devicePixelRatio || 1),
       fenetre: window.innerWidth + '×' + window.innerHeight, orientation: window.innerHeight > window.innerWidth ? 'portrait' : 'paysage',
       coeursJS: navigator.hardwareConcurrency || 0, appNative: !!NP(), frequence: c ? c.sampleRate : 0,
-      latenceBaseMs: c && c.baseLatency ? +(c.baseLatency * 1000).toFixed(1) : null, latenceSortieMs: c && c.outputLatency ? +(c.outputLatency * 1000).toFixed(1) : null, ua };
+      latenceBaseMs: c && c.baseLatency ? +(c.baseLatency * 1000).toFixed(1) : null, latenceSortieMs: c && c.outputLatency ? +(c.outputLatency * 1000).toFixed(1) : null,
+      cacheTampons: TB.cache ? TB.cache.tampons : null, cacheOctets: TB.cache ? TB.cache.octets : null, cacheMaxOctets: TB.cache ? TB.cache.maxOctets : null, ua };
     const N = NP();
     if (N && N.devInfo) { try { Object.assign(A, await N.devInfo()); } catch (e) { A.natifErreur = (e && e.message) || String(e); } }
     return A;
@@ -311,7 +312,7 @@ const DEV = (() => {
         await pas('monteeEnCharge', () => montee(say));
         await pas('ecranParAccoups', () => ecran(say));
       }
-      const A2 = await appareil(); R.appareilFin = { thermique: A2.thermique, economieEnergie: A2.economieEnergie, tamponMs: A2.tamponMs };
+      const A2 = await appareil(); R.appareilFin = { thermique: A2.thermique, economieEnergie: A2.economieEnergie, tamponMs: A2.tamponMs, cacheTampons: A2.cacheTampons, cacheOctets: A2.cacheOctets };
     } finally {
       R.dureeSecondes = Math.round((Date.now() - t0) / 1000); R.journal = J.slice(-300);
       rapport = R; busy = false; say('');
@@ -330,6 +331,7 @@ const DEV = (() => {
       (A.modele || 'appareil ?') + ' · ' + (A.systeme || ('iOS ' + (A.systemeUA || '?'))) + ' · ' + v(A.frequenceMaterielle || A.frequence, ' Hz') + ' · tampon ' + (A.tamponMs != null ? A.tamponMs.toFixed(1) + ' ms' : '—') + (A.thermique ? ' · ' + A.thermique : '') + (A.economieEnergie ? ' · économie d’énergie' : '') + (A.orientation ? ' · ' + A.orientation : '') + (R.reglages.mode4pistes ? ' · 4 PISTES' : '') + (R.reglages.surcouches === 'non' ? ' · sans surcouches' : ''),
       'réglages : latence ' + v(R.reglages.latence) + ' · qualité ' + v(R.reglages.qualite) + ' · module DJ ' + (R.reglages.moduleDJ ? 'oui' : 'non') + ' · rôle ' + v(R.reglages.role),
       'banc : motif ×' + v(b.motifXTempsReel) + ' temps réel (charge ~' + v(b.motifChargeEstimee, ' %') + ') · repos ×' + v(b.reposXTempsReel),
+      'cache batterie : ' + v(A.cacheTampons) + ' tampons · ' + v(A.cacheOctets == null ? null : +(A.cacheOctets / 1048576).toFixed(1), ' Mio') + ' / ' + v(A.cacheMaxOctets == null ? null : +(A.cacheMaxOctets / 1048576).toFixed(0), ' Mio'),
       'sans toucher : ' + ligne(a)
     ];
     if (t) L.push('en touchant : ' + ligne(t) + ' · ' + v(t.touchers) + ' touchers');

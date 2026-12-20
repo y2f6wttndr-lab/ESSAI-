@@ -91,6 +91,14 @@ function genDrum(kv,style,ch,ALG,w){const AI={};ALG.forEach((a,i)=>AI[a.id]=i);c
  for(const k in p)if(typeof p[k]=='number')p[k]=Math.max(0,Math.min(1,p[k]));
  kv.style=style||'';kv.char=ch||'';return kv;}
 
+/* ---------------- TB-303 : styles de preset (plages de réglages) ---------------- */
+// Mêmes clés que les réglages du module TB-303 (acut/ares) ; cut/res sont les alias historiques
+// utilisés par les générateurs de sons intelligents. wave est un choix (scie/carré), pas une plage.
+const STY_303={
+ acid:    {n:'Acid 303', cut:[.3,.7], res:[.5,.85], envm:[.4,.8], adec:[.2,.5], acc:[.4,.8], dist:[.1,.35], glide:[.03,.12], wave:[0,1]},
+ squelch: {n:'Squelch',  cut:[.4,.8], res:[.6,.9],  envm:[.5,.9], adec:[.15,.4],acc:[.5,.9], dist:[.15,.4], glide:[.05,.15], wave:[0]},
+ deep:    {n:'Deep 303', cut:[.2,.5], res:[.4,.7],  envm:[.3,.6], adec:[.3,.6], acc:[.3,.6], dist:[.05,.2], glide:[.04,.1],  wave:[0]}};
+
 /* ---------------- ANIMAUX : presets (noms JIANT, valeurs TAMBOUR·5) ---------------- */
 // MODE 0 CMOS · 1 PULSE · 2 WHSTL · 3 WING · 4 GLOTT ; GROUP : 0 HOLD, 1 TRILL, 2 1+1, 3 1+2, 4 1+3, 5 2+2, 6 2+4, 7 3+3, 8 3+9, 9 4+4, 10 6+6, 11 8+8 ...
 const APRE={
@@ -335,5 +343,5 @@ Object.assign(FPRE,{
   ops:[op({ratio:1,lvl:.9,a:.002,d:.45,s:.75,r:.15}),op({ratio:.5,lvl:.65,a:.002,d:.6,s:.85,r:.2}),
     op({ratio:2,lvl:.32,a:.001,d:.25,s:.35,r:.12,wave:1,vel:.6}),op({ratio:3,lvl:.18,fb:.28,a:.001,d:.2,s:.22,r:.1})]}}});
 Object.assign(FPRE_STYLE,{'NEUROSUB VORTEX':'dnbneuro','LIQUID REESE BLOOM':'dnbreese','JUMP WOBBLE ENGINE':'dnbjump','DEEP SUB HYBRIDE':'dnbsubhyb'});
-return{INTK,DRUM,CHAR,genDrum,wval,APRE,APRE_STYLE,ASTY,VSTY,VPRE,VPRE_STYLE,WORDS,NSTY,NPRE,FSTY,FPRE,FPRE_STYLE,op,rr,pick,ri,val};})();
+return{INTK,DRUM,CHAR,genDrum,STY_303,wval,APRE,APRE_STYLE,ASTY,VSTY,VPRE,VPRE_STYLE,WORDS,NSTY,NPRE,FSTY,FPRE,FPRE_STYLE,op,rr,pick,ri,val};})();
 if(typeof self!=='undefined')self.TB_STYLES=TB_STYLES;

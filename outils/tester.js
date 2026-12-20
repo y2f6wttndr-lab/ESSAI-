@@ -17,6 +17,7 @@ const suites = [
   ['midi', ['outils/tester-midi.js']],
   ['mémoire', ['outils/tester-memoire.js']],
   ['aléatoire', ['outils/tester-aleatoire.js']],
+  ['modes intelligents', ['outils/tester-smart.js']],
   ['audit aléatoire', ['outils/audit-coherence.js', '--tirages=10000', '--graine=1']],
   ['audit répétition', ['outils/audit-repetition.js', '--tirages=500', '--graine=1']],
   ['inventaire générateurs', ['outils/inventaire-generateurs.js']],

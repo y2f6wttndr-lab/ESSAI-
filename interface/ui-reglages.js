@@ -245,9 +245,11 @@ const REG = (() => {
       live.push(() => {
         const c = TB.ctx;
         const ms = (x) => Math.round((x || 0) * 1000);
-        st.textContent = c ? (c.state === 'running' ? 'ACTIF' : 'EN PAUSE (TOUCHEZ L’ÉCRAN)') + ' · ' + c.sampleRate + ' Hz · TAMBOUR·5 ' + ms(c.baseLatency) + ' ms + SYSTÈME ' + ms(c.outputLatency) + ' ms' : 'NON DÉMARRÉ';
+        const lsort = c && typeof UI.latenceSortie === 'function' ? UI.latenceSortie() : (c && c.outputLatency) || 0;
+        const lsrc = c && !(c.outputLatency > 0) && lsort > 0 ? ' (NATIF)' : '';
+        st.textContent = c ? (c.state === 'running' ? 'ACTIF' : 'EN PAUSE (TOUCHEZ L’ÉCRAN)') + ' · ' + c.sampleRate + ' Hz · TAMBOUR·5 ' + ms(c.baseLatency) + ' ms + SYSTÈME ' + ms(lsort) + ' ms' + lsrc : 'NON DÉMARRÉ';
         { const L = TB.eco.load, pc = Math.round(L * 100); ld.textContent = (TB.eco.src === 'audio' ? 'RENDU AUDIO ' : 'INTERFACE ') + pc + ' %' + (L > .8 ? ' · TROP CHARGÉ : ESSAYEZ LE MODE ÉCO' : L > .5 ? ' · CHARGÉ' : ' · OK'); ld.style.color = L > .8 ? '#E5484D' : L > .5 ? '#E8A33C' : ''; }
-        lat.textContent = c ? 'TAMPON AUDIO : ' + ms(c.baseLatency) + ' ms · EFFETS ET COMPRESSEURS : 0 ms · SORTIE DU SYSTÈME (pilote, carte son, casque) : ' + ms(c.outputLatency) + ' ms, hors de portée de la page' : '';
+        lat.textContent = c ? 'TAMPON AUDIO : ' + ms(c.baseLatency) + ' ms · EFFETS ET COMPRESSEURS : 0 ms · SORTIE DU SYSTÈME (pilote, carte son, casque) : ' + ms(lsort) + ' ms' + lsrc + (lsrc ? ' · estimation de la page' : ', hors de portée de la page') : '';
         // [DÉMASQUAGE] les corrections en cours (les 4 plus fortes)
         if (TB.dmq) { const C = TB.dmq.coll.slice().sort((a, b) => a.db - b.db).slice(0, 4), t = !TB.dmq.actif ? 'ÉTEINT' : C.length ? C.map((x) => 'T' + (x.sub + 1) + ' ' + (x.f >= 1000 ? (x.f / 1000).toFixed(1).replace('.', ',') + ' kHz' : x.f + ' Hz') + ' ' + x.db.toFixed(1).replace('.', ',') + ' dB (sous T' + (x.dom + 1) + ')').join(' · ') : 'AUCUNE COLLISION EN CE MOMENT'; if (dmqT.textContent !== t) dmqT.textContent = t; }
         // [SAMPLER] relevés du lecteur
@@ -271,9 +273,15 @@ const REG = (() => {
         line('LATENCE', latSeg, lat),
         // [TAMPON] ce que l'iPad a vraiment accordé (le moteur web d'iOS 15 impose sinon 2,9 ms)
         ...(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif ? [(() => {
-          const tt = h('span', { class: 'rtxt' }, '—');
-          live.push(() => { const i = UI.tamponInfo, s = !i ? '—' : (i.demande ? 'DEMANDÉ ' + i.demande + ' ms' : 'LAISSÉ À iOS') + ' · OBTENU ' + (i.obtenu != null ? i.obtenu.toFixed(1).replace('.', ',') + ' ms' : '?') + (i.frequence ? ' · ' + Math.round(i.frequence) + ' Hz' : ''); if (tt.textContent !== s) tt.textContent = s; });
-          return line('TAMPON iPAD', tt, h('span', { class: 'rnote' }, 'TAILLE DU TAMPON DEMANDÉE À iOS : NORMALE 6 ms · STABLE 12 ms · TRÈS STABLE 23 ms. iOS 15 (WebKit) impose souvent ses 128 échantillons (2,9 ms) malgré la demande : c’est la valeur OBTENUE qui compte. VIEIL iPAD QUI CRAQUE : TRÈS STABLE, ET ALLÉGEZ (QUALITÉ, 4 PISTES).'));
+          const tt = h('span', { class: 'rtxt' }, '—'), btT = h('span', { class: 'rnote' }, '');
+          live.push(() => {
+            const i = UI.tamponInfo, s = !i ? '—' : (i.demande ? 'DEMANDÉ ' + i.demande + ' ms' : 'LAISSÉ À iOS') + ' · OBTENU ' + (i.obtenu != null ? i.obtenu.toFixed(1).replace('.', ',') + ' ms' : '?') + (i.frequence ? ' · ' + Math.round(i.frequence) + ' Hz' : '');
+            if (tt.textContent !== s) tt.textContent = s;
+            const bt = !!(i && i.bluetooth), sb = bt ? '⚠ SORTIE BLUETOOTH : LATENCE AUDIO ÉLEVÉE · POUR LA BATTERIE, CASQUE FILAIRE OU HAUT-PARLEUR · ÉVITEZ AUSSI BLUETOOTH + MICRO (FREDONNE)' : '';
+            if (btT.textContent !== sb) btT.textContent = sb;
+            btT.style.color = bt ? '#E8A33C' : '';
+          });
+          return line('TAMPON iPAD', tt, btT, h('span', { class: 'rnote' }, 'TAILLE DU TAMPON DEMANDÉE À iOS : NORMALE 9 ms · STABLE 12 ms · TRÈS STABLE 23 ms. iOS (WebKit) impose souvent ses 128 échantillons (2,9 ms) malgré la demande : c’est la valeur OBTENUE qui compte. VIEIL iPAD QUI CRAQUE : TRÈS STABLE, ET ALLÉGEZ (QUALITÉ, 4 PISTES).'));
         })()] : []),
         // [4 PISTES] seules les pistes allumées tournent (iPad les plus faibles) ; chaque piste garde son moteur au choix
         (() => { const A = TB.pistes.actives, n = A.filter(Boolean).length, box = h('div', { class: 'rl' });

@@ -69,7 +69,9 @@ production ; elle a été resynchronisée avant A0 (`SYNCHRONISATION.md`).
 | LAT-TACTILE | Chemin pointerdown direct et traitements non urgents différés | fait | voir `LATENCE.md` : chemin direct conservé, SMART reste avant le coup car il décide du déclenchement |
 | LAT-FROID | Pré-rendu DSP au repos et compteur de rendus froids | fait | préchargement worker des deux variantes, au boot puis 260 ms après édition au repos ; `DEVST.froid` et `froidMs` exposés |
 | LAT-BOOT | `addModule` pendant le boot | à valider iPad | non appliqué : pré-créer le contexte avant le toucher contredit l'ordre de session/tampon QA1631 ; reprise après mesure iPad |
-| LAT-TAMPON | Tampon iOS, mesure et défaut éventuel | à valider iPad | défaut et interface inchangés ; la valeur accordée est déjà affichée par `UI.tamponInfo` ; aucune bascule large→stable sans mesure |
+| LAT-TAMPON | Tampon iOS, mesure et défaut éventuel | fait pour le défaut ; mesure iPad à faire | `LATD='stable'` partout, `normale` = 9 ms ; `large` reste choisi à la main ; aucune nouvelle bascule sans mesure |
+| LAT-SORTIE | Synchro visuelle iOS 17 sans `ctx.outputLatency` | fait | repli sur `AVAudioSession.outputLatency` via `audioBuffer()` ; avertissement Bluetooth ; campagne sur iPad restante |
+| LAT-CACHE | Cache batterie plafonné en octets | fait | 40 Mio (`CACHE_MAX_OCTETS`) + garde-fou 160 tampons ; valeur à calibrer sur l'iPad le plus modeste |
 | LAT-MESURE | Protocole note→son et campagnes | à faire | protocole dans `LATENCE.md`, classeur `docs/mesures-latence.csv` ; campagnes iPad à réaliser |
 
 ## Génération aléatoire

@@ -97,12 +97,25 @@ const ctx = vm.createContext({
 });
 ctx.window = ctx;
 ctx.self = ctx;
+// AudioBuffer minimal pour éprouver le cache batterie sans Web Audio.
+ctx.AudioBuffer = class {
+  constructor(o) { this.numberOfChannels = o.numberOfChannels; this.length = o.length; this.sampleRate = o.sampleRate; this._d = new Float32Array(this.length); }
+  copyToChannel(d) { this._d.set(d.subarray(0, this.length)); }
+};
 
+// Le cache est interne à la fermeture du moteur : on expose ses fonctions au seul contexte de test.
+const ANCRE_API = 'return{get S(){return S}';
 for (const f of ['interface/journal.js', 'interface/store.js', 'interface/outils-communs.js', 'interface/etat.js',
   'moteur/schema-params.js', 'moteur/anti-repetition.js', 'moteur/batterie.js', 'moteur/aleatoire.js', 'moteur/modules.js',
   'moteur/modules/module-303.js', 'moteur/modules/module-bassline.js', 'moteur/modules/module-tts.js',
   'moteur/moteur.js', 'interface/controle.js', 'interface/ui-memoire.js']) {
-  vm.runInContext(lire(f), ctx, { filename: f });
+  let source = lire(f);
+  if (f === 'moteur/moteur.js') {
+    assert.ok(source.includes(ANCRE_API), 'API du moteur inattendue : le crochet de test du cache ne peut pas être posé');
+    source = source.replace(ANCRE_API,
+      "self.__TB_TEST__={putBuf,vider(){CACHE.clear();cacheOctets=0;},get octets(){return cacheOctets;}};\n" + ANCRE_API);
+  }
+  vm.runInContext(source, ctx, { filename: f });
 }
 const TB = vm.runInContext('TB', ctx);
 const CTRL = vm.runInContext('CTRL', ctx);
@@ -117,6 +130,17 @@ const reset = () => { TB.load(defauts()); TB.commit(); };
   assert.strictEqual(typeof TB.precharger, 'function');
   assert.strictEqual(typeof TB.devst.froid, 'number');
   assert.strictEqual(TB.precharger(), 0, 'sans contexte audio le préchargement ne fait rien');
+  // [CACHE] le plafond en octets évince les plus anciens tampons, même sous la limite de 160 entrées.
+  const CT = vm.runInContext('__TB_TEST__', ctx);
+  assert.strictEqual(typeof TB.cache.octets, 'number');
+  CT.vider();
+  for (let i = 0; i < 4; i++) CT.putBuf('cache-' + i, null, 0, new Float32Array(3_000_000), 48000);   // 12 Mo chacun
+  assert.strictEqual(TB.cache.tampons, 3, 'le cache doit rester sous 40 Mio (trois tampons de 12 Mo)');
+  assert.strictEqual(TB.cache.octets, 36_000_000);
+  assert.ok(TB.cache.octets <= TB.cache.maxOctets, 'le cache dépasse son plafond en octets');
+  CT.vider();
+  assert.strictEqual(TB.cache.tampons, 0);
+  assert.strictEqual(TB.cache.octets, 0);
   const typeMem0 = TB.voice.get(0).type;
   // #5 — quota localStorage avant le basculement IndexedDB : l'échec est rendu et signalé.
   const ecrireOrig = ctx.localStorage.setItem;
