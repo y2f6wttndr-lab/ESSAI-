@@ -70,6 +70,34 @@
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
       return true;
     }
+    // [PAD → MOTIF] pose le pad « en main » (mot TTS figé ou son échantillon) sur le pas k de la piste i.
+    // Une piste TTS devient ÉCHANTILLONS/PADS pour que le pas joue le mot ; le pas garde la note du pad.
+    function placePadOnStep(i, k, arm) {
+      if (typeof PADS === 'undefined' || !PADS.banks || !arm || k < 0 || k > 63) return false;
+      const kk = arm.k | 0, b = kk >> 4, p = kk & 15;
+      if (kk < 0 || kk > 63) return false;
+      const B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null;
+      if (!B || !z || (!(z.smp >= 0) && !z.mo)) return false;
+      let kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null; if (!kv) return false;
+      if (kv.type !== 'sample') { if (!TB.setType(i, 'sample')) return false; kv = ETAT.kit.v[i]; }
+      if (kv.p.bank !== B.id || (kv.p.map | 0) !== 1 || (kv.p.tranches | 0) === 1) {
+        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16);
+        TB.setParam(i, 'tranches', 0); TB.setParam(i, 'smp', 0);
+        TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      }
+      const T = TB.S.pat.t[i], st = T.s[k]; if (!st) return false;
+      const padn = (typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0;
+      if (k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); toast('LONGUEUR T' + (i + 1) + ' → ' + T.len + ' PAS'); }
+      st.on = 1; delete st.sm;
+      st.nt = padn + p - (kv.root | 0) - (st.tr | 0);
+      ST.stepLast = k; ST.stepRow = k >> 3;
+      if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, true);
+      patSig = '';
+      if (!TB.playing) MODES.auditionStep(i, k);
+      toast('T' + (i + 1) + ' · PAS ' + (k + 1) + ' ← PAD ' + 'ABCD'[b] + (p + 1));
+      CTRL.emit('pattern', i); CTRL.commitSoon(300);
+      return true;
+    }
     function stepAcc(i, k) {
       if (LY()) { const st = SS(i)[k]; TB.couches.step(i, LY(), k, 1, !st.acc); toast('COUCHE ' + (LY() + 1) + ' · PAS ' + (k + 1) + (st.acc ? ' · ACCENT' : ' · SANS ACCENT')); patSig = ''; CTRL.commitSoon(300); return; }
       const T = TB.S.pat.t[i]; if (k >= T.len) return; const st = T.s[k];
@@ -124,6 +152,12 @@
         if (gm0 === 0 && LY() === 0 && sliceArm && sliceArm.i === ST.sel) {
           const arm = sliceArm; sliceArm = null;
           if (!placeSliceOnStep(ST.sel, k, arm)) { toast('TRANCHE INDISPONIBLE · CHOISISSEZ-EN UNE AUTRE'); patSig = ''; }
+          return;
+        }
+        // [PAD → MOTIF] un pad (mot TTS ou échantillon) est « en main » : le toucher d'un pas le pose et vide la main.
+        if (gm0 === 0 && LY() === 0 && padArm && padArm.i === ST.sel) {
+          const arm = padArm; padArm = null;
+          if (!placePadOnStep(ST.sel, k, arm)) { toast('PAD INDISPONIBLE · CHOISISSEZ-EN UN AUTRE'); patSig = ''; }
           return;
         }
         touchK = k; patSig = '';
@@ -483,6 +517,7 @@
         const kv = ETAT.kit.v[ST.sel];
         // [TRANCHE → MOTIF] la tranche « en main » ne survit ni au changement de piste, ni au choix d'un autre mode de matrice
         if (sliceArm && (sliceArm.i !== ST.sel || (ST.edGrid | 0) !== 0 || LY() !== 0 || !kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1)) sliceArm = null;
+        if (padArm && (padArm.i !== ST.sel || (ST.edGrid | 0) !== 0 || LY() !== 0 || !kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1)) padArm = null;
         const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang,
           kv.p && kv.p.slice, ST.ech && ST.ech.bank, ST.ech && ST.ech.sel,
           UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');

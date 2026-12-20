@@ -51,6 +51,10 @@
           cubeSlice = { id: e.pointerId, i, k, note: nt };
           // [TRANCHE → MOTIF] la tranche choisie passe « en main » : un toucher sur un pas du motif la pose (voir 02-matrice)
           if (!pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) toast('TRANCHE ' + (k + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
+          if (pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) {
+            const mot = padWord(k);
+            toast('PAD ' + 'ABCD'[k >> 4] + ((k & 15) + 1) + (mot ? ' · ' + mot : '') + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
+          }
           // [PROPRIÉTÉS DE LA TRANCHE] toucher une case de la matrice des tranches affiche, à droite
           // dans la zone PARAMÈTRES, les propriétés de la tranche choisie (numéro, note, début, fin, durée…).
           cubeCard = pad ? null : { i, k };

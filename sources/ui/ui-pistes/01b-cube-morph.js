@@ -64,6 +64,14 @@
     // [TRANCHE → MOTIF] tranche choisie sur la matrice des tranches, « en main » jusqu'à sa pose sur un pas du motif : { i, k }.
     // Chaque pas demande un nouveau choix : la pose vide la main (voir 02-matrice, placeSliceOnStep).
     let sliceArm = null;
+    // [PAD → MOTIF] pad choisi sur la matrice des pads/TTS, « en main » jusqu'à sa pose sur un pas du motif : { i, k }.
+    let padArm = null;
+    // nom lisible d'un pad (mot TTS figé s'il existe, sinon nom de l'échantillon)
+    function padWord(k) {
+      if (typeof PADS === 'undefined' || !PADS.banks) return '';
+      const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones && B.zones[p];
+      return z ? String((z.tts && z.tts.t) || z.n || '').toUpperCase() : '';
+    }
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -101,19 +109,26 @@
     function flatPadState() {
       if (!CUBE.flat && !(CUBE.f > 0.01)) return null;
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
-      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1) return null;
+      if (!kv) return null;
+      // [PISTE TTS] une piste TEXT TO SPEECH montre la même matrice de pads que les ÉCHANTILLONS,
+      // pour choisir un mot figé et le poser dans le motif (la piste passe alors en ÉCHANTILLONS/PADS).
+      const estTts = kv.type === 'tts';
+      if (!estTts && (kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1)) return null;
       if (typeof PADS === 'undefined' || !PADS.banks) return null;
-      const banks = PADS.banks; if (!banks.some(Boolean)) return null;
+      const banks = PADS.banks; if (!banks.some(Boolean)) { try { if (PADS.ensure) PADS.ensure(); } catch (e) { /* rien */ } return null; }
       const full = new Uint8Array(64); let n = 0;
+      let anyTts = false;
       for (let b = 0; b < 4; b++) {
         const X = banks[b]; if (!X || !X.zones) continue;
         for (let k = 0; k < Math.min(16, X.zones.length); k++) {
-          const z = X.zones[k]; if (z && (z.smp >= 0 || z.mo)) { full[b * 16 + k] = 1; n++; }
+          const z = X.zones[k]; if (z && z.tts) anyTts = true;
+          if (z && (z.smp >= 0 || z.mo)) { full[b * 16 + k] = 1; n++; }
         }
       }
       const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : {};
       const sel = Math.max(0, Math.min(63, (e.bank | 0) * 16 + (e.sel & 15)));
-      return { i, full, count: n, sel, label: 'PADS A–D · ' + n + ' SON' + (n > 1 ? 'S' : '') };
+      const ttsFlag = estTts || anyTts;
+      return { i, full, count: n, sel, tts: ttsFlag, label: (ttsFlag ? 'PADS TTS A–D · ' : 'PADS A–D · ') + n + (ttsFlag ? ' MOT' : ' SON') + (n > 1 ? 'S' : '') };
     }
     // [TRANCHE · PROPRIÉTÉS] lignes affichées dans la zone PARAMÈTRES quand une case de la matrice
     // des tranches est touchée : numéro, note, début, fin, durée, mode de découpe, échantillon et piste.
@@ -147,7 +162,9 @@
       // d'une case chacun ; chaque pad reste carré.
       // La grille carrée prend toute la hauteur disponible de la colonne (même taille que la matrice de droite).
       const A = a == null ? 1 : a, n = 8;
-      const armed = (!s.full && sliceArm && sliceArm.i === s.i) ? (sliceArm.k | 0) : -1;
+      const armed = s.full
+        ? ((padArm && padArm.i === s.i) ? (padArm.k | 0) : -1)
+        : ((sliceArm && sliceArm.i === s.i) ? (sliceArm.k | 0) : -1);
       const np = matPadsCount(), page = matPadPage(np);
       const tl = matTiling(np), pcols = 8 / tl.bc;
       const side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
@@ -177,6 +194,26 @@
           c.globalAlpha = A; c.strokeStyle = '#FF7A2F'; c.lineWidth = 5 * u;
           c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
         }
+      }
+      // [TTS] le mot de chaque pad, écrit dans sa case (les tranches d'échantillon gardent leurs couleurs seules)
+      if (s.tts) {
+        const fs = Math.max(8, Math.min(15, Math.round(cell * 0.26)));
+        c.font = '700 ' + fs + 'px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (let k = 0; k < 64; k++) {
+          const r = k >> 3, q = k & 7;
+          if (q % tl.bc !== 0 || r % tl.br !== 0) continue;
+          const x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
+          const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
+          if (g >= np || (s.full ? !s.full[idx] : idx >= s.count)) continue;
+          const mot = padWord(idx); if (!mot) continue;
+          const bw = cell * tl.bc + gap * (tl.bc - 1), bh = cell * tl.br + gap * (tl.br - 1);
+          const maxc = Math.max(2, Math.floor(bw / (fs * 0.62)));
+          c.globalAlpha = A * (idx === s.sel ? 1 : 0.9);
+          c.fillStyle = idx === s.sel ? '#120C06' : 'rgba(12,9,6,.86)';
+          c.fillText(mot.slice(0, maxc), x + bw / 2, y + bh / 2 + 1);
+        }
+        c.globalAlpha = A;
       }
       c.restore();
     }
@@ -241,6 +278,7 @@
       if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
       sliceArm = { i, k: k | 0 };   // [TRANCHE → MOTIF] la tranche choisie reste « en main » jusqu'à sa pose sur un pas
+      padArm = null;
       const nt = ((typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
@@ -252,11 +290,15 @@
       const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null; if (!z || (!(z.smp >= 0) && !z.mo)) return null;
       if (ST.ech && typeof ST.ech === 'object') { ST.ech.bank = b; ST.ech.sel = k; if (i >= 4) ST.ech.track = i; }
       const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      const etaitTts = !!(kv && kv.type === 'tts');
       if (kv && (kv.type !== 'sample' || kv.p.bank !== B.id || (kv.p.map | 0) !== 1)) {
         if (kv.type !== 'sample') TB.setType(i, 'sample');
-        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', 0);
+        TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', p);
         TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+        if (etaitTts) toast('T' + (i + 1) + ' · TEXT TO SPEECH → ÉCHANTILLONS (PADS) · LES MOTS SONT SÉQUENÇABLES');
       }
+      padArm = { i, k: k | 0 };   // [PAD → MOTIF] ce pad reste « en main » jusqu'à sa pose sur un pas
+      sliceArm = null;
       const nt = SMP.PADN + p;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
