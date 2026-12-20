@@ -54,9 +54,9 @@ const KEYS = (() => {
     if (KB.base[i] != null) return KB.base[i];
     return kv.type === 'drum' ? 48 : 12 * Math.floor((kv.root - 6) / 12);
   };
-  // [PAGES DE PADS] la page de la matrice décale le clavier : quand il joue des tranches (TRANCHES ou
-  // loop à une zone), DO2 (note 36) joue la première case (tranche) de la page ; sur une banque de
-  // pads, une page de 8 décale dans la banque (A1–A8, A9–A16…).
+  // [PAGES DE PADS] sur une banque de pads, la page de la matrice décale le clavier dans la banque
+  // (A1–A8, A9–A16…). Sur des tranches (TRANCHES ou loop à une zone), le clavier part toujours de
+  // DO2 (note 36) = tranche 1 : la page de la matrice ne le décale pas.
   const pageTranches = (kv) => {
     if (!kv || kv.type !== 'sample') return 0;
     const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
@@ -66,7 +66,7 @@ const KEYS = (() => {
     const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
     const np = [8, 16, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
     const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
-    return tranches ? pg * np : (pg * np) % 16;
+    return tranches ? 0 : (pg * np) % 16;
   };
   const tonOn = () => !!TB.tonal.get().on;
   const played = (n, i = ST.sel) => (tonOn() && KB.snap && !TB.tonal.fixe(i) ? TB.tonal.snap(n, ETAT.kit.v[i].mr) : n);

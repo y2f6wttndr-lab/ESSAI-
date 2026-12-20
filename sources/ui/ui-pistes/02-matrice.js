@@ -51,6 +51,25 @@
       toast('PAS ' + (k + 1) + ' EFFACÉ · PROPRIÉTÉS REMISES À ZÉRO');
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
     }
+    // [TRANCHE → MOTIF] pose la tranche « en main » sur le pas k du motif de la piste i : le pas s'allume et
+    // garde la note de cette tranche (DO2 + n° de tranche, même codage que « VERS LE MOTIF » du sampler).
+    function placeSliceOnStep(i, k, arm) {
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null, gs = sliceGraphState();
+      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1 || !gs || gs.i !== i) return false;
+      const s = arm.k | 0; if (s < 0 || s >= gs.count) return false;
+      const T = TB.S.pat.t[i], st = T.s[k]; if (!st) return false;
+      const padn = (typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0;
+      if (k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); toast('LONGUEUR T' + (i + 1) + ' → ' + T.len + ' PAS'); }
+      st.on = 1; delete st.sm;   // un pas-figure ne doit pas remplacer la tranche posée par ses anciens événements
+      st.nt = padn + s - (kv.root | 0) - (st.tr | 0);
+      ST.stepLast = k; ST.stepRow = k >> 3;
+      if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, true);
+      patSig = '';
+      if (!TB.playing) MODES.auditionStep(i, k);
+      toast('T' + (i + 1) + ' · PAS ' + (k + 1) + ' ← TRANCHE ' + (s + 1));
+      CTRL.emit('pattern', i); CTRL.commitSoon(300);
+      return true;
+    }
     function stepAcc(i, k) {
       if (LY()) { const st = SS(i)[k]; TB.couches.step(i, LY(), k, 1, !st.acc); toast('COUCHE ' + (LY() + 1) + ' · PAS ' + (k + 1) + (st.acc ? ' · ACCENT' : ' · SANS ACCENT')); patSig = ''; CTRL.commitSoon(300); return; }
       const T = TB.S.pat.t[i]; if (k >= T.len) return; const st = T.s[k];
@@ -99,6 +118,13 @@
           if (gm0 === 4) { eraseAuto(k >> 3, k & 7); patSig = ''; return; }
           if (gm0 === 5) { clearStep(k >> 3, patPage * 8 + (k & 7)); return; }
           if (gm0 === 6) { if (TB.bank.list[k]) { TB.bank.clear(k); toast('SÉQUENCE ' + (k + 1) + ' VIDÉE'); } patSig = ''; return; }
+        }
+        // [TRANCHE → MOTIF] une tranche est « en main » : le toucher d'un pas la pose et vide la main.
+        // Chaque pas demande donc un nouveau choix de tranche ; sans tranche en main, le pas s'allume / s'éteint comme avant.
+        if (gm0 === 0 && LY() === 0 && sliceArm && sliceArm.i === ST.sel) {
+          const arm = sliceArm; sliceArm = null;
+          if (!placeSliceOnStep(ST.sel, k, arm)) { toast('TRANCHE INDISPONIBLE · CHOISISSEZ-EN UNE AUTRE'); patSig = ''; }
+          return;
         }
         touchK = k; patSig = '';
         const i = ST.sel, gm = ST.edGrid | 0;
@@ -455,6 +481,8 @@
       reglagesSon,
       frame() {
         const kv = ETAT.kit.v[ST.sel];
+        // [TRANCHE → MOTIF] la tranche « en main » ne survit ni au changement de piste, ni au choix d'un autre mode de matrice
+        if (sliceArm && (sliceArm.i !== ST.sel || (ST.edGrid | 0) !== 0 || LY() !== 0 || !kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1)) sliceArm = null;
         const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang,
           kv.p && kv.p.slice, ST.ech && ST.ech.bank, ST.ech && ST.ech.sel,
           UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');

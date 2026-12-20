@@ -47,11 +47,13 @@
         if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) cubeTap = null;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
-          const i = ST.sel, nt = flatPadState() ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
+          const pad = !!flatPadState(), i = ST.sel, nt = pad ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
           cubeSlice = { id: e.pointerId, i, k, note: nt };
+          // [TRANCHE → MOTIF] la tranche choisie passe « en main » : un toucher sur un pas du motif la pose (voir 02-matrice)
+          if (!pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) toast('TRANCHE ' + (k + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
           // [PROPRIÉTÉS DE LA TRANCHE] toucher une case de la matrice des tranches affiche, à droite
           // dans la zone PARAMÈTRES, les propriétés de la tranche choisie (numéro, note, début, fin, durée…).
-          cubeCard = flatPadState() ? null : { i, k };
+          cubeCard = pad ? null : { i, k };
           return;
         }
         cubeCard = null;   // toucher hors matrice : la liste des réglages de la page revient

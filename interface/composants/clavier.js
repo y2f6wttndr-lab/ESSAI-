@@ -28,8 +28,9 @@ KIT.clavier = (o) => {
     }
     return 48 + 12 * (ST.kbOct | 0);
   };
-  // [PAGES DE PADS] la page de la matrice décale le clavier : en tranches, DO2 joue la première case
-  // (tranche) de la page ; sur une banque de pads, une page de 8 décale dans la banque (A1–A8, A9–A16…).
+  // [PAGES DE PADS] sur une banque de pads, la page de la matrice décale le clavier dans la banque
+  // (A1–A8, A9–A16…). Sur des tranches, le clavier part toujours de DO2 (note 36) = tranche 1 : la
+  // page de la matrice ne le décale pas.
   const pageTranches = (kv) => {
     if (!kv || kv.type !== 'sample') return 0;
     const p = kv.p || {}, B = (typeof SMP !== 'undefined' && SMP.get) ? SMP.get(p.bank) : null;
@@ -39,7 +40,7 @@ KIT.clavier = (o) => {
     const st = (typeof ST !== 'undefined' && ST) ? ST : null; if (!st) return 0;
     const np = [8, 16, 64].includes(st.matPads | 0) ? st.matPads | 0 : 64;
     const pages = 64 / np, pg = Math.max(0, Math.min(pages - 1, st.matPage | 0));
-    return tranches ? pg * np : (pg * np) % 16;
+    return tranches ? 0 : (pg * np) % 16;
   };
   // couleurs du clavier : NOTE = une couleur fixe par demi-ton ; ACCORD = la couleur de l'accord tenu
   const COUL = ['note', 'accord', 'classique'];

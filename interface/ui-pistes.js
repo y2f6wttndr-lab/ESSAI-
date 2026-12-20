@@ -918,11 +918,13 @@ const PISTES = (() => {
         if (CUBE.flat && inFlatMatrix(lx, ly, cube.clientWidth, cube.clientHeight)) cubeTap = null;
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
-          const i = ST.sel, nt = flatPadState() ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
+          const pad = !!flatPadState(), i = ST.sel, nt = pad ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
           cubeSlice = { id: e.pointerId, i, k, note: nt };
+          // [TRANCHE → MOTIF] la tranche choisie passe « en main » : un toucher sur un pas du motif la pose (voir 02-matrice)
+          if (!pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) toast('TRANCHE ' + (k + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
           // [PROPRIÉTÉS DE LA TRANCHE] toucher une case de la matrice des tranches affiche, à droite
           // dans la zone PARAMÈTRES, les propriétés de la tranche choisie (numéro, note, début, fin, durée…).
-          cubeCard = flatPadState() ? null : { i, k };
+          cubeCard = pad ? null : { i, k };
           return;
         }
         cubeCard = null;   // toucher hors matrice : la liste des réglages de la page revient
@@ -1491,6 +1493,9 @@ const PISTES = (() => {
     const matUi = matCtlBuild(), matCtl = matUi.el, matPadBtns = matUi.btns, matPg = matUi.pg, matPgL = matUi.pgL, matPgT = matUi.pgT, matPgR = matUi.pgR;
     head.insertBefore(matCtl, edPages);
     let matOn = false, matSig = '', matBankKey = '';
+    // [TRANCHE → MOTIF] tranche choisie sur la matrice des tranches, « en main » jusqu'à sa pose sur un pas du motif : { i, k }.
+    // Chaque pas demande un nouveau choix : la pose vide la main (voir 02-matrice, placeSliceOnStep).
+    let sliceArm = null;
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -1574,6 +1579,7 @@ const PISTES = (() => {
       // d'une case chacun ; chaque pad reste carré.
       // La grille carrée prend toute la hauteur disponible de la colonne (même taille que la matrice de droite).
       const A = a == null ? 1 : a, n = 8;
+      const armed = (!s.full && sliceArm && sliceArm.i === s.i) ? (sliceArm.k | 0) : -1;
       const np = matPadsCount(), page = matPadPage(np);
       const tl = matTiling(np), pcols = 8 / tl.bc;
       const side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
@@ -1586,7 +1592,7 @@ const PISTES = (() => {
       for (let k = 0; k < 64; k++) {
         const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
         const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
-        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel;
+        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel, main = inL && idx === armed;
         const col = matPadColor(g, np);
         if (inL) {
           // case du pad disponible : couleur de son pad ; pad courant : blanc avec halo
@@ -1598,6 +1604,11 @@ const PISTES = (() => {
         c.globalAlpha = A; c.lineWidth = (here ? 4 : 2) * u;
         c.strokeStyle = here ? '#FFF2D6' : inL ? CTRL.rgba('.38') : CTRL.rgba('.12');
         c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
+        // [TRANCHE → MOTIF] tranche « en main » : cadre orange épais, distinct du blanc de la tranche qui sonne
+        if (main) {
+          c.globalAlpha = A; c.strokeStyle = '#FF7A2F'; c.lineWidth = 5 * u;
+          c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
+        }
       }
       c.restore();
     }
@@ -1661,6 +1672,7 @@ const PISTES = (() => {
       if (!kv || kv.type !== 'sample' || k < 0) return null;
       if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      sliceArm = { i, k: k | 0 };   // [TRANCHE → MOTIF] la tranche choisie reste « en main » jusqu'à sa pose sur un pas
       const nt = ((typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
@@ -1689,14 +1701,20 @@ const PISTES = (() => {
       c.save();
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = '600 ' + Math.max(11, Math.round(cell * 0.28)) + 'px "Share Tech Mono", monospace';
+      const armed = sliceArm && sliceArm.i === s.i ? (sliceArm.k | 0) : -1;
       for (let k = 0; k < 64; k++) {
         const r = Math.floor(k / n), q = k % n, x = x0 + q * cell + gap / 2, y = y0 + r * cell + gap / 2, z = cell - gap;
         const rc = ROWC[r] || col;   // [COULEUR PAR RANGÉE] même palette que la matrice du séquenceur (rouge → rose)
         if (k < s.count) {
-          const on = k === s.sel;
+          const on = k === s.sel, main = k === armed;
           c.globalAlpha = on ? 0.75 : 0.35; c.fillStyle = on ? '#FFFFFF' : rc; c.fillRect(x, y, z, z);
           c.globalAlpha = 0.95; c.strokeStyle = on ? '#FFFFFF' : rc; c.lineWidth = on ? 3 : 1.4; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
           c.globalAlpha = on ? 1 : 0.85; c.fillStyle = on ? '#FFFFFF' : rc; c.fillText(String(k + 1), x + z / 2, y + z / 2 + 1);
+          // [TRANCHE → MOTIF] tranche « en main » : cadre orange épais, distinct du blanc de la tranche qui sonne
+          if (main) {
+            c.save(); c.globalAlpha = 1; c.strokeStyle = '#FF7A2F'; c.lineWidth = Math.max(3, cell * 0.12);
+            c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, z - c.lineWidth, z - c.lineWidth); c.restore();
+          }
         } else {
           c.globalAlpha = 0.25; c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
         }
@@ -1705,8 +1723,10 @@ const PISTES = (() => {
       c.save();
       c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '500 13px "Share Tech Mono", monospace';
       c.fillText(String(s.label).toUpperCase().slice(0, 40), W / 2, 20);
-      c.fillStyle = col; c.font = '600 15px "Share Tech Mono", monospace';
-      c.fillText('TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
+      c.fillStyle = armed >= 0 && armed < s.count ? '#FF7A2F' : col; c.font = '600 15px "Share Tech Mono", monospace';
+      c.fillText(armed >= 0 && armed < s.count
+        ? 'TRANCHE #' + (armed + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF'
+        : 'TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
       c.restore();
     }
     function drawMorph(now) {
@@ -1768,6 +1788,25 @@ const PISTES = (() => {
       toast('PAS ' + (k + 1) + ' EFFACÉ · PROPRIÉTÉS REMISES À ZÉRO');
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
     }
+    // [TRANCHE → MOTIF] pose la tranche « en main » sur le pas k du motif de la piste i : le pas s'allume et
+    // garde la note de cette tranche (DO2 + n° de tranche, même codage que « VERS LE MOTIF » du sampler).
+    function placeSliceOnStep(i, k, arm) {
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null, gs = sliceGraphState();
+      if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1 || !gs || gs.i !== i) return false;
+      const s = arm.k | 0; if (s < 0 || s >= gs.count) return false;
+      const T = TB.S.pat.t[i], st = T.s[k]; if (!st) return false;
+      const padn = (typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0;
+      if (k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); toast('LONGUEUR T' + (i + 1) + ' → ' + T.len + ' PAS'); }
+      st.on = 1; delete st.sm;   // un pas-figure ne doit pas remplacer la tranche posée par ses anciens événements
+      st.nt = padn + s - (kv.root | 0) - (st.tr | 0);
+      ST.stepLast = k; ST.stepRow = k >> 3;
+      if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, true);
+      patSig = '';
+      if (!TB.playing) MODES.auditionStep(i, k);
+      toast('T' + (i + 1) + ' · PAS ' + (k + 1) + ' ← TRANCHE ' + (s + 1));
+      CTRL.emit('pattern', i); CTRL.commitSoon(300);
+      return true;
+    }
     function stepAcc(i, k) {
       if (LY()) { const st = SS(i)[k]; TB.couches.step(i, LY(), k, 1, !st.acc); toast('COUCHE ' + (LY() + 1) + ' · PAS ' + (k + 1) + (st.acc ? ' · ACCENT' : ' · SANS ACCENT')); patSig = ''; CTRL.commitSoon(300); return; }
       const T = TB.S.pat.t[i]; if (k >= T.len) return; const st = T.s[k];
@@ -1816,6 +1855,13 @@ const PISTES = (() => {
           if (gm0 === 4) { eraseAuto(k >> 3, k & 7); patSig = ''; return; }
           if (gm0 === 5) { clearStep(k >> 3, patPage * 8 + (k & 7)); return; }
           if (gm0 === 6) { if (TB.bank.list[k]) { TB.bank.clear(k); toast('SÉQUENCE ' + (k + 1) + ' VIDÉE'); } patSig = ''; return; }
+        }
+        // [TRANCHE → MOTIF] une tranche est « en main » : le toucher d'un pas la pose et vide la main.
+        // Chaque pas demande donc un nouveau choix de tranche ; sans tranche en main, le pas s'allume / s'éteint comme avant.
+        if (gm0 === 0 && LY() === 0 && sliceArm && sliceArm.i === ST.sel) {
+          const arm = sliceArm; sliceArm = null;
+          if (!placeSliceOnStep(ST.sel, k, arm)) { toast('TRANCHE INDISPONIBLE · CHOISISSEZ-EN UNE AUTRE'); patSig = ''; }
+          return;
         }
         touchK = k; patSig = '';
         const i = ST.sel, gm = ST.edGrid | 0;
@@ -2172,6 +2218,8 @@ const PISTES = (() => {
       reglagesSon,
       frame() {
         const kv = ETAT.kit.v[ST.sel];
+        // [TRANCHE → MOTIF] la tranche « en main » ne survit ni au changement de piste, ni au choix d'un autre mode de matrice
+        if (sliceArm && (sliceArm.i !== ST.sel || (ST.edGrid | 0) !== 0 || LY() !== 0 || !kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1)) sliceArm = null;
         const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang,
           kv.p && kv.p.slice, ST.ech && ST.ech.bank, ST.ech && ST.ech.sel,
           UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');

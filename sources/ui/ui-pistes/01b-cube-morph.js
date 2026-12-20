@@ -61,6 +61,9 @@
     const matUi = matCtlBuild(), matCtl = matUi.el, matPadBtns = matUi.btns, matPg = matUi.pg, matPgL = matUi.pgL, matPgT = matUi.pgT, matPgR = matUi.pgR;
     head.insertBefore(matCtl, edPages);
     let matOn = false, matSig = '', matBankKey = '';
+    // [TRANCHE → MOTIF] tranche choisie sur la matrice des tranches, « en main » jusqu'à sa pose sur un pas du motif : { i, k }.
+    // Chaque pas demande un nouveau choix : la pose vide la main (voir 02-matrice, placeSliceOnStep).
+    let sliceArm = null;
     function sliceGraphState() {
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) !== 1) return null;
@@ -144,6 +147,7 @@
       // d'une case chacun ; chaque pad reste carré.
       // La grille carrée prend toute la hauteur disponible de la colonne (même taille que la matrice de droite).
       const A = a == null ? 1 : a, n = 8;
+      const armed = (!s.full && sliceArm && sliceArm.i === s.i) ? (sliceArm.k | 0) : -1;
       const np = matPadsCount(), page = matPadPage(np);
       const tl = matTiling(np), pcols = 8 / tl.bc;
       const side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
@@ -156,7 +160,7 @@
       for (let k = 0; k < 64; k++) {
         const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
         const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
-        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel;
+        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel, main = inL && idx === armed;
         const col = matPadColor(g, np);
         if (inL) {
           // case du pad disponible : couleur de son pad ; pad courant : blanc avec halo
@@ -168,6 +172,11 @@
         c.globalAlpha = A; c.lineWidth = (here ? 4 : 2) * u;
         c.strokeStyle = here ? '#FFF2D6' : inL ? CTRL.rgba('.38') : CTRL.rgba('.12');
         c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
+        // [TRANCHE → MOTIF] tranche « en main » : cadre orange épais, distinct du blanc de la tranche qui sonne
+        if (main) {
+          c.globalAlpha = A; c.strokeStyle = '#FF7A2F'; c.lineWidth = 5 * u;
+          c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
+        }
       }
       c.restore();
     }
@@ -231,6 +240,7 @@
       if (!kv || kv.type !== 'sample' || k < 0) return null;
       if ((kv.p.tranches | 0) !== 1) { TB.setParam(i, 'tranches', 1); toast('T' + (i + 1) + ' · TRANCHES'); }
       TB.setParam(i, 'slice', k); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
+      sliceArm = { i, k: k | 0 };   // [TRANCHE → MOTIF] la tranche choisie reste « en main » jusqu'à sa pose sur un pas
       const nt = ((typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36) | 0) + k;
       try { if (TB.ctx) TB.noteOn(i, nt, vel == null ? 0.9 : vel); } catch (e) { /* rien */ }
       return nt;
@@ -259,14 +269,20 @@
       c.save();
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = '600 ' + Math.max(11, Math.round(cell * 0.28)) + 'px "Share Tech Mono", monospace';
+      const armed = sliceArm && sliceArm.i === s.i ? (sliceArm.k | 0) : -1;
       for (let k = 0; k < 64; k++) {
         const r = Math.floor(k / n), q = k % n, x = x0 + q * cell + gap / 2, y = y0 + r * cell + gap / 2, z = cell - gap;
         const rc = ROWC[r] || col;   // [COULEUR PAR RANGÉE] même palette que la matrice du séquenceur (rouge → rose)
         if (k < s.count) {
-          const on = k === s.sel;
+          const on = k === s.sel, main = k === armed;
           c.globalAlpha = on ? 0.75 : 0.35; c.fillStyle = on ? '#FFFFFF' : rc; c.fillRect(x, y, z, z);
           c.globalAlpha = 0.95; c.strokeStyle = on ? '#FFFFFF' : rc; c.lineWidth = on ? 3 : 1.4; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
           c.globalAlpha = on ? 1 : 0.85; c.fillStyle = on ? '#FFFFFF' : rc; c.fillText(String(k + 1), x + z / 2, y + z / 2 + 1);
+          // [TRANCHE → MOTIF] tranche « en main » : cadre orange épais, distinct du blanc de la tranche qui sonne
+          if (main) {
+            c.save(); c.globalAlpha = 1; c.strokeStyle = '#FF7A2F'; c.lineWidth = Math.max(3, cell * 0.12);
+            c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, z - c.lineWidth, z - c.lineWidth); c.restore();
+          }
         } else {
           c.globalAlpha = 0.25; c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.strokeRect(x + 1, y + 1, z - 2, z - 2);
         }
@@ -275,8 +291,10 @@
       c.save();
       c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '500 13px "Share Tech Mono", monospace';
       c.fillText(String(s.label).toUpperCase().slice(0, 40), W / 2, 20);
-      c.fillStyle = col; c.font = '600 15px "Share Tech Mono", monospace';
-      c.fillText('TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
+      c.fillStyle = armed >= 0 && armed < s.count ? '#FF7A2F' : col; c.font = '600 15px "Share Tech Mono", monospace';
+      c.fillText(armed >= 0 && armed < s.count
+        ? 'TRANCHE #' + (armed + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF'
+        : 'TRANCHES · T' + (s.i + 1) + ' · #' + (s.sel + 1) + ' / ' + s.count + ' · TOUCHER = JOUER', W / 2, H - 16);
       c.restore();
     }
     function drawMorph(now) {
