@@ -478,7 +478,7 @@ const REG = (() => {
           toast('JEU LOCAL : LE MPK ET LE CLAVIER DE L’APP JOUENT LA PISTE SÉLECTIONNÉE'); open('midi');
         }, 'warn'), h('span', { class: 'rnote' }, 'REMET PILOTER PAR SUR PERSONNE, RALLUME LE SON, ET QUITTE LE RÔLE TÉLÉCOMMANDE SI C’ÉTAIT LUI QUI LE COUPAIT')),
         line('', btn(adv ? 'MASQUER LES RÉGLAGES AVANCÉS ▴' : 'RÉGLAGES AVANCÉS ▾', () => { adv = !adv; open('midi'); })),
-        line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
+        line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); if (MIDI.clockOutRefresh) MIDI.clockOutRefresh(); }), h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
       ];
       if (!adv) return W;
       const wiz = h('div', { class: 'wiz' });

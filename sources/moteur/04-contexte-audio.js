@@ -43,8 +43,9 @@ function use(g){G=g;ctx=g.c;SR=ctx.sampleRate;}
 // [DÉVELOPPEUR] notes parties en retard (heure prévue déjà passée quand elles arrivent au moteur) : lu par RÉGLAGES › DÉVELOPPEUR
 const DEVST={late:0,ev:0,froid:0,froidMs:0};function devLate(t){if(!ctx||O||t==null)return;DEVST.ev++;if(t<ctx.currentTime-.002)DEVST.late++;}
 // [stabilité] pendant un geste, applyParams est appelé à chaque mouvement du doigt : on regroupe (au plus une fois toutes les 16 ms)
-let apT=0;function applyParamsSoon(){if(O||!G||G!==LIVE){applyParams();return;}if(apT)return;apT=setTimeout(()=>{apT=0;applyParams();},16);}
+let apT=0;function applyParamsSoon(){if(!O)batToucher();if(O||!G||G!==LIVE){applyParams();return;}if(apT)return;apT=setTimeout(()=>{apT=0;applyParams();},16);}
 function applyParams(){
+ if(!O)batToucher();
  if(!G||!G.moteur)return;const m=G.moteur,K=S.kit;
  K.v.forEach((kv,i)=>{const t=m.noeud('t'+(i+1));if(!t)return;const mix=kv.type==='drum'?{drive:kv.p.drive||0,send:kv.p.send||0,level:kv.p.level==null?.8:kv.p.level}:kv.mix||{drive:0,send:0,level:.7};
    t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,fcurve:S.fcurve==null?0:S.fcurve,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
@@ -63,10 +64,9 @@ function applyParams(){
  postMst();postPfxCfg();G.last.forEach(l=>{for(const x in l)delete l[x]});applyCont(ctx.currentTime);
 }
 // latence demandée : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par défaut),
-// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [stabilité] STABLE par défaut ; nouvelle clé de rangement
-// iPad (app native) : grand tampon par défaut, sinon le son craque dès qu'on touche l'écran (v3 : nouveau défaut pour tous les iPad)
-const IOSAPP=(()=>{try{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.getPlatform()==='ios');}catch(e){return false;}})();
-const LATK='tambour5.latence.v3',LATH={min:0,normale:'interactive',stable:'balanced',large:'playback'},LATD=IOSAPP?'large':'stable';
+// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [LATENCE] STABLE (12 ms sur l'app native) est le
+// nouveau défaut : les correctifs de réverbération/batterie rendent ce tampon tenable. TRÈS STABLE reste choisissable dans RÉGLAGES › AUDIO.
+const LATK='tambour5.latence.v3',LATH={min:0,normale:'interactive',stable:'balanced',large:'playback'},LATD='stable';
 function latPref(){try{const v=STORE.lireTexte(LATK);return v in LATH?v:LATD;}catch(e){return LATD;}}
 function setLatPref(v){try{STORE.ecrireTexte(LATK,v);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04-contexte-audio', e); }}
 // [ÉCO] mode léger pour les iPad qui crépitent (iPad mini, Air 2) : moteur à 24 kHz, grand tampon, drive sans suréchantillonnage,

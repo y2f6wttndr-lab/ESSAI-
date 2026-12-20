@@ -85,9 +85,10 @@
         sorties: { out: ret },
         regler(nom, valeur) {
           if (!(nom in p)) return;
-          p[nom] = clamp(+valeur);
-          if (nom === 'size' || nom === 'damp') { cle = ''; appliquer(true); }
-          else appliquer(false);
+          const v = clamp(+valeur);
+          if (p[nom] === v) return;
+          p[nom] = v;
+          appliquer(nom === 'size' || nom === 'damp');
         },
         etat() { return { taille: longueurRev(p.size), damp: p.damp, pre: p.pre * 0.25, ret: p.ret * p.ret * 1.6 }; },
         liberer() {
@@ -99,4 +100,3 @@
     },
   });
 })(globalThis);
-

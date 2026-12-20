@@ -1038,7 +1038,7 @@ const LFDIV=[1,2,4,8,16,32,64];
 class TBIns extends AudioWorkletProcessor{
  constructor(o){super();const op=o.processorOptions||{};this.p=Object.assign({lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,cmp:0,crel:.35,out:.5},op.p||{});
   this.bpm=op.bpm||120;this.t0=op.t0||0;this.eq=null;this.sig='';this.z=new Float64Array(12);this.f=[new SVF(),new SVF()];this.hp=0;this.hv=[0,0];this.e=0;this.og=1;
-  this.eqd=true;this.port.onmessage=(e)=>{const m=e.data;if(m.y=='p'){this.p[m.k]=m.v;this.eqd=true;}else if(m.y=='P'){Object.assign(this.p,m.p);this.eqd=true;}else if(m.y=='clk'){this.bpm=m.bpm;this.t0=m.t0;}else if(m.y=='sleep'){this.sleep=!!m.v;}};}
+  this.eqd=true;this.port.onmessage=(e)=>{const m=e.data;if(m.y=='p'){this.p[m.k]=m.v;this.eqd=true;}else if(m.y=='P'){Object.assign(this.p,m.p);this.eqd=true;}else if(m.y=='clk'){this.bpm=m.bpm;if(m.t0!=null)this.t0=m.t0;}else if(m.y=='sleep'){this.sleep=!!m.v;}};}
  process(ins,outs){if(this.sleep){const O=outs[0];if(O){O[0].fill(0);if(O[1])O[1].fill(0);}return true;}const I=ins[0],O=outs[0],oL=O[0],oR=O[1]||O[0],n=oL.length,p=this.p;
   const iL=I&&I[0]?I[0]:null,iR=I&&I[1]?I[1]:iL;
   if(!iL){oL.fill(0);if(O[1])oR.fill(0);return true;}
@@ -1068,7 +1068,6 @@ class TBIns extends AudioWorkletProcessor{
   for(let i=0;i<n;i++){if(oL[i]!==oL[i]||oR[i]!==oR[i]){oL.fill(0);oR.fill(0);this.z.fill(0);this.f[0].a=this.f[0].b=this.f[1].a=this.f[1].b=0;this.hp=0;this.hv[0]=this.hv[1]=0;this.e=0;break;}}
   return true;}}
 registerProcessor('tb-ins',TBIns);
-
 /* ================ EFFETS DE JEU : 16 effets en série sur le bus des effets de jeu (pistes envoyées, voir le moteur) ================
  * Page STRAWBERRY : 0 CRUSH · 1 PITCH · 2 REVERB · 3 STUTTER · 4 FILTER · 5 REVERSE · 6 DIRTY · 7 COMPRESSOR
  * Page VANILLA    : 8 COMB · 9 RING · 10 CUTTER · 11 TALKBOX · 12 VIBROFLANGE · 13 DUB · 14 TEMPO DELAY · 15 GATE

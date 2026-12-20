@@ -103,13 +103,18 @@
           // un objet { drive, send, level, pan, cutoff, filtre… } règle chaque clé (applyParams l'envoie ainsi)
           if (nom && typeof nom === 'object') { for (const k in nom) this.regler(k, nom[k], t); return; }
           if (nom === 'fx') {
-            p.fx = Object.assign({}, p.fx, valeur || {});
-            ins.port.postMessage({ y: 'P', p: p.fx });
+            const nf = Object.assign({}, p.fx, valeur || {});
+            let change = false;
+            for (const k in nf) if (nf[k] !== p.fx[k]) { change = true; break; }
+            p.fx = nf;
+            if (change) ins.port.postMessage({ y: 'P', p: p.fx });
             return;
           }
           if (nom === 'bpm') {
-            p.bpm = clamp(+valeur, 20, 420);
-            ins.port.postMessage({ y: 'clk', bpm: p.bpm, t0: 0 });
+            const b = clamp(+valeur, 20, 420);
+            if (p.bpm === b) return;
+            p.bpm = b;
+            ins.port.postMessage({ y: 'clk', bpm: p.bpm });
             return;
           }
           if (nom === 'filtre') {

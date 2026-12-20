@@ -294,7 +294,8 @@ function djNudge(k,s){const D=DJ.d[k];if(!D.n)return;const d=s*.005;if(D.node)D.
 // postClk() est indispensable après un décalage : sans lui, les effets DJ (STUTTER, DUB, DELAY, CUTTER) et les platines
 // restaient calés sur l'ancienne grille et dérivaient à chaque correction.
 function djShiftTransport(dt){if(!playing||!dt)return;master.next+=dt;for(const r of trk)r.next+=dt;for(const A of ARPS)if(A.run)A.next+=dt;postClk();}
-function djTick(){if(!ctx)return;const now=ctx.currentTime;
+function djTickStop(){if(DJ.timer){clearInterval(DJ.timer);DJ.timer=null;}}
+function djTick(){if(!ctx)return;if(!DJ.d.some(D=>D.node)){djTickStop();return;}const now=ctx.currentTime;
  // calibrage du timecode : fréquence de la porteuse mesurée pendant ~1,6 s de lecture normale (33 tours, pitch à 0).
  // On refuse une mesure instable (plat scratchée, aiguille qui saute) et on ne force le sens QUE si le décodage est
  // vraiment stéréo (en mono, la fréquence est toujours positive) et que le sens n'a pas été posé à la main.

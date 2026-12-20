@@ -163,8 +163,9 @@ function use(g){G=g;ctx=g.c;SR=ctx.sampleRate;}
 // [DÉVELOPPEUR] notes parties en retard (heure prévue déjà passée quand elles arrivent au moteur) : lu par RÉGLAGES › DÉVELOPPEUR
 const DEVST={late:0,ev:0,froid:0,froidMs:0};function devLate(t){if(!ctx||O||t==null)return;DEVST.ev++;if(t<ctx.currentTime-.002)DEVST.late++;}
 // [stabilité] pendant un geste, applyParams est appelé à chaque mouvement du doigt : on regroupe (au plus une fois toutes les 16 ms)
-let apT=0;function applyParamsSoon(){if(O||!G||G!==LIVE){applyParams();return;}if(apT)return;apT=setTimeout(()=>{apT=0;applyParams();},16);}
+let apT=0;function applyParamsSoon(){if(!O)batToucher();if(O||!G||G!==LIVE){applyParams();return;}if(apT)return;apT=setTimeout(()=>{apT=0;applyParams();},16);}
 function applyParams(){
+ if(!O)batToucher();
  if(!G||!G.moteur)return;const m=G.moteur,K=S.kit;
  K.v.forEach((kv,i)=>{const t=m.noeud('t'+(i+1));if(!t)return;const mix=kv.type==='drum'?{drive:kv.p.drive||0,send:kv.p.send||0,level:kv.p.level==null?.8:kv.p.level}:kv.mix||{drive:0,send:0,level:.7};
    t.regler({drive:mix.drive==null?0:mix.drive,send:mix.send==null?0:mix.send,level:mix.level==null?.7:mix.level,fcurve:S.fcurve==null?0:S.fcurve,pan:kv.p&&kv.p.pan||0,cutoff:20000,filtre:kv.filt||0,pfx:K.pfxs&&K.pfxs[i]?1:0,bpm:S.bpm});
@@ -183,10 +184,9 @@ function applyParams(){
  postMst();postPfxCfg();G.last.forEach(l=>{for(const x in l)delete l[x]});applyCont(ctx.currentTime);
 }
 // latence demandée : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par défaut),
-// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [stabilité] STABLE par défaut ; nouvelle clé de rangement
-// iPad (app native) : grand tampon par défaut, sinon le son craque dès qu'on touche l'écran (v3 : nouveau défaut pour tous les iPad)
-const IOSAPP=(()=>{try{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.getPlatform()==='ios');}catch(e){return false;}})();
-const LATK='tambour5.latence.v3',LATH={min:0,normale:'interactive',stable:'balanced',large:'playback'},LATD=IOSAPP?'large':'stable';
+// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [LATENCE] STABLE (12 ms sur l'app native) est le
+// nouveau défaut : les correctifs de réverbération/batterie rendent ce tampon tenable. TRÈS STABLE reste choisissable dans RÉGLAGES › AUDIO.
+const LATK='tambour5.latence.v3',LATH={min:0,normale:'interactive',stable:'balanced',large:'playback'},LATD='stable';
 function latPref(){try{const v=STORE.lireTexte(LATK);return v in LATH?v:LATD;}catch(e){return LATD;}}
 function setLatPref(v){try{STORE.ecrireTexte(LATK,v);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04-contexte-audio', e); }}
 // [ÉCO] mode léger pour les iPad qui crépitent (iPad mini, Air 2) : moteur à 24 kHz, grand tampon, drive sans suréchantillonnage,
@@ -243,27 +243,42 @@ function postMst(){if(!G||!G.mst)return;const o=mstrParams(),s=JSON.stringify(o)
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ BATTERIE : rendu et cache ============================ */
-const CACHE=new Map(),LAST=new Map(),PEND=new Set();let WK=null;
+const CACHE=new Map(),LAST=new Map(),PEND=new Set(),ATTENTE=new Map();
+const CACHE_MAX=160,GESTE_MS=180;
+let batDernierReglage=0,WK=null;
+// marque le début d'un geste de réglage : pendant GESTE_MS, le rendu du worker attend le relâchement
+function batToucher(){batDernierReglage=typeof performance!=='undefined'?performance.now():0;}
 try{if(typeof Worker!='undefined'&&typeof Blob!='undefined'){const src='const D=('+TB_DRUM_DSP.toString()+')();onmessage=e=>{const d=e.data;let o;try{o=D.render(d.P,d.sr);}catch(err){o=new Float32Array(1);}postMessage({key:d.key,v:d.v,nt:d.P.nt||0,sr:d.sr,o},[o.buffer]);};';
  WK=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
  WK.onmessage=e=>{const d=e.data;PEND.delete(d.key);putBuf(d.key,d.v,d.nt,d.o,d.sr);};WK.onerror=()=>{WK=null;PEND.clear();};}}catch(e){WK=null;}
 function mkBuf(d,sr){const b=new AudioBuffer({numberOfChannels:1,length:Math.max(1,d.length),sampleRate:sr});b.copyToChannel(d,0);return b;}
-function putBuf(key,v,nt,d,sr){const b=mkBuf(d,sr);CACHE.set(key,b);if(CACHE.size>400)CACHE.delete(CACHE.keys().next().value);if(v!=null&&!O)LAST.set(v,{b,nt});return b;}
+function putBuf(key,v,nt,d,sr){const b=mkBuf(d,sr);CACHE.set(key,b);if(CACHE.size>CACHE_MAX)CACHE.delete(CACHE.keys().next().value);if(v!=null&&!O)LAST.set(v,{b,nt});return b;}
 const RK=['tune','decay','p1','p2','click','punch','pcurve','sat','noise','ndec','ncol','crush'];
 const estBruite=P=>!['fold','wt','simple','complex','zap','bbox'].includes(ALG[P.algo].id)||P.noise>0;
-const cleBuf=(P,bruit)=>[SR,P.algo,P.mode,P.q,...RK.map(k=>Math.round((P[k]||0)*400)),P.nt||0,bruit].join(',');
-function getBuf(v,P,async){const noisy=estBruite(P);
- const key=cleBuf(P,noisy?(R()*2|0):0);
+const cleBuf=(P,bruit,q)=>{q=q||400;return [q,SR,P.algo,P.mode,P.q,...RK.map(k=>Math.round((P[k]||0)*q)),P.nt||0,bruit].join(',');};
+// pendant un geste, un seul rendu par piste est envoyé, GESTE_MS après le dernier mouvement, avec la clé exacte
+function batProgrammer(v,P,bruit){const a=ATTENTE.get(v);if(a&&a.timer)clearTimeout(a.timer);
+ const key=cleBuf(P,bruit,400);
+ ATTENTE.set(v,{key,P:Object.assign({},P),timer:setTimeout(()=>{ATTENTE.delete(v);if(!WK||O||CACHE.has(key)||PEND.has(key))return;PEND.add(key);WK.postMessage({key,v,P,sr:SR});},GESTE_MS)});}
+function batAnnuler(v){const a=ATTENTE.get(v);if(a){clearTimeout(a.timer);ATTENTE.delete(v);}}
+function getBuf(v,P,async){const noisy=estBruite(P),bruit=noisy?(R()*2|0):0;
+ const geste=!!(async&&!O&&batDernierReglage&&(typeof performance==='undefined'?0:performance.now())-batDernierReglage<GESTE_MS);
+ const key=cleBuf(P,bruit,geste?100:400);
  let b=CACHE.get(key);if(b){CACHE.delete(key);CACHE.set(key,b);if(!O)LAST.set(v,{b,nt:P.nt||0});return{b,r:1};}
- if(async&&WK&&!O){const L=LAST.get(v);if(L){if(!PEND.has(key)){PEND.add(key);WK.postMessage({key,v,P,sr:SR});}return{b:L.b,r:Math.pow(2,((P.nt||0)-L.nt)/12)};}}
+ if(async&&WK&&!O){const L=LAST.get(v);
+  if(geste){batProgrammer(v,P,bruit);if(L)return{b:L.b,r:Math.pow(2,((P.nt||0)-L.nt)/12)};}
+  else if(L){if(!PEND.has(key)){PEND.add(key);WK.postMessage({key,v,P,sr:SR});}return{b:L.b,r:Math.pow(2,((P.nt||0)-L.nt)/12)};}}
+ if(!geste)batAnnuler(v);
  const tf=(typeof performance!=='undefined'?performance.now():0),d=DSP.render(P,SR);
  if(typeof DEVST!=='undefined'){DEVST.froid++;DEVST.froidMs+=(typeof performance!=='undefined'?performance.now():0)-tf;}
  return{b:putBuf(key,v,P.nt||0,d,SR),r:1};}
 const precharger=()=>{if(!WK||!ctx||O||playing)return 0;let n=0;
- for(let v=0;v<NV;v++){const kv=S.kit.v[v];if(!kv||kv.type!=='drum')continue;const T=S.pat.t[v],st=T.s.slice(0,T.len).find(x=>x.on);if(!st)continue;
-  const P={algo:kv.algo,mode:kv.mode,nt:(st.nt||0)+(st.tr||0),q:S.quant};for(const k of RK)P[k]=clamp(kv.p[k]);
-  const variantes=estBruite(P)?[0,1]:[0];
-  for(const b of variantes){const key=cleBuf(P,b);if(CACHE.has(key)||PEND.has(key))continue;PEND.add(key);WK.postMessage({key,v,P,sr:SR});n++;}}
+ const demander=(v,P)=>{for(const b of (estBruite(P)?[0,1]:[0])){const key=cleBuf(P,b);if(CACHE.has(key)||PEND.has(key))continue;PEND.add(key);WK.postMessage({key,v,P,sr:SR});n++;}};
+ for(let v=0;v<NV;v++){const kv=S.kit.v[v];if(!kv||kv.type!=='drum')continue;
+  const P0={algo:kv.algo,mode:kv.mode,nt:0,q:S.quant};for(const k of RK)P0[k]=clamp(kv.p[k]);
+  demander(v,P0);   // pad : note de base (nt 0), comme l'audition et le déclenchement à l'écran
+  const T=S.pat.t[v],st=T.s.slice(0,T.len).find(x=>x.on);if(!st)continue;
+  demander(v,Object.assign({},P0,{nt:(st.nt||0)+(st.tr||0)}));}
  return n;};
 const VAR=[[0,0,0],[.6,.4,-.08],[-.5,-.3,.05],[.25,-.5,-.12]];
 function drumHit(v,t,vel,lk,nt=0,gate=0){devLate(t);const kv=S.kit.v[v];
@@ -274,8 +289,8 @@ function drumHit(v,t,vel,lk,nt=0,gate=0){devLate(t);const kv=S.kit.v[v];
  if(kv.p.var>0){const o=VAR[R()*4|0],w=kv.p.var;P.tune=clamp(P.tune+o[0]*w*.03);P.decay=clamp(P.decay+o[1]*w*.08);vel*=1+o[2]*w*1.5;}
  const gb=getBuf(v,P,!!(playing&&!O)),src=ctx.createBufferSource(),g=ctx.createGain();t=Math.max(t,ctx.currentTime);
  src.buffer=gb.b;if(gb.r!==1)src.playbackRate.value=gb.r;g.gain.value=clamp(vel,0,1.5);src.connect(g);
- let out=g;if(kv.p.velb>0){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=800*Math.pow(24,1-kv.p.velb*(1-clamp(vel)));g.connect(f);out=f;}
- if(kv.p.pan){const pn=ctx.createStereoPanner();pn.pan.value=kv.p.pan;out.connect(pn);out=pn;}
+ let out=g;const noeuds=[g];if(kv.p.velb>0){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=800*Math.pow(24,1-kv.p.velb*(1-clamp(vel)));g.connect(f);out=f;noeuds.push(f);}
+ if(kv.p.pan){const pn=ctx.createStereoPanner();pn.pan.value=kv.p.pan;out.connect(pn);out=pn;noeuds.push(pn);}
  out.connect(G.V[v].inp);src.start(t);
   // [GATE] tenu : le coup s'arrête au bout de la longueur demandée (fondu de 3 ms, aucun clic). La batterie n'a pas de
   // note-off : c'est ici, à la source, qu'on coupe — sinon le GATE ne faisait rien sur les quatre pistes de batterie.
@@ -290,7 +305,7 @@ function drumHit(v,t,vel,lk,nt=0,gate=0){devLate(t);const kv=S.kit.v[v];
  const cur=G.V[v].cur,poly=Math.max(1,kv.poly|0),cut=(c,rl)=>{c.g.gain.setTargetAtTime(0,t,rl);try{c.src.stop(t+rl*8)}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-06-batterie', e); }};
  while(cur.length>=poly)cut(cur.shift(),.004);
  if(kv.choke)for(let j=0;j<NV;j++)if(j!=v&&S.kit.v[j].choke==kv.choke){const cj=G.V[j].cur;while(cj.length)cut(cj.shift(),.006);}
- cur.push({src,g});src.onended=()=>{const k=cur.findIndex(x=>x.src===src);if(k>=0)cur.splice(k,1);};
+ cur.push({src,g});src.onended=()=>{const k=cur.findIndex(x=>x.src===src);if(k>=0)cur.splice(k,1);try{src.disconnect();}catch(e){}for(const n of noeuds){try{n.disconnect();}catch(e){}}};
  emit({t,type:'hit',v});}
 /* TAMBOUR·5 — moteur · LFO des pistes batterie.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
@@ -454,7 +469,7 @@ function schedTo(hz){
 function begin(t0){trk.forEach(r=>{r.tick=0;r.next=t0;r.lk=null;r.cp=0;r.cs=0;r.cyc=0;r.con=0});master.tick=0;master.c0=0;master.cyc=0;master.next=t0;
  lfoAdvance(ctx.currentTime);if(S.kit.lfo.sync)lfoSt.ph=-(t0-lfoSt.t)*lfoHz();}
 function prime(){for(let v=0;v<NV;v++){if(LAST.has(v)||S.kit.v[v].type!='drum')continue;const T=S.pat.t[v],st=T.s.slice(0,T.len).find(x=>x.on);if(!st)continue;const kv=S.kit.v[v],P={algo:kv.algo,mode:kv.mode,nt:(st.nt||0)+(st.tr||0),q:S.quant};for(const k of RK)P[k]=clamp(kv.p[k]);getBuf(v,P,false);}}
-async function play(){await init();if(playing)stop();prime();begin(ctx.currentTime+.08);playing=1;arpResync();timer=setInterval(()=>sched(),25);if(typeof DJ!=='undefined'&&DJ_ON&&!DJ.timer)DJ.timer=setInterval(djTick,25);sched();postClk();}
+async function play(){await init();if(playing)stop();prime();begin(ctx.currentTime+.08);playing=1;arpResync();timer=setInterval(()=>sched(),25);sched();postClk();}
 function stop(){playing=0;clearInterval(timer);timer=null;allOff();curLock.fill(null);if(pend>=0){const k=pend;pend=-1;swapPat(k);}postClk();arpEnsure();}
 // [interface] tempo et origine de la grille pour les effets calés sur le tempo (effets de jeu, LFO des inserts)
 const pfxCfg=()=>Object.assign(pfxpDef(),S.kit.pfxp||{},{shuf:S.pat.shuf||0});let pfxSig='';
@@ -1604,7 +1619,8 @@ function djNudge(k,s){const D=DJ.d[k];if(!D.n)return;const d=s*.005;if(D.node)D.
 // postClk() est indispensable après un décalage : sans lui, les effets DJ (STUTTER, DUB, DELAY, CUTTER) et les platines
 // restaient calés sur l'ancienne grille et dérivaient à chaque correction.
 function djShiftTransport(dt){if(!playing||!dt)return;master.next+=dt;for(const r of trk)r.next+=dt;for(const A of ARPS)if(A.run)A.next+=dt;postClk();}
-function djTick(){if(!ctx)return;const now=ctx.currentTime;
+function djTickStop(){if(DJ.timer){clearInterval(DJ.timer);DJ.timer=null;}}
+function djTick(){if(!ctx)return;if(!DJ.d.some(D=>D.node)){djTickStop();return;}const now=ctx.currentTime;
  // calibrage du timecode : fréquence de la porteuse mesurée pendant ~1,6 s de lecture normale (33 tours, pitch à 0).
  // On refuse une mesure instable (plat scratchée, aiguille qui saute) et on ne force le sens QUE si le décodage est
  // vraiment stéréo (en mono, la fréquence est toujours positive) et que le sens n'a pas été posé à la main.

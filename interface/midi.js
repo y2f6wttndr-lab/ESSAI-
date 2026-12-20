@@ -29,6 +29,8 @@ const MIDI = (() => {
     acc: null, ok: false, status: navigator.requestMIDIAccess ? 'MIDI inactif · touchez ACTIVER' : 'Web MIDI indisponible sur ce navigateur (Safari, iPad, iPhone). Tout reste jouable au doigt.',
     ins: [], outs: [], maps: [], learn: null, tail: null, mon: [], monRev: 0, clock: 0, act: {}, smcSeen: false, navLearn: null, clkSrc: '', monOn: false
   };
+  const CK = { on: false, n: 0 };
+  let clockTimer = 0;
   let followCache = null;
   const abonnesNote = new Set();
   function disponibleMIDI() { return typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function'; }
@@ -105,7 +107,7 @@ const MIDI = (() => {
     M.status = 'MIDI actif · ' + (nd ? nd + ' appareil' + (nd > 1 ? 's' : '') : 'aucun appareil branché');
     // les notes des appareils débranchés sont relâchées (clé : appareil:canal:note)
     for (const [k, o] of owner) { const dk = k.split(':').slice(0, -2).join(':'), dv = devs.get(dk); if (!seen.has(dk) && !(dv && dv.virtuel)) { TB.noteOff(o.i, o.n); relacherNote(o); owner.delete(k); } }
-    syncLeds(); CTRL.emit('midi');
+    syncLeds(); CTRL.emit('midi'); clockOutRefresh();
   }
 
   // ---------- routage (comme le moteur) ----------
@@ -558,7 +560,6 @@ const MIDI = (() => {
   // ---------- horloge de sortie (ST.clockOut) : TAMBOUR envoie départ, impulsions (24 par noire) et arrêt aux appareils qui ne sont pas le SMC ----------
   // Les impulsions sont calées sur l'horloge audio (ctx.currentTime) et envoyées AVEC un horodatage Web MIDI (base performance.now) :
   // le port les émet à l'instant juste (Chrome), le pont midi-ios.js les planifie, au lieu de la gigue du setInterval.
-  const CK = { on: false, n: 0 };
   function clockOut() {
     // sorties de tous les appareils sauf le SMC (une sortie compte même si son entrée n'est pas branchée)
     const outs = M.acc && ST.clockOut ? M.outs.filter((o) => !isSmcDev(o.phys)) : [];
@@ -590,7 +591,23 @@ const MIDI = (() => {
       CK.n = n; n++;
     }
   }
-  setInterval(clockOut, 8);
+  // [TIMERS] aucun minuteur permanent : il n'existe que si HORLOGE SORTIE est actif ET qu'une sortie non-SMC existe.
+  // Le changement d'option, l'arrivée/le départ d'un port (bind) et l'ouverture du MIDI appellent clockOutRefresh().
+  function clockOutStop() {
+    if (clockTimer) { clearTimeout(clockTimer); clockTimer = 0; }
+    CK.on = false;
+  }
+  function clockOutTick() {
+    clockTimer = 0;
+    if (!M.acc || !ST.clockOut) { CK.on = false; return; }
+    if (!M.outs.some((o) => !isSmcDev(o.phys))) { CK.on = false; return; }
+    clockOut();
+    if (!clockTimer) clockTimer = setTimeout(clockOutTick, 8);
+  }
+  function clockOutRefresh() {
+    clockOutStop();
+    if (ST.clockOut) clockOutTick();
+  }
   // ---------- envoi d'un message (pads MIDI du sampler…) : dev = clé d'une sortie, ou '' = toutes les sorties sauf le SMC ----------
   // ts : heure performance.now() de l'envoi (le séquenceur programme à l'avance) ; rend le nombre de sorties qui ont reçu le message
   function envoyer(dev, msg, ts) {
@@ -727,6 +744,7 @@ const MIDI = (() => {
     get status() { return M.status; }, get ok() { return M.ok; }, get ins() { return M.ins; }, get outs() { return M.outs; }, get maps() { return M.maps; },
     get learning() { return M.learn; }, get mon() { return M.mon; }, get monRev() { return M.monRev; }, get clock() { return M.clock; }, get smcSeen() { return M.smcSeen; },
     enable, bind, route, retarget, panic, envoyer, inject, virtual, removeVirtual, learnStart, learnCancel, forget, mapsFor, sigText, uncatch, ghost, keyOf, syncLeds, ledsOff, active,
+    clockOutRefresh, clockOutStop,
     onNote(fn) { if (typeof fn !== 'function') return () => {}; abonnesNote.add(fn); return () => abonnesNote.delete(fn); },
     cfg, isSmcDev, roleOf, pageOf, testMeter, unknownFaders, navLearnStart, navLearnSkip, get navLearn() { return M.navLearn; }, NAVNAMES, NAVLBL, NAVDEF, get devices() { return devList(); },
     toggleSmcClav, clearSmcClav, get smcClav() { return smcClav; },
