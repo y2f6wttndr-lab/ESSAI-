@@ -1630,22 +1630,6 @@ const PISTES = (() => {
       const k = r * n + q;
       return k < count ? k : -1;
     }
-    // Coordonnées (u, v) dans le canevas scope pour un point du canevas du cube, en inversant le quad CUBE.q
-    // (transformation bilinéaire des quatre coins, comme drawImage sur le plan). Newton, 6 itérations : netteté au pixel.
-    function cubeInvQuad(px, py, q) {
-      const A = q[0], B = q[1], D = q[2], C = q[3];
-      const sx = A[0] - B[0] - C[0] + D[0], sy = A[1] - B[1] - C[1] + D[1];
-      const bx = B[0] - A[0], by = B[1] - A[1], cx = C[0] - A[0], cy = C[1] - A[1];
-      let u = 0.5, v = 0.5;
-      for (let it = 0; it < 6; it++) {
-        const x = A[0] + u * bx + v * cx + u * v * sx, y = A[1] + u * by + v * cy + u * v * sy;
-        const dxu = bx + v * sx, dyu = by + v * sy, dxv = cx + u * sx, dyv = cy + u * sy;
-        const det = dxu * dyv - dxv * dyu; if (!det) break;
-        const ex = x - px, ey = y - py;
-        u -= (ex * dyv - ey * dxv) / det; v -= (dxu * ey - dyu * ex) / det;
-      }
-      return [u, v];
-    }
     // [TRANCHES · ASSIGNATION] le grand graphe est plaqué sur le plan par une transformation AFFINE
     // (drawImage transformé par les coins q0, q1, q3) ; le repère de la souris se fait avec ces trois coins,
     // sinon les cases du bas à droite ne tombent pas sur le dessin (le q2 projeté n'est pas A + B - C en 3D).
