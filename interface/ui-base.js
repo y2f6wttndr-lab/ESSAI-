@@ -568,8 +568,8 @@ const UI = (() => {
       if (ms && r && r.tamponMs != null && r.tamponMs < ms * 0.95) setTimeout(() => tampon(true, true), 1500);
     });
     setTimeout(() => tampon(), 1500);
-    TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running') { setTimeout(tampon, 400); try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } if (!TB.ctx || TB.ctx.state !== 'running') tampon(); sessFix(); }, 600); });
+    TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running' && !coupe('etatMoteur', 'réglages audio à la reprise du moteur')) { setTimeout(tampon, 400); try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !coupe('retourVisible', 'réglages audio au retour')) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } if (!TB.ctx || TB.ctx.state !== 'running') tampon(); sessFix(); }, 600); });
     // [MODULE DJ] filet : iOS peut rester en « enregistrement » alors qu'aucune entrée ne sert (haut-parleur muet,
     // son seulement au casque). On vérifie une fois le moteur lancé, puis à chaque retour dans l'app.
     setTimeout(sessFix, 1200);
@@ -604,6 +604,15 @@ const UI = (() => {
       });
     }).catch(() => null);
   }
+  // [SUSPECTS] RÉGLAGES › DÉVELOPPEUR › CRAQUEMENTS : un interrupteur par morceau de code soupçonné de faire craquer le son.
+  // true = ce morceau est neutralisé pour le test (il ne s'exécute pas). « quoi » : texte noté au journal quand on l'ignore
+  // (à ne pas passer dans les chemins très fréquents comme le toucher).
+  function coupe(id, quoi) {
+    let c = false;
+    try { c = typeof DEV !== 'undefined' && DEV.coupe(id) === true; } catch (e) { c = false; }
+    if (c && quoi) { try { DEV.note('suspect', quoi + ' : ignoré (' + id + ')'); } catch (e) { /* rien */ } }
+    return c;
+  }
   // [TAMPON] le tampon de sortie d'iOS suit RÉGLAGES › AUDIO › LATENCE. Le moteur web d'iOS 15 impose sinon 128 échantillons
   // (2,9 ms) : trop court pour un vieil iPad, le son décroche en rafale et sonne saturé. Le module natif fait la demande à iOS.
   // « force » : iOS n'applique la préférence qu'à une reconfiguration de l'E/S : le natif désactive puis réactive la session.
@@ -623,6 +632,7 @@ const UI = (() => {
     try { const t = JSON.parse(STORE.lireTexte('tambour5.audio.test') || '{}'); frames = t.frames | 0; sr = t.sr | 0; } catch (e) { /* rien */ }
     try { ms = TAMPON_MS[TB.latency.get()] || 0; } catch (e) { /* rien */ }
     if (frames && sr) ms = frames / sr * 1000;   // banc d'essai : taille en échantillons
+    if (coupe('tamponNatif')) { ms = 0; frames = 0; sr = 0; }   // [SUSPECTS] 0 = « laisser iOS » : le natif ne redemande plus rien
     const pr = NP.audioBuffer({ ms, frames, sampleRate: sr, force: !!force }).then((r) => {
       U.tamponInfo = { demande: ms, frames: frames || null, obtenu: r && r.tamponMs, obtenuFrames: r && r.frames, frequence: r && r.frequence, frequenceDemandee: sr || null };
       if (typeof DEV !== 'undefined') DEV.note('son', 'tampon demandé ' + (frames && sr ? frames + ' éch. @ ' + sr + ' Hz' : (ms || 'par iOS') + (ms ? ' ms' : '')) + (force ? ' · FORCÉ' : '') + ' · obtenu ' + (r && r.tamponMs != null ? r.tamponMs.toFixed(1) + ' ms' : '?') + (r && r.frequence != null ? ' @ ' + Math.round(r.frequence) + ' Hz' : ''));
@@ -716,14 +726,14 @@ const UI = (() => {
     // [SÉCURITÉ] au blur / arrière-plan : relâchement court (15 ms) pour ne pas laisser de note bloquée sans clic ;
     // la panique (MIDI.panic) reste le seul arrêt dur.
     try {
-      window.addEventListener('blur', () => { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } });
-      document.addEventListener('visibilitychange', () => { if (document.hidden) { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } } });
+      window.addEventListener('blur', () => { if (coupe('allOffBlur', 'relâchement des notes au blur')) return; try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) { if (coupe('allOffCache', 'relâchement des notes en arrière-plan')) return; try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } } });
     } catch (e) { /* rien */ }
     ETAT.abonner((what) => { U.dirty = true; if (what === 'all') U.kitRev++; prechaufferBientot(); });
     // tout geste relance l'audio si le navigateur l'a mis en pause ; un tap hors d'une bulle la ferme
     U.app.addEventListener('pointerdown', (e) => {
       if (TB.ctx && TB.ctx.state !== 'running' && !(typeof NET !== 'undefined' && NET.remote)) {
-        try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ }
+        try { if (TB.sessionLecture && !coupe('sessionToucher')) TB.sessionLecture(); } catch (e) { /* rien */ }
         TB.ctx.resume().catch(() => {});
       }
       if (popEl && !popEl.contains(e.target)) closePop();
@@ -743,13 +753,16 @@ const UI = (() => {
     // sans attendre le minuteur de sauvegarde différée. Le stockage local est écrit de façon synchrone, ce qui garde
     // la dernière édition même si l'app est tuée avant la fin de l'écriture IndexedDB.
     const sauverAvantFermeture = () => {
+      const t0 = performance.now();
       try { TB.commit(); } catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('ui-base', e); }
       try { TB.save(); } catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('ui-base', e); }
       try { CTRL.saveUI(); } catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('ui-base', e); }
       try { if (typeof KEYS !== 'undefined') KEYS.sauver(); } catch (e) { /* rien */ }
+      // [SUSPECTS] durée de cette écriture synchrone sur le fil principal : au journal, à comparer aux retards de la sonde
+      try { if (typeof DEV !== 'undefined') DEV.note('app', 'sauvegarde avant fermeture : ' + (performance.now() - t0).toFixed(1) + ' ms'); } catch (e) { /* rien */ }
     };
-    window.addEventListener('pagehide', () => { sauverAvantFermeture(); try { MIDI.ledsOff(); } catch (e) { /* rien */ } });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) sauverAvantFermeture(); });
+    window.addEventListener('pagehide', () => { if (!coupe('sauveCache', 'sauvegarde à pagehide')) sauverAvantFermeture(); try { MIDI.ledsOff(); } catch (e) { /* rien */ } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !coupe('sauveCache', 'sauvegarde en arrière-plan')) sauverAvantFermeture(); });
     // [CINÉMATIQUE] l'écran noir laisse place à l'écran d'accueil TAMBOUR (l'application est déjà construite
     // derrière) ; le moteur se charge ensuite sans nouvel écran à toucher. Le son signature s'y joue et le
     // MIXEUR apparaît quand tout est prêt (voir start / CINE.reveler).

@@ -28,8 +28,39 @@ const DEV = (() => {
   }
   window.addEventListener('error', (e) => note('erreur', (e.message || 'erreur') + (e.filename ? ' · ' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
   window.addEventListener('unhandledrejection', (e) => note('erreur', 'promesse : ' + ((e.reason && (e.reason.message || e.reason)) || '?')));
-  document.addEventListener('visibilitychange', () => note('app', document.hidden ? 'en arrière-plan' : 'au premier plan'));
+  document.addEventListener('visibilitychange', () => note('app', document.hidden ? 'en arrière-plan' : 'au premier plan', { ms: Math.round(performance.now()) }));
+  // [SUSPECTS] chaque changement d'état de l'app est daté à la milliseconde (performance.now) : à comparer aux « retard »
+  // de la sonde pour voir si un trou audio tombe juste après un blur, un passage en arrière-plan ou un retour.
+  for (const ev of ['blur', 'focus', 'pagehide', 'pageshow']) window.addEventListener(ev, () => note('app', 'fenêtre : ' + ev, { ms: Math.round(performance.now()) }));
   note('app', 'lancement');
+
+  // ---------- SUSPECTS DES CRAQUEMENTS : interrupteurs ----------
+  // Principe : chaque suspect est un morceau de code de l'app qui agit sur le son quand on quitte l'app, qu'on y revient ou
+  // qu'on touche l'écran. L'interrupteur NEUTRALISE ce morceau (le code ne s'exécute plus) ; on rejoue le geste qui craque et on
+  // écoute. Une seule neutralisation à la fois : si les craquements disparaissent, le coupable est trouvé.
+  // « coupe(id) » est lu par ui-base.js au moment de l'événement ; le choix est gardé d'un lancement à l'autre et noté au rapport.
+  const SUSPECTS = [
+    { id: 'allOffBlur', nom: 'NOTES RELÂCHÉES AU BLUR', aide: 'AU DÉBUT DU GESTE (L’APP DEVIENT INACTIVE), L’APP RELÂCHE TOUTES LES NOTES DES SYNTHÉS (FONDU COURT DE 15 ms). COUPÉ = LES NOTES CONTINUENT DE SONNER. SUSPECT N° 1.' },
+    { id: 'allOffCache', nom: 'NOTES RELÂCHÉES EN ARRIÈRE-PLAN', aide: 'MÊME RELÂCHEMENT COURT, CETTE FOIS QUAND LA PAGE EST VRAIMENT CACHÉE. À TESTER AVEC LE PRÉCÉDENT.' },
+    { id: 'sauveCache', nom: 'SAUVEGARDE EN ARRIÈRE-PLAN', aide: 'LE PROJET EST SÉRIALISÉ ET ÉCRIT D’UN BLOC SUR LE FIL PRINCIPAL AU PASSAGE EN ARRIÈRE-PLAN (RIEN N’EST ÉCRIT S’IL N’A PAS CHANGÉ). SA DURÉE EST NOTÉE AU JOURNAL (TYPE APP). COUPÉ = RIEN N’EST SAUVÉ À CE MOMENT-LÀ.' },
+    { id: 'sessionToucher', nom: 'SESSION AUDIO AU TOUCHER', aide: 'QUAND LE MOTEUR EST SUSPENDU, LE TOUCHER REDEMANDE À iOS DE RÉAFFIRMER LA SESSION AUDIO (PONT NATIF). COUPÉ = LE TOUCHER NE REDEMANDE PLUS LA SESSION.' },
+    { id: 'retourVisible', nom: 'RÉGLAGES AUDIO AU RETOUR', aide: 'AU RETOUR AU PREMIER PLAN : SESSION, TAMPON (SI LE MOTEUR NE TOURNE PAS) ET FILET DJ SONT REDEMANDÉS APRÈS 0,6 s.' },
+    { id: 'etatMoteur', nom: 'RÉGLAGES AUDIO À LA REPRISE DU MOTEUR', aide: 'QUAND LE MOTEUR AUDIO REPASSE EN MARCHE (APRÈS UNE INTERRUPTION), SESSION ET TAMPON SONT REDEMANDÉS.' },
+    { id: 'tamponNatif', nom: 'TAMPON iOS FORCÉ PAR L’APP', aide: 'COUPÉ = L’APP NE DEMANDE PLUS DE TAILLE DE TAMPON ET LE MODULE NATIF NE LA REDEMANDE PLUS APRÈS CHAQUE CHANGEMENT DE SORTIE OU INTERRUPTION : iOS DÉCIDE SEUL. RELANCER L’APP POUR UN TEST PROPRE.' }
+  ];
+  const SWK = 'tambour5.dev.suspects';
+  let SW = {};
+  try { const r = STORE.lireJson(SWK, {}); if (r && typeof r === 'object' && !Array.isArray(r)) SW = r; } catch (e) { SW = {}; }
+  const coupe = (id) => SW[id] === true;
+  function coupes() { return SUSPECTS.filter((s) => SW[s.id] === true).map((s) => s.id); }
+  function setCoupe(id, on) {
+    if (!SUSPECTS.some((s) => s.id === id)) return;
+    if (on) SW[id] = true; else delete SW[id];
+    try { STORE.ecrireJson(SWK, SW); } catch (e) { /* rien */ }
+    note('suspect', id + (on ? ' NEUTRALISÉ' : ' remis en service'), { neutralises: coupes() });
+    // le tampon se règle côté natif : on le relâche tout de suite (wantedBuffer = 0 : plus aucune redemande)
+    if (id === 'tamponNatif' && on) { try { const n = NP(); if (n && n.audioBuffer) n.audioBuffer({ ms: 0, force: false }).catch(() => {}); } catch (e) { /* rien */ } }
+  }
   // le moteur démarre après le premier toucher : on le guette pour noter ses changements d'état (suspendu, interrompu par iOS…)
   let ctxSeen = null;
   setInterval(() => {
@@ -92,6 +123,7 @@ const DEV = (() => {
       mode4pistes: !!(typeof QUATRE !== 'undefined' && QUATRE.actif()),
       courbeFaders: g(() => TB.S.fcurve == null ? 0 : TB.S.fcurve),
       surcouches: document.documentElement.classList.contains('sans-deco') ? 'non' : 'oui',
+      suspectsNeutralises: coupes(),
       skin: (Array.from(document.documentElement.classList).filter((x) => /^sk-/.test(x)).join(',') || 'photo') };
   }
 
@@ -339,6 +371,14 @@ const DEV = (() => {
     const jl = h('pre', { class: 'dev-res dev-journal' });
     const showJ = () => { jl.textContent = J.slice(-60).reverse().map((e) => e.t.slice(5, 19).replace('T', ' ') + '  ' + e.type.toUpperCase() + '  ' + e.msg).join('\n') || 'JOURNAL VIDE'; };
     showJ();
+    // [SUSPECTS] état affiché : la liste des neutralisés, et chaque sélecteur remis d'aplomb (aussi après « TOUT REMETTRE »)
+    const texteSus = () => { const c = coupes(); return c.length ? c.length + ' : ' + c.join(' · ') : 'AUCUN : TOUT EST EN SERVICE'; };
+    const susSeg = new Map(), resSus = h('span', { class: 'rtxt' }, texteSus());
+    const refSus = () => {
+      susSeg.forEach((sg, id) => { const on = coupe(id); [...sg.children].forEach((b, k) => b.classList.toggle('on', (k === 1) === on)); });
+      resSus.textContent = texteSus();
+      showJ();
+    };
     // [COURBE FADER] même geste que le curseur du crossfader DJ : 0 = DOUCE (par défaut), 1 = SCRATCH.
     // La loi est appliquée aux huit faders de niveau des pistes par le moteur audio.
     const fcT = h('div', { class: 'dj-crt' }), fcH = h('div', { class: 'dj-crk' }), fcV = h('span', { class: 'dj-crvv' }, 'DOUCE');
@@ -390,11 +430,21 @@ const DEV = (() => {
         note('app', 'surcouches UI ' + (off ? 'coupées' : 'remises'));
       }), h('span', { class: 'rnote' }, 'NON MASQUE LA VITRE, LA LUNETTE, LA VIGNETTE, LA FAÇADE PHOTO ET LES REFLETS : À COMPARER AVEC OUI POUR MESURER LEUR COÛT. LE CHOIX EST GARDÉ ET NOTÉ DANS LE RAPPORT.')),
       ...(typeof DUO !== 'undefined' ? [K.line('MODULES DUO', seg(['PLATINE ON','PLATINE OFF'], DUO.actif('deck') ? 0 : 1, (x) => { DUO.setActif('deck', x === 0); note('app', 'module DUO platine ' + (x === 0 ? 'activé' : 'coupé')); }), seg(['MATRICE ON','MATRICE OFF'], DUO.actif('matrix') ? 0 : 1, (x) => { DUO.setActif('matrix', x === 0); note('app', 'module DUO matrice ' + (x === 0 ? 'activée' : 'coupée')); }), h('span', { class: 'rnote' }, 'DEUX MODULES SEULEMENT : LA PLATINE A ET LA MATRICE. LES AUTRES RESTENT NON CHARGÉS.'))] : []),
+      // [SUSPECTS] un interrupteur par morceau de code qui touche au son quand on quitte l'app, qu'on y revient ou qu'on touche
+      // l'écran. Protocole : en laisser UN SEUL sur COUPÉ, rejouer le geste qui craque, écouter, puis le remettre sur ACTIF.
+      K.line('CRAQUEMENTS', K.btn('TOUT REMETTRE', () => { for (const s of SUSPECTS) setCoupe(s.id, false); refSus(); toast('TOUS LES SUSPECTS REMIS EN SERVICE'); }),
+        h('span', { class: 'rnote' }, 'POUR TROUVER LE COUPABLE : GARDEZ UN SEUL SUSPECT SUR COUPÉ, LANCEZ UNE LECTURE, REFAITES LE GESTE QUI CRAQUE (DEUX DOIGTS, CHANGEMENT D’APP), PUIS REMETTEZ-LE SUR ACTIF ET PASSEZ AU SUIVANT. SI LES CRAQUEMENTS DISPARAISSENT, C’EST LUI. LE JOURNAL (TYPE APP / SUSPECT / RETARD) ET LE RAPPORT GARDENT LA TRACE DE CE QUI ÉTAIT COUPÉ. LES RÉGLAGES DE TAMPON NE SE REPRENNENT QU’AU PROCHAIN LANCEMENT.')),
+      ...SUSPECTS.map((s) => {
+        const sg = seg(['ACTIF', 'COUPÉ'], coupe(s.id) ? 1 : 0, (x) => { setCoupe(s.id, x === 1); refSus(); });
+        susSeg.set(s.id, sg);
+        return K.line(s.nom, sg, h('span', { class: 'rnote' }, s.aide));
+      }),
+      K.line('NEUTRALISÉS', resSus),
       K.line('JOURNAL', K.btn('ACTUALISER', showJ), K.btn('VIDER', () => { J = []; saveJ(); note('app', 'journal vidé'); showJ(); })),
       jl,
       ...(typeof AUDIOTEST !== 'undefined' ? AUDIOTEST.panel(K) : [])
     ];
   }
 
-  return { panel, note, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume } };
+  return { panel, note, coupe, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume } };
 })();
