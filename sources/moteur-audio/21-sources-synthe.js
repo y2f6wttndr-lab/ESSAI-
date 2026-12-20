@@ -40,12 +40,12 @@
       param(nom, valeur) { node.port.postMessage({ y: 'p', k: nom, v: valeur }); },
       params(objets) { node.port.postMessage({ y: 'P', p: objets }); },
       ctl(type, valeur) { node.port.postMessage({ y: type, v: valeur }); },
-      toutesNotesOff() { node.port.postMessage({ y: 'all' }); },
+      toutesNotesOff(hard) { node.port.postMessage({ y: 'all', hard: hard ? 1 : 0 }); },
       sommeil(v) { node.port.postMessage({ y: 'sleep', v: v ? 1 : 0 }); },
       envoyer(message) { if (message) node.port.postMessage(message); },
       regler(nom, valeur) {
         if (nom === 'reglages') { node.port.postMessage({ y: 'P', p: valeur }); return; }
-        if (nom === 'all') { node.port.postMessage({ y: 'all' }); return; }
+        if (nom === 'all') { node.port.postMessage({ y: 'all', hard: 0 }); return; }
         node.port.postMessage({ y: 'p', k: nom, v: valeur });
       },
       etat() { return { kind, parametres: reglages }; },
@@ -65,4 +65,3 @@
   });
   TA.creerSynthe = creer;
 })(globalThis);
-

@@ -642,11 +642,13 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             spkFail = false
             DispatchQueue.main.async { self.notifyListeners("usb", data: ["on": self.usbPresent()]) }
             scheduleRoute()
+            // [TAMPON] on ne redemande le tampon qu'à l'arrivée ou au départ d'un appareil. Un changement de catégorie
+            // (WebView, sessionPlayback, micro) ne doit pas relancer WebKit pendant la lecture.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.applyBuffer() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8)  { self.applyBuffer() }
         } else if reason == .categoryChange {
             scheduleRoute()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.applyBuffer() }   // [TAMPON]
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8)  { self.applyBuffer() }
     }
 
     // regroupé et appliqué un peu après : WebKit règle d'abord sa propre session (ouverture de l'entrée), on passe derrière lui

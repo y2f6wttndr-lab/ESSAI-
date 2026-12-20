@@ -10,9 +10,9 @@ class TBSynth extends AudioWorkletProcessor{
   case 'P':T.p=m.p;T.img=m.p.img==null?1:m.p.img;break;
   case 'pb':T.pb=m.v;break;case 'mw':T.mw=m.v;break;
   case 'sus':if(m.v)T.sus=1;else T.susOff();break;
-  case 'all':T.allOff();break;
+  case 'all':T.allOff(m.hard?0:undefined);break;
   case 'syl':T.sylI=(m.i|0)-1;T.sylT=-1;break;
-  case 'sleep':this.sleep=!!m.v;if(this.sleep)T.allOff();break;}}
+  case 'sleep':this.sleep=!!m.v;if(this.sleep)T.allOff(0);break;}}
  process(ins,outs){if(this.sleep){this.ev.length=0;const O=outs[0];if(O){O[0].fill(0);if(O[1])O[1].fill(0);}return true;}const out=outs[0],L=out[0],R=out[1]||out[0],n=L.length,t0=currentTime,dtb=n/SR;
   let i0=0;while(this.ev.length&&this.ev[0].t<t0+dtb){const e=this.ev.shift();const i=Math.max(0,Math.min(n,Math.round((e.t-t0)*SR)));if(i>i0){this.tr.render(L,R,i0,i,t0);i0=i;}this.apply(e);}
   if(i0<n)this.tr.render(L,R,i0,n,t0);

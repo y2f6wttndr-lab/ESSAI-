@@ -206,12 +206,18 @@ function loadRC(c){try{if(c&&c.renderCapacity&&c.renderCapacity.start){c.renderC
 // [SESSION] le WebView iOS remet l'AVAudioSession en SoloAmbient au lancement (son coupé par le commutateur silencieux)
 // et parfois après une reprise. On réaffirme « playback » avant chaque lecture ; jamais pendant une entrée micro/vinyle.
 function sessionEnregistrement(){try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return true;}catch(e){/* module absent */}try{if(DJ_ON&&(DJ.natOn||DJ.stream||DJ.opening||DJ.usbOut))return true;}catch(e){/* DJ absent */}return false;}
+let sessionEnCours=null;
 async function sessionLecture(){
  if(sessionEnregistrement())return false;
- try{if(typeof navigator!=='undefined'&&navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type='playback';}catch(e){/* API absente */}
- try{const NP=typeof window!=='undefined'&&window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.TambourNatif;
-  if(NP){if(typeof NP.sessionPlayback==='function')await NP.sessionPlayback();else if(typeof NP.djSession==='function')await NP.djSession({rec:false});}}catch(e){/* module natif absent */}
- return true;}
+ if(sessionEnCours)return sessionEnCours;
+ sessionEnCours=(async()=>{
+  try{if(typeof navigator!=='undefined'&&navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type='playback';}catch(e){/* API absente */}
+  try{const NP=typeof window!=='undefined'&&window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.TambourNatif;
+   if(NP){if(typeof NP.sessionPlayback==='function')await NP.sessionPlayback();else if(typeof NP.djSession==='function')await NP.djSession({rec:false});}}catch(e){/* module natif absent */}
+  return true;
+ })();
+ try{return await sessionEnCours;}finally{sessionEnCours=null;}
+}
 async function init(){if(LIVE)return TB;
  // [CACHE] la qualité se relit ICI (et plus seulement au chargement du moteur) : un repli posé juste avant le démarrage
  // (tampon refusé la fois précédente, lu dans le cache par l'interface) s'applique à cette session, sans recharger la page.
@@ -232,7 +238,7 @@ function mkNode(i,events){const kv=S.kit.v[i];const TA=typeof TB_AUDIO!=='undefi
  const n=new AudioWorkletNode(ctx,'tb-synth',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{kind:kv.type,params:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0}});
  n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
 // [modules] un module « player » (échantillons) reçoit les messages des notes au lieu du worklet, aussi pendant un rendu hors ligne
-function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(ctx)pl.msg(i,O&&m.t==null?Object.assign({},m,{t:0}):m,API);return;}if(O){if(m.t==null)m=Object.assign({},m,{t:0});O.ev[i].push(m);return;}const n=nodes[i];if(n){if(n._nouveau){if(m.y==='on')n.noteOn(m.n,m.v,m.t);else if(m.y==='off')n.noteOff(m.n,m.t);else if(m.y==='p')n.param(m.k,m.v);else if(m.y==='P')n.params(m.p);else if(m.y==='pb'||m.y==='mw'||m.y==='sus')n.ctl(m.y,m.v);else if(m.y==='all')n.toutesNotesOff();else if(m.y==='sleep')n.sommeil(!!m.v);else n.envoyer(m);}else n.port.postMessage(m);}}
+function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(ctx)pl.msg(i,O&&m.t==null?Object.assign({},m,{t:0}):m,API);return;}if(O){if(m.t==null)m=Object.assign({},m,{t:0});O.ev[i].push(m);return;}const n=nodes[i];if(n){if(n._nouveau){if(m.y==='on')n.noteOn(m.n,m.v,m.t);else if(m.y==='off')n.noteOff(m.n,m.t);else if(m.y==='p')n.param(m.k,m.v);else if(m.y==='P')n.params(m.p);else if(m.y==='pb'||m.y==='mw'||m.y==='sus')n.ctl(m.y,m.v);else if(m.y==='all')n.toutesNotesOff(m.hard);else if(m.y==='sleep')n.sommeil(!!m.v);else n.envoyer(m);}else n.port.postMessage(m);}}
 /* TAMBOUR·5 — moteur · Mastering intelligent : préréglages et macros.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -341,10 +347,10 @@ function noteOn(i,note,vel=1,t){if(!ctx)return;const live=t==null;t=live?ctx.cur
  if(live&&arpNoteOn(i,note,clamp(vel)))return;   // [ARPÈGE] la note tenue nourrit l'arpège au lieu de sonner
  post(i,{y:'on',n:note,v:clamp(vel),t});emit({t,type:'on',v:i,n:note});}
 function noteOff(i,note,t){if(!ctx||KIND[i]=='drum')return;if(t==null&&arpNoteOff(i,note))return;post(i,{y:'off',n:note,t:t==null?ctx.currentTime:t});}
-function allOff(){for(let i=0;i<NV;i++){if(KIND[i]!=='drum')post(i,{y:'all'}); if(typeof arpCfg==='function'&&arpCfg(i).latch)arpClear(i);}for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
+function allOff(hard){const h=hard?1:0;for(let i=0;i<NV;i++){if(KIND[i]!=='drum')post(i,{y:'all',hard:h}); if(typeof arpCfg==='function'&&arpCfg(i).latch)arpClear(i);}for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
 // [PANIQUE] coupe TOUT, y compris un arpège MAIN-TENU (MAINTIEN) qui continuerait à l'arrêt : le STOP ordinaire
 // laisse l'arpège d'un accord réellement tenu, mais le bouton PANIQUE doit toujours rendre le silence.
-function panicAll(){for(let i=0;i<NV;i++)arpClear(i);allOff();}
+function panicAll(){for(let i=0;i<NV;i++)arpClear(i);allOff(1);}
 function setByPath(o,k,v){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m){o.ops[+m[1]-1][ks[1]]=v;return;}o[ks[0]][ks[1]]=v;return;}o[k]=v;}
 function getByPath(o,k){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m)return o.ops[+m[1]-1][ks[1]];return o[ks[0]][ks[1]];}return o[k];}
 function setParam(i,k,v,t){const kv=S.kit.v[i];
@@ -1278,10 +1284,13 @@ function queueProjet(txt,date){projetDernier={txt:txt,date:+date||Date.now()};if
 // La date enregistrée avec le projet permet de choisir, au lancement, la copie la plus récente entre IndexedDB
 // (écriture asynchrone) et le stockage local (écriture synchrone) : une app tuée en pleine écriture ne perd plus l'édition.
 function dateProjet(txt,repli){try{const d=+JSON.parse(txt).savedAt;if(isFinite(d)&&d>0)return d;}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }return +repli||0;}
+let dernierSauve='';
 function save(){let txt;const date=Date.now();try{txt=toJSON(date);}catch(e){warnSave('EXPORT IMPOSSIBLE : '+e.message);return false;}
+ const contenu=txt.replace(/,"savedAt":\d+$/,'');
+ if(contenu===dernierSauve)return true;   // rien n'a changé : pas d'écriture synchrone ni de copie IndexedDB
  const local=STORE.ecrireTexte(KEY,txt);
- if(typeof indexedDB==='undefined'){if(!local)warnSave();return local;}
- queueProjet(txt,date);return true;}
+ if(typeof indexedDB==='undefined'){if(!local)warnSave();else dernierSauve=contenu;return local;}
+ dernierSauve=contenu;queueProjet(txt,date);return true;}
 async function restoreLocal(){let txt=null,date=0,migrer=false;
  try{const rec=await projetGetRec();if(rec&&typeof rec.txt==='string'){txt=rec.txt;date=dateProjet(txt,rec.date);}}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }
  const local=STORE.lireTexte(KEY);

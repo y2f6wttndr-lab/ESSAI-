@@ -40,10 +40,13 @@ function queueProjet(txt,date){projetDernier={txt:txt,date:+date||Date.now()};if
 // La date enregistrée avec le projet permet de choisir, au lancement, la copie la plus récente entre IndexedDB
 // (écriture asynchrone) et le stockage local (écriture synchrone) : une app tuée en pleine écriture ne perd plus l'édition.
 function dateProjet(txt,repli){try{const d=+JSON.parse(txt).savedAt;if(isFinite(d)&&d>0)return d;}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }return +repli||0;}
+let dernierSauve='';
 function save(){let txt;const date=Date.now();try{txt=toJSON(date);}catch(e){warnSave('EXPORT IMPOSSIBLE : '+e.message);return false;}
+ const contenu=txt.replace(/,"savedAt":\d+$/,'');
+ if(contenu===dernierSauve)return true;   // rien n'a changé : pas d'écriture synchrone ni de copie IndexedDB
  const local=STORE.ecrireTexte(KEY,txt);
- if(typeof indexedDB==='undefined'){if(!local)warnSave();return local;}
- queueProjet(txt,date);return true;}
+ if(typeof indexedDB==='undefined'){if(!local)warnSave();else dernierSauve=contenu;return local;}
+ dernierSauve=contenu;queueProjet(txt,date);return true;}
 async function restoreLocal(){let txt=null,date=0,migrer=false;
  try{const rec=await projetGetRec();if(rec&&typeof rec.txt==='string'){txt=rec.txt;date=dateProjet(txt,rec.date);}}catch (e) { if (globalThis.journal && globalThis.journal.avertir) globalThis.journal.avertir('moteur-24-sauvegarde', e); }
  const local=STORE.lireTexte(KEY);

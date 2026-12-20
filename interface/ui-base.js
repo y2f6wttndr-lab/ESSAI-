@@ -569,7 +569,7 @@ const UI = (() => {
     });
     setTimeout(() => tampon(), 1500);
     TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running') { setTimeout(tampon, 400); try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } tampon(); sessFix(); }, 600); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } if (!TB.ctx || TB.ctx.state !== 'running') tampon(); sessFix(); }, 600); });
     // [MODULE DJ] filet : iOS peut rester en « enregistrement » alors qu'aucune entrée ne sert (haut-parleur muet,
     // son seulement au casque). On vérifie une fois le moteur lancé, puis à chaque retour dans l'app.
     setTimeout(sessFix, 1200);
@@ -614,14 +614,16 @@ const UI = (() => {
   // des craquements crus par erreur. 9 ms laisse une marge réelle au-dessus du seuil.
   const TAMPON_MS = { min: 0, normale: 9, stable: 12, large: 23 }, TAMPON_MIN_MS = 8;
   U.tamponInfo = null;
+  let tamponEnCours = null;
   function tampon(force, repli) {
     const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
     if (!NP || !NP.audioBuffer) return Promise.resolve(null);
+    if (!force && tamponEnCours) return tamponEnCours;
     let ms = 0, frames = 0, sr = 0;
     try { const t = JSON.parse(STORE.lireTexte('tambour5.audio.test') || '{}'); frames = t.frames | 0; sr = t.sr | 0; } catch (e) { /* rien */ }
     try { ms = TAMPON_MS[TB.latency.get()] || 0; } catch (e) { /* rien */ }
     if (frames && sr) ms = frames / sr * 1000;   // banc d'essai : taille en échantillons
-    return NP.audioBuffer({ ms, frames, sampleRate: sr, force: !!force }).then((r) => {
+    const pr = NP.audioBuffer({ ms, frames, sampleRate: sr, force: !!force }).then((r) => {
       U.tamponInfo = { demande: ms, frames: frames || null, obtenu: r && r.tamponMs, obtenuFrames: r && r.frames, frequence: r && r.frequence, frequenceDemandee: sr || null };
       if (typeof DEV !== 'undefined') DEV.note('son', 'tampon demandé ' + (frames && sr ? frames + ' éch. @ ' + sr + ' Hz' : (ms || 'par iOS') + (ms ? ' ms' : '')) + (force ? ' · FORCÉ' : '') + ' · obtenu ' + (r && r.tamponMs != null ? r.tamponMs.toFixed(1) + ' ms' : '?') + (r && r.frequence != null ? ' @ ' + Math.round(r.frequence) + ' Hz' : ''));
       // [CACHE] le tampon réellement accordé est gardé pour le prochain démarrage : le décider avant TB.init()
@@ -640,6 +642,8 @@ const UI = (() => {
       }
       return r;
     }).catch(() => null);
+    if (!force) { tamponEnCours = pr; pr.then(() => { if (tamponEnCours === pr) tamponEnCours = null; }); }
+    return pr;
   }
   // mode économie d'énergie : la puce ralentit, le son peut craquer sur les iPad anciens
   function economie() {
@@ -709,7 +713,8 @@ const UI = (() => {
     if (typeof ROTATION !== 'undefined' && ROTATION.demarrer) ROTATION.demarrer();
     else { let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fit, 90); }); }
     TB.on(onEngine);
-    // [SÉCURITÉ] plus de note qui reste : coupure si l'app perd le focus ou passe en arrière-plan
+    // [SÉCURITÉ] au blur / arrière-plan : relâchement court (15 ms) pour ne pas laisser de note bloquée sans clic ;
+    // la panique (MIDI.panic) reste le seul arrêt dur.
     try {
       window.addEventListener('blur', () => { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } });
       document.addEventListener('visibilitychange', () => { if (document.hidden) { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } } });
@@ -717,8 +722,10 @@ const UI = (() => {
     ETAT.abonner((what) => { U.dirty = true; if (what === 'all') U.kitRev++; prechaufferBientot(); });
     // tout geste relance l'audio si le navigateur l'a mis en pause ; un tap hors d'une bulle la ferme
     U.app.addEventListener('pointerdown', (e) => {
-      try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ }
-      if (TB.ctx && TB.ctx.state !== 'running' && !(typeof NET !== 'undefined' && NET.remote)) TB.ctx.resume().catch(() => {});
+      if (TB.ctx && TB.ctx.state !== 'running' && !(typeof NET !== 'undefined' && NET.remote)) {
+        try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ }
+        TB.ctx.resume().catch(() => {});
+      }
       if (popEl && !popEl.contains(e.target)) closePop();
     }, true);
     SONS.dropZone(U.app); tipsInit();   // fichiers ou dossier glissés sur l'écran → banque d'échantillons sur la piste choisie

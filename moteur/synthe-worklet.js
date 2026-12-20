@@ -201,7 +201,7 @@ if(MODS)for(const k in MODS){try{KINDS[k]=MODS[k]({SR,TP,CR,clamp,rnd,st2r,blep,
 const LFOD=[-1,0,1,3,4,5,6],KTRK=[0,.5,1,1],MDI=Object.assign(Object.create(null),{pitch:0,cut:1,res:2,amp:3,A:4,B:5,pan:6});
 function chRd(B,N,w,d){let r=w-d;while(r<0)r+=N;const i0=r|0,u=r-i0;return B[i0%N]+(B[(i0+1)%N]-B[i0%N])*u;}
 class Voice{constructor(tr,i){this.tr=tr;this.i=i;this.act=0;this.gate=0;this.note=60;this.vel=1;this.age=0;this.env=new ADSR();this.env2=new ADSR();
- this.fl=new Filt();this.fr=new Filt();this.lfo={ph:0,st:{}};this.cs=0;this.pan=0;this.det=0;this.vt=0;this.semi=60;this.from=60;this.gt=0;this.gd=0;this.gliding=0;this.m=null;this.rnd=0;this.oL=0;this.oR=0;this.mA=0;this.mB=0;this.cutMod=0;this.fade=0;this.pend=null;this.relDelay=0;}}
+ this.fl=new Filt();this.fr=new Filt();this.lfo={ph:0,st:{}};this.cs=0;this.pan=0;this.det=0;this.vt=0;this.semi=60;this.from=60;this.gt=0;this.gd=0;this.gliding=0;this.m=null;this.rnd=0;this.oL=0;this.oR=0;this.mA=0;this.mB=0;this.cutMod=0;this.fade=0;this.pend=null;this.relDelay=0;this.relCourt=0;}}
 class Track{
  constructor(kind,p){this.kind=kind;this.K=KINDS[kind]||KINDS.fm;this.p=p;this.v=Array.from({length:8},(_,i)=>new Voice(this,i));this.stack=[];this.sus=0;this.held=new Set();this.cnt=new Map();this.pb=0;this.mw=0;
   this.lfo={ph:0,st:{}};this.img=1;this.mx=1;this.pmode=p.mode;this.syl=null;this.sylKey='';this.sylI=-1;this.sylT=-1;this.age=0;
@@ -224,7 +224,7 @@ class Track{
   for(let i=0;i<n;i++){const v=this.v[i];if(!v.gate&&(!best||v.age<best.age||best.gate))best=v;}
   if(best)return best;for(let i=0;i<n;i++){const v=this.v[i];if(!best||v.age<best.age)best=v;}return best;}
  start(v,note,vel,t,leg,det=0,pan=0){const p=this.p;this.age++;
-  v.age=this.age;v.note=note;v.vel=vel;v.gate=1;v.det=det;v.pan=pan;v.t0=t;v.relDelay=0;
+  v.age=this.age;v.note=note;v.vel=vel;v.gate=1;v.det=det;v.pan=pan;v.t0=t;v.relDelay=0;v.relCourt=0;
   const gl=p.glide>0&&v.act&&(leg||p.vmode==1),voxLeg=this.kind=='voix'&&p.lang>0&&leg&&v.act;
   if(gl||voxLeg){v.from=v.semi;v.gt=0;v.gd=Math.max(gl?p.glide:0,voxLeg?.06:0);v.gliding=1;}else{v.semi=note;v.from=note;v.gd=0;v.gliding=0;}
   if(!v.act||!leg){v.vt=0;v.env.on(false);v.env2.on(false);if(p.lfoMode==0){v.lfo.ph=p.lfoPhase||0;}v.lt=0;}
@@ -243,7 +243,9 @@ class Track{
   for(const v of this.v)if(v.act&&v.gate)this.rel(v);}
  rel(v){v.gate=0;this.K.noteOff(v,this);if(v.relDelay>0){v.relT=v.relDelay;}else{v.env.off();v.env2.off();}}
  susOff(){this.sus=0;for(const v of this.v)if(v.act&&v.gate&&!this.held.has(v.note)){const k=this.stack.indexOf(v.note);if(k>=0)this.stack.splice(k,1);this.rel(v);}}
- allOff(){this.held.clear();this.cnt.clear();this.stack=[];for(const v of this.v){v.act=0;v.gate=0;v.env.s=0;v.env.v=0;v.pend=0;}}
+ allOff(rel){this.held.clear();this.cnt.clear();this.stack=[];const dur=rel==null?.015:rel;
+  for(const v of this.v){if(dur===0){v.act=0;v.gate=0;v.env.s=0;v.env.v=0;v.env2.s=0;v.env2.v=0;v.pend=0;v.relDelay=0;v.relT=0;v.relCourt=0;}
+   else if(v.act){v.gate=0;v.pend=0;v.fade=0;v.relDelay=0;v.relT=0;v.relCourt=dur;v.env.off();v.env2.off();if(this.K.noteOff)this.K.noteOff(v,this);v.relDelay=0;}}}
  render(L,R,i0,i1,T){const p=this.p,K=this.K,kind=this.kind;
   if(this.mx<1)this.mx=Math.min(1,this.mx+(i1-i0)/(SR*.6));
   // LFO de piste (FREE)
@@ -279,7 +281,7 @@ class Track{
     v.cs--;v.vt+=1/SR;
     // [stabilité] Math.pow seulement quand la hauteur change (avant : à chaque échantillon, un cinquième du temps des synthés)
     const fx=v.semi-69+this.pb+(v.pMod||0)+p.tune+v.det/100;if(fx!==v.fx){v.fx=fx;v.fq=440*st2r(fx);}const f=v.fq;
-    const e=v.env.tick(p.atk,p.dec,p.sus,p.rel);v.env2.tick(p.a2,p.d2,p.s2,p.r2);
+    const e=v.env.tick(p.atk,p.dec,p.sus,v.relCourt||p.rel);v.env2.tick(p.a2,p.d2,p.s2,v.relCourt||p.r2);
     let fadeG=v.pend?Math.max(0,v.fade):1;
     const g=e*v.vg*(1+(v.aMod||0))*fadeG*p.gain;
     let sl,sr;
@@ -308,9 +310,9 @@ class TBSynth extends AudioWorkletProcessor{
   case 'P':T.p=m.p;T.img=m.p.img==null?1:m.p.img;break;
   case 'pb':T.pb=m.v;break;case 'mw':T.mw=m.v;break;
   case 'sus':if(m.v)T.sus=1;else T.susOff();break;
-  case 'all':T.allOff();break;
+  case 'all':T.allOff(m.hard?0:undefined);break;
   case 'syl':T.sylI=(m.i|0)-1;T.sylT=-1;break;
-  case 'sleep':this.sleep=!!m.v;if(this.sleep)T.allOff();break;}}
+  case 'sleep':this.sleep=!!m.v;if(this.sleep)T.allOff(0);break;}}
  process(ins,outs){if(this.sleep){this.ev.length=0;const O=outs[0];if(O){O[0].fill(0);if(O[1])O[1].fill(0);}return true;}const out=outs[0],L=out[0],R=out[1]||out[0],n=L.length,t0=currentTime,dtb=n/SR;
   let i0=0;while(this.ev.length&&this.ev[0].t<t0+dtb){const e=this.ev.shift();const i=Math.max(0,Math.min(n,Math.round((e.t-t0)*SR)));if(i>i0){this.tr.render(L,R,i0,i,t0);i0=i;}this.apply(e);}
   if(i0<n)this.tr.render(L,R,i0,n,t0);
