@@ -17,16 +17,45 @@
     UI.closePop();
     const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
     press(x, { tap: closeSons });
-    sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
+    const sousTitre = h('div', { class: 'pop-v' }, CTRL.presetName(i));
+    sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), sousTitre);
+    // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
+    // rouvrir sans perdre l'endroit où l'on était (listes de presets longues)
+    const reopen = () => { const y = sonsBox.scrollTop; setTimeout(() => { if (sonsI !== i) return; renderSons(i); sonsBox.scrollTop = y; }, 30); };
+    // [TTS] Text to speech : le panneau SONS accueille la vue TTS complète (langues, voix, clavier, écoute,
+    // enregistrement) et la matrice des pads (4 banques × 16), chaque pad gardant sa phrase figée, sa langue et sa voix.
+    if (kv.type === 'tts' && i >= 4 && typeof PAROLE !== 'undefined' && PAROLE.panneauSons) {
+      const head = h('div', { class: 'sons-tts-head' });
+      SONS.engineRow(head, i, reopen);
+      if (st.styles.length) head.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+      sonsBox.append(head, PAROLE.panneauSons(i, { reopen, titre: sousTitre }));
+      // les actions du son restent accessibles sous la matrice et la vue TTS
+      const rowT = h('div', { class: 'pop-row' });
+      rowT.append(pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); if (MEM.saveSound(s, nm, true)) toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); }),
+        pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; reopen(); }),
+        pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }), pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }),
+        pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
+      sonsBox.append(rowT);
+      sonsBox.classList.add('on');
+      if (sonsBox.parentNode) sonsBox.parentNode.classList.add('sons');
+      const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.add('sons');
+      sonsBox.scrollTop = 0;
+      return;
+    }
     // [SONS] deux colonnes : moteur + banque + styles à gauche, caractère + presets + actions à droite
     const cols = h('div', { class: 'sons-cols' }), colL = h('div', { class: 'sons-col' }), colR = h('div', { class: 'sons-col' });
     cols.append(colL, colR);
     sonsBox.append(cols);
-    // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
-    // rouvrir sans perdre l'endroit où l'on était (listes de presets longues)
-    const reopen = () => { const y = sonsBox.scrollTop; setTimeout(() => { if (sonsI !== i) return; renderSons(i); sonsBox.scrollTop = y; }, 30); };
     SONS.engineRow(colL, i, reopen); SONS.bankUI(colL, i, reopen);
-    if (st.styles.length) colL.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+    const formations = (typeof SMARTFORM !== 'undefined') ? SMARTFORM.liste().filter((f) => SMARTFORM.estPossible(i, f.id)) : [];
+    const idsFormation = new Set(formations.map((f) => f.id));
+    const styleCourant = ST.styles[i] || '';
+    if (st.styles.length) colL.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), idsFormation.has(styleCourant) ? '' : styleCourant, (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+    // [STYLES INTELLIGENTS] formations son + motif de l'ÉDITION : le bouton SON DANS LE STYLE les génère
+    if (formations.length) {
+      colL.append(h('div', { class: 'pop-s' }, 'STYLES INTELLIGENTS · SON + MOTIF'),
+        seg([{ n: 'AUCUN', v: '' }].concat(formations.map((f) => ({ n: f.n, v: f.id }))), idsFormation.has(styleCourant) ? styleCourant : '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+    }
     if (st.caracteres) {
       colR.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
       colR.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
@@ -56,7 +85,7 @@
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
     colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); if (MEM.saveSound(s, nm, true)) toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); })));
-    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
+    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; reopen(); }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     colR.append(row);
     sonsBox.classList.add('on');

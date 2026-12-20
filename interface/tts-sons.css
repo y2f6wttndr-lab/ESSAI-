@@ -1,0 +1,22 @@
+/* TAMBOUR·5 — TTS dans le panneau SONS de l'ÉDITION : matrice des pads figés + vue TTS complète. */
+.ed-sons .sons-tts-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-bottom: 2px; }
+.ed-sons .sons-tts-head .pop-s { margin: 4px 0 2px; }
+.tts-sons { display: grid; grid-template-columns: minmax(196px, 248px) minmax(0, 1fr); gap: 10px; align-items: stretch; min-height: 440px; }
+.tts-sons-pads { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tts-pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(54px, 1fr)); gap: 6px; flex: 1 1 auto; min-height: 240px; }
+.tts-pads .tts-pad { min-height: 54px; border-radius: 8px; }
+.tts-pads .tts-pad span { font: 700 10px var(--lcd); padding: 0 5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tts-pads .tts-pad .tts-lang { position: absolute; right: 5px; top: 4px; font: 700 9px var(--lbl); letter-spacing: .04em; opacity: .85; color: #FFE7BE; }
+.tts-pads .tts-pad.sel { outline: 3px solid #7FD8FF; outline-offset: -3px; }
+.tts-pad-vide { grid-column: 1 / -1; align-self: center; text-align: center; font: 700 12px var(--lbl); color: rgba(242, 194, 122, .72); }
+.tts-pad-info { min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: 700 12px var(--lbl); color: #F2C27A; }
+.tts-pad-info .pop-s { margin: 0; color: #F2C27A; }
+.tts-pad-info .tts-pad-word { color: #FFE7BE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tts-pad-info .pop-m { color: #9FD8FF; }
+.tts-sons-editor { min-width: 0; min-height: 0; display: flex; }
+.tts-sons-editor > .tts-sons-vue { flex: 1 1 auto; height: 500px; min-height: 0; }
+.tts-sons-bank .seg { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .tts-sons { grid-template-columns: minmax(0, 1fr); }
+  .tts-pads { min-height: 200px; }
+}

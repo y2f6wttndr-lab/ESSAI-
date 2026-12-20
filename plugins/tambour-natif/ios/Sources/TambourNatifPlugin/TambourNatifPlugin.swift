@@ -50,6 +50,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "entreeEtat", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "micStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "micStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "ttsVoix", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "ttsRendre", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "veille", returnType: CAPPluginReturnPromise)
     ]
 
@@ -91,6 +93,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private let tcDec = TCDecoder()
     // [MANETTES] essai : manettes dont nous avons allumé les capteurs de mouvement (éteints à l'arrêt)
     private var manCapteurs = Set<ObjectIdentifier>()
+    // [TTS] voix naturelles du système (AVSpeechSynthesizer) rendues en PCM pour être figées dans un pad
+    private let ttsSynth = AVSpeechSynthesizer()
+    private var ttsEnCours = false
 
     override public func load() {
         // MIDI réseau ouvert d'office : les autres iPad (et les Mac) peuvent s'y connecter
@@ -117,6 +122,61 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         input.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             DispatchQueue.main.async {
                 self?.notifyListeners("clavierNatif", data: ["code": keyCode.rawValue, "pressed": pressed])
+            }
+        }
+    }
+
+    // ============ [TTS] voix naturelles de l'iPad : liste + rendu PCM pour les pads ============
+    @objc func ttsVoix(_ call: CAPPluginCall) {
+        let pref = ["fr", "en", "es", "ja"]
+        let L = AVSpeechSynthesisVoice.speechVoices().filter { v in pref.contains { v.language.lowercased().hasPrefix($0) } }
+        var out: [[String: Any]] = []
+        for v in L {
+            out.append(["id": v.identifier, "nom": v.name, "langue": v.language, "genre": v.gender.rawValue, "qualite": v.quality.rawValue])
+        }
+        call.resolve(["voix": out])
+    }
+
+    @objc func ttsRendre(_ call: CAPPluginCall) {
+        let texte = (call.getString("texte") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !texte.isEmpty else { call.reject("TEXTE VIDE"); return }
+        DispatchQueue.main.async {
+            if self.ttsEnCours { call.reject("RENDU NATUREL EN COURS"); return }
+            self.ttsEnCours = true
+            let u = AVSpeechUtterance(string: String(texte.prefix(200)))
+            if let lg = call.getString("langue"), !lg.isEmpty, let v = AVSpeechSynthesisVoice(language: lg) { u.voice = v }
+            if let nom = call.getString("voix"), !nom.isEmpty,
+               let v = AVSpeechSynthesisVoice.speechVoices().first(where: { $0.name.caseInsensitiveCompare(nom) == .orderedSame }) { u.voice = v }
+            let debit = call.getDouble("debit") ?? 0.5
+            u.rate = Float(max(0.1, min(0.9, debit)))
+            var samples: [Float] = []
+            var sr: Double = 22050
+            var fini = false
+            self.ttsSynth.write(u) { buffer in
+                guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+                if pcm.frameLength == 0 {
+                    if fini { return }
+                    fini = true
+                    let data = samples.withUnsafeBufferPointer { Data(buffer: $0) }
+                    let nom = u.voice?.name ?? "NATURELLE"
+                    let langue = u.voice?.language ?? ""
+                    DispatchQueue.main.async {
+                        self.ttsEnCours = false
+                        call.resolve(["data": data.base64EncodedString(), "sr": sr, "voix": nom, "langue": langue])
+                    }
+                    return
+                }
+                sr = pcm.format.sampleRate
+                let n = Int(pcm.frameLength)
+                if let ch = pcm.floatChannelData {
+                    samples.append(contentsOf: UnsafeBufferPointer(start: ch[0], count: n))
+                } else if let ci = pcm.int16ChannelData {
+                    let p = ci[0]
+                    for k in 0..<n { samples.append(Float(p[k]) / 32768.0) }
+                } else if let ci = pcm.int32ChannelData {
+                    let p = ci[0]
+                    for k in 0..<n { samples.append(Float(p[k]) / 2147483648.0) }
+                }
             }
         }
     }

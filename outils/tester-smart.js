@@ -23,6 +23,8 @@ for (const f of ['moteur/aleatoire.js', 'moteur/anti-repetition.js', 'moteur/mod
 const SMART = vm.runInContext('SMART', ctx);
 const REP = vm.runInContext('TB_REPETITION', ctx);
 const STY = vm.runInContext('TB_STYLES', ctx);
+const FORMATIONS = vm.runInContext('TB_SMART_FORMATIONS', ctx);
+const ROUTAGE = vm.runInContext('INSTRUMENT_ROUTING', ctx);
 
 /* 0. données et API exposées */
 assert.ok(STY && STY.STY_303 && STY.STY_303.acid, 'STY_303 doit être exporté par TB_STYLES');
@@ -161,5 +163,78 @@ for (const [pid, mode] of Object.entries(ROUTAGE_ATTENDU)) {
   const r = SMART.genererPourInstrument(pid);
   assert.ok(r && r.motif && r.motif.type === mode, 'routage ' + pid + ' : ' + mode);
 }
+
+/* 13. formations intelligentes du panneau SONS (ÉDITION) */
+assert.ok(Array.isArray(FORMATIONS) && FORMATIONS.length >= 6, 'liste des formations');
+for (const f of FORMATIONS) {
+  if (f.id === 'SURPRISE') continue;
+  const route = ROUTAGE[f.id];
+  assert.ok(route && route.type && route.motifDefaut, 'formation routée : ' + f.id);
+  const r = SMART.genererPourInstrument(f.id);
+  assert.ok(r && r.motif && r.motif.type === route.motifDefaut, 'formation générée : ' + f.id);
+  assert.ok(r.cfg && r.preset, 'formation complète (preset + cfg) : ' + f.id);
+  assert.ok(['drum', 'fm', 'nappe', 'voix', 'animal', 'acid'].includes(r.famille), 'famille connue : ' + f.id);
+}
+const hh = SMART.genererPourInstrument('HI-HAT-LOOP');
+assert.ok(hh.famille === 'drum' && hh.motif.tracks.length === 1 && hh.motif.tracks[0].piste === 'hat',
+  'HI-HAT-LOOP : une seule piste charleston');
+const a303 = SMART.genererPourInstrument('303-ARPEGE');
+assert.ok(a303.motif.type === 'accord' && a303.motif.notes.length >= 3, '303-ARPEGE : accord égrené');
+const base = SMART.genererPourInstrument('BASSE-ACOUSTIQUE');
+assert.ok(base.motif.type === 'auto' && Array.isArray(base.motif.basse), 'BASSE-ACOUSTIQUE : ligne de basse');
+
+/* 14. interface · application d'une formation sur une piste (stubs TB/ETAT) */
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'interface', 'smart-formations.js'), 'utf8'), ctx,
+  { filename: 'interface/smart-formations.js' });
+vm.runInContext(`
+  globalThis.stub = { calls: [] };
+  globalThis.ETAT = {
+    kit: { v: Array.from({ length: 8 }, () => ({ type: 'voix', root: 60, p: {}, style: '', preset: '' })) },
+    transport: { bpm: 120 }
+  };
+  globalThis.UI = { kitRev: 0 };
+  globalThis.CTRL = { emit: function () {} };
+  globalThis.TB = {
+    ctx: null, S: { bpm: 120 },
+    setType: function (i, t) { ETAT.kit.v[i].type = t; stub.calls.push('setType:' + t); return true; },
+    voice: {
+      get: function (i) { return JSON.parse(JSON.stringify(ETAT.kit.v[i])); },
+      set: function (i, o) { ETAT.kit.v[i] = o; stub.calls.push('voice.set:' + o.type); return true; }
+    },
+    preset: {
+      list: function (kind) {
+        if (kind === 'fm') return Object.keys(TB_STYLES.FPRE);
+        if (kind === 'nappe') return Object.keys(TB_STYLES.NPRE);
+        if (kind === 'voix') return Object.keys(TB_STYLES.VPRE);
+        if (kind === 'animal') return Object.keys(TB_STYLES.APRE);
+        return [];
+      },
+      module: function (i, n) { stub.calls.push('preset.fm:' + n); return true; },
+      voix: function (i, n) { stub.calls.push('preset.voix:' + n); return true; },
+      animal: function (i, n) { stub.calls.push('preset.animal:' + n); return true; }
+    },
+    hit: function () {}, noteOn: function () {}, noteOff: function () {}
+  };
+`, ctx);
+const SMARTFORM = vm.runInContext('SMARTFORM', ctx);
+assert.ok(SMARTFORM && SMARTFORM.est('PIANO-ACCORD'), 'formations exposées à l’interface');
+const piano = SMARTFORM.genererPourPiste(0, 'PIANO-ACCORD');
+assert.ok(piano && piano.formation === 'PIANO-ACCORD', 'PIANO-ACCORD appliqué');
+assert.strictEqual(vm.runInContext('ETAT.kit.v[0].type', ctx), 'fm', 'type changé vers FM');
+assert.ok(vm.runInContext("stub.calls.includes('preset.fm:PIANO ÉLEC')", ctx), 'preset FM nommé appliqué');
+vm.runInContext('stub.calls.length = 0;', ctx);
+const hh2 = SMARTFORM.genererPourPiste(0, 'HI-HAT-LOOP');
+assert.ok(hh2 && hh2.formation === 'HI-HAT-LOOP', 'HI-HAT-LOOP appliqué');
+assert.strictEqual(vm.runInContext('ETAT.kit.v[0].type', ctx), 'drum', 'type changé vers batterie');
+assert.ok(vm.runInContext("stub.calls.includes('voice.set:drum')", ctx), 'preset batterie copié dans le voice');
+vm.runInContext('stub.calls.length = 0;', ctx);
+const acid = SMARTFORM.genererPourPiste(0, '303-ARPEGE');
+assert.ok(acid && acid.formation === '303-ARPEGE', '303-ARPEGE appliqué');
+assert.strictEqual(vm.runInContext('ETAT.kit.v[0].type', ctx), 'acid', 'type changé vers 303');
+assert.ok(vm.runInContext("stub.calls.includes('voice.set:acid')", ctx), 'preset 303 copié dans le voice');
+const surprise = SMARTFORM.genererPourPiste(7, 'SURPRISE');
+assert.ok(surprise && surprise.formation && surprise.formation !== 'SURPRISE', 'SURPRISE tire une formation');
+assert.ok(SMARTFORM.estPossible(7, 'SURPRISE') && !SMARTFORM.estPossible(7, 'HI-HAT-LOOP'),
+  'batterie indisponible sur T8 hors batterie');
 
 console.log('✓ tests SMART : routage, presets générés, motifs et anti-répétition');

@@ -6,7 +6,8 @@
  *   FRANÇAIS (lang 0) : ou, eu, au/eau, on/an/en, in/ain, un, ch, qu, ph, gn, ill, nasales, consonnes finales muettes, infinitifs en -er.
  *   ANGLAIS US (lang 1) : ee/ea, oo, ou/ow, ai/ay, oy/oi, th, sh, ch, ng, qu, magic-e (name, time, home), -tion.
  *   ESPAGNOL (lang 2) : ch, ll/y, ñ, j / g(e,i), c(e,i) / z, qu/gu, b/v, h muet, y, x = ks.
- *   JAPONAIS (lang 3) : rōmaji seulement (morae CV, shi/chi/tsu/fu, n, yōon, consonne doublée), comme les presets VOIX.
+ *   JAPONAIS (lang 3) : rōmaji ET kana (hiragana / katakana, convertis en rōmaji avant la lecture : morae CV,
+ *   shi/chi/tsu/fu, n, yōon, consonne doublée), comme les presets VOIX. Les kanji ne sont pas lus par ce moteur.
  * PHRASE choisit une phrase toute faite (la même dans les quatre langues) ; TEXTE LIBRE dit le texte tapé dans la fiche de la piste
  * (TB.setParam(piste, 'text', '...')). LANGUE choisit FR, EN US, ES ou JA. CARACTÈRE déplace les formants (homme/femme/enfant/grave, de -1 à 1)
  * sans toucher la hauteur jouée. PROSODIE donne la courbe de phrase : déclinaison, accent de voyelle, montée finale sur « ? ».
@@ -326,6 +327,57 @@ TB_MODULE({
       }
       return o;
     }
+    /* ---------------- japonais : kana → rōmaji (hiragana / katakana) ---------------- */
+    // Le moteur lit le rōmaji (morae CV). Les phrases japonaises des presets sont écrites en kana :
+    // on les ramène au rōmaji avant g2pJA. Les kanji restent hors de portée d'un synthétiseur par règles.
+    const KANA = {
+      'あ':'a','い':'i','う':'u','え':'e','お':'o','か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko',
+      'が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go','さ':'sa','し':'shi','す':'su','せ':'se','そ':'so',
+      'ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo','た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to',
+      'だ':'da','ぢ':'ji','づ':'zu','で':'de','ど':'do','な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no',
+      'は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho','ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo',
+      'ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po','ま':'ma','み':'mi','む':'mu','め':'me','も':'mo',
+      'や':'ya','ゆ':'yu','よ':'yo','ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro','わ':'wa','ゐ':'wi',
+      'ゑ':'we','を':'o','ん':'n','ゔ':'vu',
+      'ぁ':'a','ぃ':'i','ぅ':'u','ぇ':'e','ぉ':'o','ゃ':'ya','ゅ':'yu','ょ':'yo','ゎ':'wa'
+    };
+    // yōon (きゃ…) et sons étrangers (ふぁ, てぃ, うぃ…) : deux ou trois kana pour une syllabe
+    const KANA2 = {
+      'きゃ':'kya','きゅ':'kyu','きょ':'kyo','ぎゃ':'gya','ぎゅ':'gyu','ぎょ':'gyo',
+      'しゃ':'sha','しゅ':'shu','しょ':'sho','じゃ':'ja','じゅ':'ju','じょ':'jo',
+      'ちゃ':'cha','ちゅ':'chu','ちょ':'cho','ぢゃ':'ja','ぢゅ':'ju','ぢょ':'jo',
+      'にゃ':'nya','にゅ':'nyu','にょ':'nyo','ひゃ':'hya','ひゅ':'hyu','ひょ':'hyo',
+      'びゃ':'bya','びゅ':'byu','びょ':'byo','ぴゃ':'pya','ぴゅ':'pyu','ぴょ':'pyo',
+      'みゃ':'mya','みゅ':'myu','みょ':'myo','りゃ':'rya','りゅ':'ryu','りょ':'ryo',
+      'ふぁ':'fa','ふぃ':'fi','ふぇ':'fe','ふぉ':'fo','てぃ':'ti','でぃ':'di',
+      'うぃ':'wi','うぇ':'we','うぉ':'wo','しぇ':'she','じぇ':'je','ちぇ':'che',
+      'つぁ':'tsa','つぃ':'tsi','つぇ':'tse','つぉ':'tso','ゔぁ':'va','ゔぃ':'vi','ゔぇ':'ve','ゔぉ':'vo'
+    };
+    function kanaToRomaji(s) {
+      let t = String(s || '');
+      // katakana → hiragana (même tableau)
+      t = t.replace(/[\u30A1-\u30F6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+      if (!/[\u3041-\u3096]/.test(t)) return t;
+      let o = '', i = 0, sokuon = false;
+      while (i < t.length) {
+        const c = t[i], n = t[i + 1] || '';
+        if (c === 'っ') { sokuon = true; i++; continue; }              // petite tsu : double la consonne suivante
+        if (c === 'ー') { const v = (o.match(/[aeiou]$/) || [''])[0]; if (v) o += v; i++; continue; }
+        const tri = c + n + (t[i + 2] || ''), bi = c + n;
+        let r = '', pas = 1;
+        if (KANA2[tri]) { r = KANA2[tri]; pas = 3; }
+        else if (KANA2[bi]) { r = KANA2[bi]; pas = 2; }
+        else if (KANA[c]) { r = KANA[c]; pas = 1; }
+        if (!r) { i += 1; continue; }                                   // kanji ou signe inconnu : ignoré
+        if (sokuon && r) {
+          // っか → kka, っし → sshi, っち → tchi, っつ → ttsu (même découpe que g2pJA)
+          const d = r.startsWith('ch') || r.startsWith('ts') ? 't' : r[0];
+          o += d; sokuon = false;
+        }
+        o += r; i += pas;
+      }
+      return o;
+    }
     /* ---------------- japonais : rōmaji → phonèmes (même principe que le module VOIX) ---------------- */
     function g2pJA(w) {
       const o = [], V = 'aeiou';
@@ -366,6 +418,7 @@ TB_MODULE({
     // un mot dit en une fois (l'apostrophe du français ne coupe pas le mot : l'amour → lamour)
     function parse(txt, lang) {
       txt = String(txt || '').toLowerCase().slice(0, 120);
+      if (lang === 3) txt = kanaToRomaji(txt);
       const key = lang + '|' + txt;
       if (cache.has(key)) return cache.get(key);
       const out = [];

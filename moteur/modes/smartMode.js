@@ -63,8 +63,33 @@ const INSTRUMENT_ROUTING = {
   'PIANO-FELT-01':    { famille: 'fm',     styleDefaut: 'epiano',  motifDefaut: 'accord' },
   'GUITARE-NYLON-02': { famille: 'fm',     styleDefaut: 'pluck',   motifDefaut: 'strum' },
   'CORDES-LEGATO-03': { famille: 'nappe',  styleDefaut: 'cordes',  motifDefaut: 'auto' },
-  'FUTE-BOIS-04':     { famille: 'fm',     styleDefaut: 'cuivre',  motifDefaut: 'auto' }
+  'FUTE-BOIS-04':     { famille: 'fm',     styleDefaut: 'cuivre',  motifDefaut: 'auto' },
+  // Formations intelligentes proposées dans ÉDITION › SONS › STYLES INTELLIGENTS :
+  // la famille, le style de son et le mode de motif sont générés puis APPLIQUÉS par l'interface.
+  'BASSE-ACOUSTIQUE': { famille: 'fm',     styleDefaut: 'basse',    motifDefaut: 'auto',      type: 'fm',     label: 'LIGNE DE BASSE ACOUSTIQUE', cfg: { styleAuto: 'jazz', role: 'basse', audition: ['basse'] } },
+  '303-ARPEGE':       { famille: 'acid',   styleDefaut: 'acid',     motifDefaut: 'accord',    type: 'acid',   label: '303 ARPÈGE',                cfg: { accordType: 'arpège' } },
+  'GUITARE-STRUM':    { famille: 'fm',     styleDefaut: 'pluck',    motifDefaut: 'strum',     type: 'fm',     label: 'GUITARE STRUM',             cfg: { strum: { pattern: 'down-up', speed: '8th' } } },
+  'NAPPE-EVOLUTIVE':  { famille: 'nappe',  styleDefaut: 'evolutive',motifDefaut: 'evolution', type: 'nappe',  label: 'NAPPE ÉVOLUTIVE' },
+  'HI-HAT-LOOP':      { famille: 'drum',   styleDefaut: 'hihat',    motifDefaut: 'tambour',   type: 'drum',   label: 'HI HAT LOOP' },
+  'PIANO-ACCORD':     { famille: 'fm',     styleDefaut: 'epiano',   motifDefaut: 'accord',    type: 'fm',     label: 'PIANO ACCORD',              cfg: { accordType: '1er' } },
+  'BATTERIE-BOOMBAP': { famille: 'drum',   styleDefaut: 'boombap',  motifDefaut: 'tambour',   type: 'drum',   label: 'BATTERIE BOOMBAP' },
+  'CORDES-PAD':       { famille: 'nappe',  styleDefaut: 'cordes',   motifDefaut: 'auto',      type: 'nappe',  label: 'CORDES PAD',                cfg: { styleAuto: 'orchestre', audition: ['cordes'] } },
+  'CUIVRE-MELODIE':   { famille: 'fm',     styleDefaut: 'cuivre',   motifDefaut: 'auto',      type: 'fm',     label: 'CUIVRE MÉLODIE',            cfg: { styleAuto: 'orchestre', audition: ['vents'] } },
+  'VOIX-CHANT':       { famille: 'voix',   styleDefaut: 'chant',    motifDefaut: 'auto',      type: 'voix',   label: 'VOIX CHANT',                cfg: { styleAuto: 'orchestre', audition: ['principale'] } },
+  'ANIMAUX-EVOLUTION':{ famille: 'animal', styleDefaut: 'oiseau',   motifDefaut: 'evolution', type: 'animal', label: 'ANIMAUX ÉVOLUTION' }
 };
+
+// Liste ordonnée des styles intelligents proposés dans le panneau SONS (ÉDITION).
+// SURPRISE n'a pas de route : l'interface tire une des autres formations à chaque appui.
+const TB_SMART_FORMATIONS = [
+  'BASSE-ACOUSTIQUE', '303-ARPEGE', 'GUITARE-STRUM', 'NAPPE-EVOLUTIVE', 'HI-HAT-LOOP', 'PIANO-ACCORD',
+  'BATTERIE-BOOMBAP', 'CORDES-PAD', 'CUIVRE-MELODIE', 'VOIX-CHANT', 'ANIMAUX-EVOLUTION', 'SURPRISE'
+].map((id) => ({
+  id,
+  n: id === 'SURPRISE'
+    ? 'ALÉATOIRE · TOUS OUTILS'
+    : ((INSTRUMENT_ROUTING[id] && INSTRUMENT_ROUTING[id].label) || id)
+}));
 
 // clés de stockage pour les alias de presets (nom de patch → clé du mapping)
 const SMART_ALIAS_KEY = 'tambour5.smart.alias';

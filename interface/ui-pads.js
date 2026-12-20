@@ -123,7 +123,11 @@ const PADS = (() => {
       if (tr == null) { toast('AUCUNE PISTE TEXT TO SPEECH (T5 À T8)'); return; }
       try { await TB.init(); const o = await TB.preview(tr, { sec: 4, sr: Math.max(22050, TB.ctx.sampleRate) });
         const d = o && (o.d || o.data || o); if (!d || !d.length) throw new Error('rendu vide');
-        await SMP.padSet(B(), sel, trim({ ch: [Float32Array.from(d)], sr: o.sr || TB.ctx.sampleRate }), 'PHRASE T' + (tr + 1)); sig = '';
+        const meta = (typeof PAROLE !== 'undefined' && PAROLE.metaDePiste) ? PAROLE.metaDePiste(tr) : null;
+        await SMP.padSet(B(), sel, trim({ ch: [Float32Array.from(d)], sr: o.sr || TB.ctx.sampleRate }), 'PHRASE T' + (tr + 1));
+        // garde la phrase, la langue et la voix avec l'échantillon figé (même lecture dans le panneau SONS du TTS)
+        if (meta && B().zones && B().zones[sel]) { B().zones[sel].tts = meta; await SMP.padsSave(B()); }
+        sig = '';
         toast('PAD ' + (sel + 1) + ' ← PHRASE DE T' + (tr + 1) + ' · JOUEZ-LA AU CLAVIER SUR T' + (track + 1) + ' (CLAVIER › CHROMATIQUE)'); }
       catch (e) { toast('PHRASE IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
     }

@@ -317,8 +317,25 @@ const CTRL = (() => {
       case 'sel': { const A = TB.pistes.actives, d = r.arg === '+1' ? 1 : r.arg === '-1' ? 7 : 0; let n = d ? (ST.sel + d) % 8 : i;
         if (d) for (let g = 0; g < 8 && !A[n]; g++) n = (n + d) % 8; select(n); break; }
       case 'trig': trigger(i, vel); break;
-      case 'rstyle': TB.random.style(i, ST.styles[i], ST.chars[i]); ST.styles[i] = ETAT.kit.v[i].style || ST.styles[i]; audition(i); break;
-      case 'rfull': TB.random.full(i, ST.styles[i], ST.chars[i]); audition(i); break;
+      case 'rstyle': {
+        // ÉDITION › SONS : un style intelligent remplace le tirage de style par une formation complète
+        // (type de piste + preset généré + mode intelligent + audition du motif).
+        if (typeof SMARTFORM !== 'undefined' && SMARTFORM.est(ST.styles[i])) {
+          const r = SMARTFORM.genererPourPiste(i, ST.styles[i]);
+          if (r) { TB.commit(); TB.save(); if (typeof UI !== 'undefined' && UI.kitRev != null) UI.kitRev++; }
+          break;
+        }
+        TB.random.style(i, ST.styles[i], ST.chars[i]); ST.styles[i] = ETAT.kit.v[i].style || ST.styles[i]; audition(i); break;
+      }
+      case 'rfull': {
+        // style intelligent ALÉATOIRE sélectionné : le tirage complet combine type, preset, mode et motif
+        if (typeof SMARTFORM !== 'undefined' && ST.styles[i] === 'SURPRISE') {
+          const r = SMARTFORM.genererPourPiste(i, 'SURPRISE');
+          if (r) { TB.commit(); TB.save(); if (typeof UI !== 'undefined' && UI.kitRev != null) UI.kitRev++; }
+          break;
+        }
+        TB.random.full(i, ST.styles[i], ST.chars[i]); audition(i); break;
+      }
       case 'rpat': TB.random.pattern(i); break;
       case 'preset': presetStep(i, r.arg2 === '-1' ? -1 : 1); break;
       case 'page': { const n = ST.pageN ? ST.pageN : ST.fxMode === 2 ? PARAMS.trackFxPages(ST.sel).length : ST.fxMode ? PARAMS.FXPAGES.length : PARAMS.pages(ST.sel).length; ST.page = (ST.page + (r.arg === '-1' ? -1 : 1) + n) % n; break; }

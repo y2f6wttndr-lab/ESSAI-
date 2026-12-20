@@ -45,7 +45,9 @@
                    perc: [[3,.4,.4],[7,.4,.4],[11,.4,.4],[15,.4,.4]] },
         rock:    { kick: [[0,1,1],[3,.9,.8],[8,1,1],[11,.9,.8]], snare: [[4,.95,.95],[12,.95,.95]],
                    hat: [[0,.5,.9],[2,.45,.8],[4,.5,.9],[6,.45,.8],[8,.5,.9],[10,.45,.8],[12,.5,.9],[14,.45,.8]],
-                   perc: [[7,.4,.3],[15,.4,.3]] }
+                   perc: [[7,.4,.3],[15,.4,.3]] },
+        hihat:   { hat: [[0,.8,.95],[1,.45,.9],[2,.55,.88],[3,.45,.9],[4,.8,.95],[5,.45,.9],[6,.55,.88],[7,.45,.9],
+                         [8,.8,.95],[9,.45,.9],[10,.55,.88],[11,.45,.9],[12,.8,.95],[13,.45,.9],[14,.55,.88],[15,.45,.9]] }
       };
       // preset de son (TB_STYLES.DRUM) choisi pour chaque piste d'un style de motif
       static DRUM_PRESETS = {
@@ -54,7 +56,8 @@
         trap:    { kick: 'trapkick',   snare: 'trapsnare', hat: 'hat',  perc: 'perc' },
         boombap: { kick: 'boombapkick',snare: 'boombapsnare', hat: 'ahat', perc: 'perc' },
         dnb:     { kick: 'dnbkick',    snare: 'dnbsnare',  hat: 'hat',  perc: 'perc' },
-        rock:    { kick: 'rockkick',   snare: 'rocksnare', hat: 'ahat', perc: 'perc' }
+        rock:    { kick: 'rockkick',   snare: 'rocksnare', hat: 'ahat', perc: 'perc' },
+        hihat:   { hat: 'hat' }
       };
       static DRUM_NOTES = { kick: 36, snare: 38, clap: 39, hat: 42, ahat: 42, perc: 45, tom: 41, rim: 37 };
       // ordre de repli des algorithmes de batterie (= TB_DRUM_DSP().ALGOS), si le module n'est pas chargé
@@ -183,7 +186,7 @@
         let styleDrum = style;
         if (!styleDrum || !TS.DRUM[styleDrum]) {
           const genre = SmartModeEngine.DRUM_PRESETS[styleDrum];
-          styleDrum = (genre && genre.kick) || '';
+          styleDrum = (genre && (genre.kick || genre.snare || genre.clap || genre.hat || genre.ahat || genre.perc)) || '';
         }
         const kv = { root: 36, p: { drive: 0, send: 0 } };
         const result = TS.genDrum(kv, styleDrum, charKey || '', ALG, 1);
@@ -322,14 +325,15 @@
       genererPourInstrument(pid, mode = null, cfg = {}) {
         const route = (typeof INSTRUMENT_ROUTING !== 'undefined' && INSTRUMENT_ROUTING[pid])
           || { famille: 'fm', styleDefaut: 'cloche', motifDefaut: 'accord' };
-        const style = cfg.style || route.styleDefaut;
+        const reglages = Object.assign({}, route.cfg || {}, cfg || {});
+        const style = reglages.style || route.styleDefaut;
         const m = mode || route.motifDefaut;
-        const duree = cfg.duree || 4;
+        const duree = reglages.duree || 4;
         const contexte = pid;
 
         let preset = null;
         switch (route.famille) {
-          case 'drum':   preset = this.genererPresetDrum(style, cfg.char, contexte); break;
+          case 'drum':   preset = this.genererPresetDrum(style, reglages.char, contexte); break;
           case 'acid':   preset = this.genererPreset303(style, contexte); break;
           case 'fm':     preset = this.genererInstrument('fm', style, contexte); break;
           case 'nappe':  preset = this.genererInstrument('nappe', style, contexte); break;
@@ -341,17 +345,22 @@
 
         // le preset généré peut porter un nom de preset fixe ; à défaut, le routage de la piste sert de clé
         if (!this.appliquerComportementPreset(preset.nom || pid)) this.appliquerComportementPreset(pid);
+        // réglages de jeu portés par la formation (rôle, style d'accompagnement, type d'accord, strum)
+        if (reglages.role != null) this.parametres.role = reglages.role;
+        if (reglages.styleAuto != null) this.parametres.style = reglages.styleAuto;
+        if (reglages.accordType != null) this.parametres.accordType = reglages.accordType;
+        if (reglages.strum) Object.assign(this.parametres.strum, reglages.strum);
 
         const racine = preset.root != null ? preset.root : 60;
         let motif = null;
         switch (m) {
           case 'accord': {
-            const r = this.genererAccord(racine, null, cfg.accordType || '1er');
+            const r = this.genererAccord(racine, null, reglages.accordType || '1er');
             motif = { notes: r.notes, duration: r.duration, duree, type: 'accord' };
             break;
           }
           case 'strum': {
-            const r = this.genererStrum(racine, cfg.accordType || '1er');
+            const r = this.genererStrum(racine, reglages.accordType || '1er');
             motif = {
               notes: r.notes, duration: r.duration, duree, type: 'strum',
               pattern: this.parametres.strum.pattern, speed: this.parametres.strum.speed
@@ -359,7 +368,7 @@
             break;
           }
           case 'auto': {
-            const r = this.genererAccompagnement(racine, null, cfg.styleAuto || 'orchestre');
+            const r = this.genererAccompagnement(racine, null, reglages.styleAuto || 'orchestre');
             motif = Object.assign({}, r, { duree, type: 'auto' });
             break;
           }
@@ -381,9 +390,9 @@
           }
           case 'tambour':
             if (route.famille === 'drum') {
-              motif = this.genererPatternTambour(style, cfg);
+              motif = this.genererPatternTambour(style, reglages);
             } else {
-              const r = this.genererTambour(racine, cfg.tambour || {});
+              const r = this.genererTambour(racine, reglages.tambour || {});
               motif = { notes: r.notes, duration: r.duration, duree, type: 'tambour' };
             }
             break;
@@ -393,8 +402,8 @@
         }
 
         if (motif.notes && !motif.tracks) {
-          motif.notes = this.applySwing(motif.notes, cfg.swing != null ? cfg.swing : this.parametres.swing);
-          motif.notes = this.applyHumanize(motif.notes, cfg.humanize != null ? cfg.humanize : this.parametres.humanize);
+          motif.notes = this.applySwing(motif.notes, reglages.swing != null ? reglages.swing : this.parametres.swing);
+          motif.notes = this.applyHumanize(motif.notes, reglages.humanize != null ? reglages.humanize : this.parametres.humanize);
         }
 
         return {
@@ -403,6 +412,7 @@
           style,
           preset,
           motif,
+          cfg: reglages,
           meta: {
             swing: this.parametres.swing,
             humanize: this.parametres.humanize,
