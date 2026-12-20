@@ -93,4 +93,73 @@ const kit = SMART.genererKitTambour('rock', { mesures: 2 });
 assert.strictEqual(kit.patterns.length, 2);
 assert.ok(kit.patterns[1].tracks.some((t) => t.events.some((e) => e.timing >= 1)), 'mesure 2 décalée');
 
+/* 11. inventaire complet des familles : chaque style du catalogue doit être couvert */
+const STYLES_FM = ['cloche', 'basse', 'metal', 'orgue', 'cuivre', 'pluck', 'epiano', 'drone', 'percfm',
+  'dnbreese', 'dnbneuro', 'dnbjump', 'dnbsubhyb'];
+for (const s of STYLES_FM) {
+  const r = SMART.genererInstrument('fm', s, 'catalogue-fm-' + s);
+  assert.ok(r && r.nom && r.style === s, 'FM : style ' + s);
+}
+
+const STYLES_NAPPE = ['supersaw', 'cordes', 'cristal', 'drone', 'sombre', 'brillante', 'evolutive'];
+for (const s of STYLES_NAPPE) {
+  const r = SMART.genererInstrument('nappe', s, 'catalogue-nappe-' + s);
+  assert.ok(r && r.nom && r.style === s, 'nappe : style ' + s);
+}
+
+const VOIX_ATTENDUS = {
+  fr: ['CHANT FR', 'CHANSON FR', 'VOIX FR', 'HOMME FR', 'FEMME FR', 'ENFANT FR', 'CHŒUR FR', 'NARRATEUR US', 'SOUFFLE FR'],
+  voyelle: [],
+  parle: ['NIGHT EN', 'KAGE JA', 'ECHO EN', 'VOIX FR', 'NARRATEUR US'],
+  choeur: ['WORD CHOIR', 'CHORALE', 'HALO', 'CHŒUR FR'],
+  chuchote: ['WHISPER JA', 'MURMURE', 'SOUFFLE FR'],
+  robot: ['ROBOT EN'],
+  chant: ['CANTOR ES', 'CANTORA ES', 'SINGER EN', 'UTA JA', 'AME ES', 'LAMENTO ES', 'CHANT FR', 'CHANSON FR', 'HOMME FR', 'FEMME FR', 'ENFANT FR'],
+  scat: ['SCAT EN'],
+  enfant: ['ENFANT FR'],
+  geant: []
+};
+for (const [s, attendus] of Object.entries(VOIX_ATTENDUS)) {
+  const r = SMART.genererInstrument('voix', s, 'catalogue-voix-' + s);
+  assert.ok(r && r.style === s, 'voix : style ' + s);
+  if (attendus.length) assert.ok(attendus.includes(r.nom), 'voix ' + s + ' : preset ' + r.nom);
+  else assert.ok(r.nom === s && r.p && Object.keys(r.p).length > 0, 'voix ' + s + ' : généré depuis VSTY');
+}
+
+const ANIMAUX_ATTENDUS = {
+  oiseau: ['CMOS BIRD', 'CMOS TRILL', 'CANARY', 'CARDINAL', 'DOVE', 'OWL', 'PEEPER', 'BIRD GLASS', 'NIGHT BIRD'],
+  insecte: ['CRICKET', 'TREE CRICKT', 'KATYDID', 'CICADA', 'CMOS BUG', 'INSECT 2'],
+  grenouille: ['TREEFROG', 'TOAD', 'BULLFROG', 'PEEPER', 'GLASS FROG', 'FROG METAL'],
+  mammifere: ['WOLF', 'DOG BARK', 'ROAR', 'PURR', 'BEAST 2', 'DEEP WHALE', 'CMOS MONKEY', 'IRON BEAST'],
+  vol: ['MOSQUITO', 'BEE', 'FLY', 'BAT'],
+  machine: ['CMOS BIRD', 'CMOS TRILL', 'CMOS MONKEY', 'CMOS BUG', 'SONAR', 'IRON BEAST']
+};
+for (const [s, attendus] of Object.entries(ANIMAUX_ATTENDUS)) {
+  const vus = new Set();
+  for (let k = 0; k < 12; k++) {
+    const r = SMART.genererInstrument('animal', s, 'catalogue-animal-' + s);
+    assert.ok(r && attendus.includes(r.nom), 'animal ' + s + ' : preset ' + (r && r.nom));
+    vus.add(r.nom);
+  }
+  assert.ok(vus.size >= 2, 'animal ' + s + ' : plusieurs presets possibles');
+}
+
+for (const s of ['acid', 'squelch', 'deep']) {
+  const r = SMART.genererPreset303(s, 'catalogue-acid-' + s);
+  assert.ok(r && r.p.cut != null && r.p.acut != null && r.p.ares != null, '303 : style ' + s);
+  assert.ok(r.p.wave === 0 || r.p.wave === 1, '303 : wave entier ' + s);
+}
+
+/* 12. routage : le mode par défaut de chaque piste est celui du catalogue */
+const ROUTAGE_ATTENDU = {
+  'T1-BLN': 'tambour', 'T4-BLN': 'tambour', 'T5-BLN': 'tambour',
+  'T2-VOIX': 'auto', 'T3-303': 'tambour', 'T6-ANIMAUX': 'evolution', 'T7-TTS': 'auto',
+  'T8-FM': 'accord', 'PIANO-FELT-01': 'accord', 'GUITARE-NYLON-02': 'strum',
+  'CORDES-LEGATO-03': 'auto', 'FUTE-BOIS-04': 'auto'
+};
+for (const [pid, mode] of Object.entries(ROUTAGE_ATTENDU)) {
+  const r = SMART.genererPourInstrument(pid);
+  assert.ok(r && r.motif && r.motif.type === mode, 'routage ' + pid + ' : ' + mode);
+}
+
 console.log('✓ tests SMART : routage, presets générés, motifs et anti-répétition');

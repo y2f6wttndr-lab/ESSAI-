@@ -11,6 +11,17 @@
     donnees = donnees || {};
     const TB_SMART_BEHAVIOR = donnees.TB_SMART_BEHAVIOR || {};
     const INSTRUMENT_ROUTING = donnees.INSTRUMENT_ROUTING || {};
+    // styles de voix dont les presets ont un autre style dans VPRE_STYLE (table du catalogue)
+    const STYLES_PRESETS_VOIX = {
+      fr: ['CHANT FR', 'CHANSON FR', 'VOIX FR', 'HOMME FR', 'FEMME FR', 'ENFANT FR', 'CHŒUR FR', 'NARRATEUR US', 'SOUFFLE FR'],
+      parle: ['NIGHT EN', 'KAGE JA', 'ECHO EN', 'VOIX FR', 'NARRATEUR US'],
+      choeur: ['WORD CHOIR', 'CHORALE', 'HALO', 'CHŒUR FR'],
+      chuchote: ['WHISPER JA', 'MURMURE', 'SOUFFLE FR'],
+      robot: ['ROBOT EN'],
+      chant: ['CANTOR ES', 'CANTORA ES', 'SINGER EN', 'UTA JA', 'AME ES', 'LAMENTO ES', 'CHANT FR', 'CHANSON FR', 'HOMME FR', 'FEMME FR', 'ENFANT FR'],
+      scat: ['SCAT EN'],
+      enfant: ['ENFANT FR']
+    };
 
     class SmartGeneration {
       // ---------- banques de motifs de batterie (données pures) ----------
@@ -78,11 +89,25 @@
             const s = PRE_STYLE ? PRE_STYLE[nom] : (PRE[nom] && PRE[nom].style);
             return s === styleKey;
           });
+          // compléter par la liste de style de la source (animaux : ASTY.pre ; voix : catalogue)
+          if (famille === 'animal' && STY && STY[styleKey] && Array.isArray(STY[styleKey].pre)) {
+            candidats = [...new Set(candidats.concat(STY[styleKey].pre.filter((nom) => PRE[nom])))];
+          } else if (famille === 'voix' && Array.isArray(STYLES_PRESETS_VOIX[styleKey])) {
+            candidats = [...new Set(candidats.concat(STYLES_PRESETS_VOIX[styleKey].filter((nom) => PRE[nom])))];
+          }
           if (!candidats.length) {
-            // style génératif (FM sans preset fixe) : on fabrique la photo complète
-            if (STY && STY[styleKey] && typeof STY[styleKey].f === 'function') {
-              const p = STY[styleKey].f();
-              const kv = { root: STY[styleKey].root || 60, p, style: styleKey, char: '', nom: styleKey };
+            // style génératif (FM sans preset fixe, voix voyelle/géant…) : on fabrique la photo complète
+            const S = STY && STY[styleKey];
+            if (S && typeof S.f === 'function') {
+              const p = S.f();
+              const kv = { root: S.root || 60, p, style: styleKey, char: '', nom: styleKey };
+              this._retenirEmpreinte(famille, contexte, kv);
+              return kv;
+            }
+            if (S && S.r && typeof TS.wval === 'function') {
+              const p = {};
+              for (const k of Object.keys(S.r)) p[k] = TS.wval(S.r[k], k, 1);
+              const kv = { root: S.root != null ? S.root : 60, p, style: styleKey, char: '', nom: styleKey };
               this._retenirEmpreinte(famille, contexte, kv);
               return kv;
             }
@@ -269,7 +294,7 @@
             if (pr && pr.r) meta[t.piste] = this._appliquerChar(pr.r, charKey);
           }
         }
-        return { style, step, tracks, meta, swing, humanize: human, intensity: intens };
+        return { type: 'tambour', style, step, tracks, meta, swing, humanize: human, intensity: intens };
       }
 
       // plusieurs mesures du même motif, intensité qui monte d'une mesure à l'autre
