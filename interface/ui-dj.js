@@ -222,18 +222,19 @@ const DJUI = (() => {
             if (v === 4) toast('PLATINE ' + AB[k] + ' = TAMBOUR SUR LE VINYLE · ▶ POUR LANCER TAMBOUR · LE VINYLE FAIT AVANCER, RECULER OU ARRÊTER LE SON EN DIRECT · PADS = LES 16 PATTERNS');
           }));
           modeBox.textContent = '';
-          // [FREEZE] en TAMBOUR VINYLE : SHIFT + SCRATCH arme/désarme FREEZE (libellé clignotant à la place de SCRATCH) ;
-          // un appui simple sur FREEZE armé déclenche la capture au début du song.
-          const fzs = d.src === 4 ? (d.fz || null) : null;
+          // [FREEZE] en TAMBOUR (direct ou vinyle) : SHIFT + SCRATCH arme/désarme FREEZE (libellé clignotant à la place
+          // de SCRATCH) ; un appui simple sur FREEZE armé déclenche la capture au début du song.
+          const fzSrc = d.src === 3 || d.src === 4;
+          const fzs = fzSrc ? (d.fz || null) : null;
           const mSeg = seg(PMODES, d.pm, (v) => {
-            if (v === 7 && d.src === 4) {
+            if (v === 7 && fzSrc) {
               if (ST.shift) { if (d.pm !== 7) TB.dj.padMode(k, 7); TB.dj.freeze.arm(k); sig = ''; return; }
               if (d.pm === 7 && fzs && fzs.arm) { TB.dj.freeze.start(k); sig = ''; return; }
             }
             CTRL.fire('djmode:' + k + ':' + v);
           });
           modeBox.append(mSeg);
-          if (d.src === 4 && fzs && fzs.arm) { const fb = mSeg.lastChild; fb.textContent = 'FREEZE'; fb.style.color = '#FFB13D'; fb.style.animation = 'recblink .55s steps(2) infinite'; }
+          if (fzSrc && fzs && fzs.arm) { const fb = mSeg.lastChild; fb.textContent = 'FREEZE'; fb.style.color = '#FFB13D'; fb.style.animation = 'recblink .55s steps(2) infinite'; }
           if (d.pm === 4) modeBox.append(seg([...Array(8)].map((_, j) => ({ n: 'T' + (j + 1), v: j })), TB.dj.kbTrack, (v) => { TB.dj.setKbTrack(v); sig = ''; }));
           padBox.classList.toggle('p16', d.pm >= 3); padBox.style.display = d.pm === 6 ? 'none' : ''; layBox.style.display = d.pm === 6 ? '' : 'none';
           const L = TB.bank.list, cur = TB.bank.slot, pnd = TB.bank.pending, bl = Math.floor(performance.now() / 250) % 2, PN = TB.pfx ? [...Array(16)].map((_, i) => TB.pfx.name(i)) : [];
@@ -245,7 +246,7 @@ const DJUI = (() => {
             else if (d.pm === 5) { t = PN[i] || ''; on = !!(TB.pfx && TB.pfx.on[i]); col = i < 8 ? '#E85CB4' : '#F5E6C8'; b.style.opacity = 1; }
             else if (d.pm === 0) { b.style.opacity = 1; t = d.cues[i] == null ? '' : fmtT(d.cues[i]); on = d.cues[i] != null; col = COLS[i]; }
             else if (d.pm === 1) { b.style.opacity = 1; t = lenTxt(TB.dj.LOOPS[i]); on = !!(d.loop && !d.loop.roll && d.loop.i === i); col = '#33C8D8'; }
-            else if (d.pm === 7 && d.src === 4 && d.fz) {
+            else if (d.pm === 7 && (d.src === 3 || d.src === 4) && d.fz) {
               const F = d.fz, bl2 = Math.floor(performance.now() / 250) % 2;
               if (i < 8) { t = 'T' + (i + 1); on = !!(F.sel & (1 << i)); col = COLS[i]; b.style.opacity = 1; }
               else { const j = i - 8, c = F.clips[j]; if (c) { t = 'T' + (j + 1); on = !!(F.pick & (1 << j)) && !!bl2; col = COLS[j]; b.style.opacity = 1; } else { t = '—'; on = false; col = '#555'; b.style.opacity = 0.45; } }
@@ -287,7 +288,13 @@ const DJUI = (() => {
         // maître/esclave, puis la source. En TAMBOUR : le graphe du live, sans un mot sur un routage qui ne change pas.
         let st;
         if (d.arm) st = 'ARMÉ · PART AU DÉPART DU MAÎTRE, CALÉ SUR SON TEMPS';
-        else if (d.src === 3) st = 'TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · CROSSFADER SUR CE CÔTÉ';
+        else if (d.src === 3) {
+          const F = d.fz;
+          if (d.pm === 7 && F) st = F.rec ? 'FREEZE · CAPTURE ARMÉE · DÉPART AU DÉBUT DU SONG · PISTES ' + [...Array(8)].map((_, j) => ((F.mask >> j) & 1 ? 'T' + (j + 1) : '')).filter(Boolean).join(' ')
+            : F.arm ? 'FREEZE ARMÉ · COCHE LES PISTES SUR LES PADS HAUT · APPUIE SUR FREEZE POUR ENREGISTRER · SHIFT+SCRATCH POUR SORTIR'
+            : 'SCRATCH · TAMBOUR → PADS JOUÉS SUR LE ROUTAGE DE LA PLATINE A · SHIFT+SCRATCH = FREEZE';
+          else st = 'TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · CROSSFADER SUR CE CÔTÉ';
+        }
         else if (d.src === 4) {
           const F = d.fz;
           if (d.pm === 7 && F) st = F.rec ? 'FREEZE · CAPTURE ARMÉE · DÉPART AU DÉBUT DU SONG · PISTES ' + [...Array(8)].map((_, j) => ((F.mask >> j) & 1 ? 'T' + (j + 1) : '')).filter(Boolean).join(' ')

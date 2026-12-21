@@ -1530,7 +1530,9 @@ function djXf(){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf),g=DJ.curve?[clamp((1-x)/djW(
  // de la platine (xg) que le crossfader coupe/mixe, comme pour un morceau chargé.
  let tg=1;for(let k=0;k<2;k++){const s=DJ.d[k].src;if(s===3){tg=g[k];break;}if(s===4)tg=0;}
  if(G&&G.tam&&G.tam.regler)G.tam.regler('gain',tg,ctx?ctx.currentTime:undefined);
- DJ.d.forEach((D,k)=>{if(D.xg)sp(D.xg.gain,D.src===3?0:g[k],tc);if(D.vg)sp(D.vg.gain,D.vl*D.vl,.01);if(D.thru)sp(D.thru.gain,D.src===2?1:0,.01);});
+ // [FREEZE] en source TAMBOUR (3), les clips sélectionnés arrivent sur la platine A par le bus FREEZE → vg puis xg.
+ // La sortie du tb-deck d'une platine en source 3 est muette : ouvrir son xg dans ce seul cas ne change pas le TAMBOUR direct.
+ DJ.d.forEach((D,k)=>{if(D.xg)sp(D.xg.gain,D.src===3?(k===0&&D.fz&&D.fz.pick?g[k]:0):g[k],tc);if(D.vg)sp(D.vg.gain,D.vl*D.vl,.01);if(D.thru)sp(D.thru.gain,D.src===2?1:0,.01);});
  DJ.d.forEach(D=>{if(D.dry){sp(D.dry.gain,D.fx?0:1,.01);sp(D.fxs.gain,D.fx?1:0,.01);}});}
 // bouton FX d'une platine : le son de la platine (morceau, vinyle, THRU) passe par les effets STRAWBERRY / VANILLA.
 // Une platine en source TAMBOUR (direct ou vinyle) n'a pas de son à traiter : le FX ne fait rien (le routage du live ne doit
@@ -1576,7 +1578,7 @@ function djCueSet(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;D.cue=clamp(djNow(
 // RETOUR AU DÉBUT : la tête repart du premier échantillon (posée en phase si la platine est esclave) ; la lecture continue
 // si elle tournait — c'est le geste qui relance un morceau sans perdre la synchro.
 function djHome(k){const D=DJ.d[k];if(D.src>=3){play();emit({type:'dj',k});return;}if(!D.n||D.src>=2)return;djSeek(k,djSlave(k)&&djMasterRun()?djAlign(k,0):0,0);emit({type:'dj',k});}
-function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;if(s>=3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src>=3){if(E.src===4)djFzStop(j,true);E.src=0;E.arm=0;E.play=0;E.fx=0;if(E.node)djSend(j,{src:0,tam:0,play:0,rate:1,corr:1});}});if(was===4&&s!==4)djFzStop(k,true);D.src=s;D.arm=0;if(D.src)D.play=0;
+function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;if(s>=3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src>=3){if(E.src>=3)djFzStop(j,true);E.src=0;E.arm=0;E.play=0;E.fx=0;if(E.node)djSend(j,{src:0,tam:0,play:0,rate:1,corr:1});}});if(was>=3&&s!==was)djFzStop(k,true);D.src=s;D.arm=0;if(D.src)D.play=0;
  // [TAMBOUR] source 3 (EN DIRECT) ou 4 (SUR LE VINYLE) : la platine n'est jamais le maître de platine ; c'est TAMBOUR qui
  // commande le départ et l'arrêt par son transport, et elle ne peut pas être esclave.
  // En source 3, le live reste sur son chemin master (djXf) ; en source 4, le même mix est capturé par master.mk dans
@@ -1646,7 +1648,7 @@ function djPadT(k,i,on){const D=DJ.d[k];if(i<0||i>15)return;
   const nt=((kv&&kv.root)||48)+12*Math.floor(d/sc.length)+sc[d%sc.length];
   if(KIND[tr]==='drum'){if(on!==false&&ctx)drumHit(tr,ctx.currentTime,1,null,nt-48);}else if(on===false)noteOff(tr,nt);else noteOn(tr,nt,1);}
  else if(D.pm===5){if(on===false){if(D.fxHold[i]!=null)djFxDrag(k,i,null);}else if(D.fxHold[i]==null)djFxDrag(k,i,0);else djFxDrag(k,i,null);}
- else if(D.pm===7){if(D.src===4){if(on!==false)djFzPad(k,i);}else djScratch(k,on===false?0:1,0);}
+ else if(D.pm===7){if(D.src===3||D.src===4){if(on!==false)djFzPad(k,i);}else djScratch(k,on===false?0:1,0);}
  emit({type:'dj',k});}
 function djPad(k,i,on){const D=DJ.d[k];if(D.pm===6)return;if(D.pm>=3){djPadT(k,i,on);return;}if(!D.n||i<0||i>7)return;const now=djNow(D),bt=djBeat(D);
  if(!D.node)return;
@@ -1881,13 +1883,32 @@ function djTamIn(k){const D=DJ.d[k];if(!D.node||!G||!G.moteur||!G.moteur.noeud)r
 // Le signal est pris à l'ENTRÉE de la tranche (WAV brut) et chaque clip est réinjecté dans G.V[j].inp : il repasse
 // donc par tout le routage de la piste (drive, filtre, effets, pan…). Pendant qu'un clip est choisi, la piste du
 // séquenceur est ignorée (SEQ_FREEZE_MUTE) mais son curseur r.tick et l'horloge continuent : le moteur tourne.
-function djFzMute(){let m=0;for(let k=0;k<2;k++){const D=DJ.d[k];if(!D||!D.fz)continue;if(D.src!==4||D.pm!==7)continue;let p=D.fz.pick&255;for(let j=0;j<8;j++)if((p>>j&1)&&!D.fz.clips[j])p&=~(1<<j);D.fz.pick=p;m|=p;}SEQ_FREEZE_MUTE=m;}
+function djFzMute(){let m=0,b=0;for(let k=0;k<2;k++){const D=DJ.d[k];if(!D||!D.fz)continue;if((D.src!==3&&D.src!==4)||D.pm!==7)continue;let p=D.fz.pick&255;for(let j=0;j<8;j++)if((p>>j&1)&&!D.fz.clips[j])p&=~(1<<j);D.fz.pick=p;m|=p;if(D.src===3)b|=p;}SEQ_FREEZE_MUTE=m;djFzBusApply(b);}
+// [FREEZE · TAMBOUR → PLATINE A] En source TAMBOUR (3), les clips choisis ne doivent sortir que par le routage de la platine A :
+// on débranche du mix principal les sorties SÈCHES/MOUETTES (out/fx) des tranches concernées, on les branche sur un bus
+// FREEZE, et ce bus entre dans vg (volume) puis xg (crossfader) de la platine A. Les liens d'origine sont mémorisés et
+// rétablis dès qu'un clip est désélectionné / que l'on quitte TAMBOUR. En TAMBOUR VINYLE (4), rien n'est coupé : le
+// mix master continue d'alimenter l'anneau et le scratch du vinyle (§60).
+let DJFZ_BUS=null,DJFZ_BUS_CIBLE=null,DJFZ_BUSMASK=-1,DJFZ_CUT=Array(8).fill(null);
+function djFzBusApply(mask){mask=mask&255;if(mask===DJFZ_BUSMASK)return;if(!G||!ctx)return;
+ if(mask){if(!DJ.d[0].node)djNode(0);if(!DJFZ_BUS){DJFZ_BUS=ctx.createGain();DJFZ_BUS.gain.value=1;}
+  const vg=DJ.d[0].vg;if(vg&&DJFZ_BUS_CIBLE!==vg){try{if(DJFZ_BUS_CIBLE)DJFZ_BUS.disconnect(DJFZ_BUS_CIBLE);}catch(e){}try{DJFZ_BUS.connect(vg);DJFZ_BUS_CIBLE=vg;}catch(e){return;}}}
+ const liens=(G.moteur&&G.moteur.liens)||[];
+ for(let j=0;j<8;j++){const want=!!((mask>>j)&1),has=!!DJFZ_CUT[j];
+  if(want&&!has&&DJFZ_BUS){const L=liens.filter(l=>l&&l.de&&l.de.id==='t'+(j+1)&&(l.de.port==='out'||l.de.port==='fx'));
+   for(const l of L){try{l.audioDe.disconnect(l.audioVers);}catch(e){}}
+   try{G.V[j].dry.connect(DJFZ_BUS);G.V[j].wet.connect(DJFZ_BUS);}catch(e){}
+   DJFZ_CUT[j]=L;
+  }else if(!want&&has){try{G.V[j].dry.disconnect(DJFZ_BUS);G.V[j].wet.disconnect(DJFZ_BUS);}catch(e){}
+   for(const l of DJFZ_CUT[j]){try{l.audioDe.connect(l.audioVers);}catch(e){}}
+   DJFZ_CUT[j]=null;}}
+ DJFZ_BUSMASK=mask;try{djXf();}catch(e){/* rien */}}
 // coupe les voix déjà lancées de la piste j (le reste du mix continue) ; les nouveaux pas sont filtrés par SEQ_FREEZE_MUTE.
 function djFzCut(k,j){if(!ctx||!G||!G.V)return;const now=ctx.currentTime;
  if(KIND[j]==='drum'&&G.V[j]&&G.V[j].cur){const L=G.V[j].cur.splice(0);for(const c of L){try{c.g.gain.setTargetAtTime(0,now,.003);c.src.stop(now+.03);}catch(e){/* déjà arrêté */}}}
  else try{post(j,{y:'all',hard:1});}catch(e){/* rien */}}
 function djFzStopPlayers(k){const F=DJ.d[k].fz;if(!F||!ctx)return;const now=ctx.currentTime;for(let j=0;j<8;j++){const p=F.players[j];if(!p)continue;F.players[j]=null;try{p.s.onended=()=>{try{p.s.disconnect();p.g.disconnect();}catch(e){/* rien */}};p.g.gain.cancelScheduledValues(now);p.g.gain.setTargetAtTime(0,now,.006);p.s.stop(now+.04);}catch(e){/* rien */}}}
-function djFzRestart(k){const D=DJ.d[k],F=D.fz;djFzStopPlayers(k);if(!ctx||!G||D.src!==4||D.pm!==7)return;const now=ctx.currentTime;
+function djFzRestart(k){const D=DJ.d[k],F=D.fz;djFzStopPlayers(k);if(!ctx||!G||(D.src!==3&&D.src!==4)||D.pm!==7)return;const now=ctx.currentTime;
  for(let j=0;j<8;j++){if(!((F.pick>>j)&1))continue;const c=F.clips[j];if(!c)continue;
   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=c.buf;s.loop=true;g.gain.value=1;s.connect(g);g.connect(G.V[j].inp);s.start(now,0);F.players[j]={s,g};}
  djFzMute();}
@@ -1905,13 +1926,13 @@ function djFzRec(k,i){const F=DJ.d[k].fz;if(F.recs[i])return F.recs[i];if(!ctx||
   if(FF.pending<=0){FF.rec=0;FF.arm=0;FF.ended=ctx.currentTime;emit({type:'dj',k,freeze:1});}else emit({type:'dj',k});};
  F.recs[i]={nd,z};return F.recs[i];}
 // toucher un pad de SCRATCH en TAMBOUR VINYLE : haut = choisir les pistes à graver, bas = choisir les clips à scratcher.
-function djFzPad(k,i){const D=DJ.d[k],F=D.fz;if(!D||!F||D.src!==4||D.pm!==7||i<0||i>15)return;
+function djFzPad(k,i){const D=DJ.d[k],F=D.fz;if(!D||!F||(D.src!==3&&D.src!==4)||D.pm!==7||i<0||i>15)return;
  if(i<8){if(F.rec)return;F.sel^=1<<i;emit({type:'dj',k});return;}
  const j=i-8;if(!F.clips[j])return;F.pick^=1<<j;if(F.pick&(1<<j))djFzCut(k,j);djFzRestart(k);emit({type:'dj',k});}
 // SHIFT + SCRATCH : arme / désarme FREEZE (le libellé clignotant est dessiné par ui-dj.js).
-function djFzArm(k){const D=DJ.d[k],F=D.fz;if(D.src!==4||D.pm!==7||F.rec)return false;F.arm=F.arm?0:1;emit({type:'dj',k});return !!F.arm;}
+function djFzArm(k){const D=DJ.d[k],F=D.fz;if((D.src!==3&&D.src!==4)||D.pm!==7||F.rec)return false;F.arm=F.arm?0:1;emit({type:'dj',k});return !!F.arm;}
 // FREEZE : la capture de chaque piste sélectionnée démarre au prochain DÉBUT DU SONG (cycle du pattern, ancré sur master.c0).
-function djFzStart(k){const D=DJ.d[k],F=D.fz;if(D.src!==4||D.pm!==7||!F.arm||F.rec||!F.sel||!playing||!ctx)return false;
+function djFzStart(k){const D=DJ.d[k],F=D.fz;if((D.src!==3&&D.src!==4)||D.pm!==7||!F.arm||F.rec||!F.sel||!playing||!ctx)return false;
  djFzStopPlayers(k);F.pick=0;djFzMute();
  const step=base16(),P=djFzCycle(),g0=master.next-master.tick*step,base=g0+master.c0*step,per=P*step,now=ctx.currentTime;
  let n=Math.ceil((now+.08-base)/per);if(!isFinite(n)||n<0)n=0;let t0=base+n*per;if(!(t0>now+.02))t0=base+(Math.max(0,n)+1)*per;
@@ -2198,7 +2219,7 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   armed:k=>!!DJ.d[k].arm,align:djAlign,home:djHome,cueSet:djCueSet,live:djLive,
   get xf(){return DJ.xf},setXf:x=>{DJ.xf=clamp(x);djXf();},get curve(){return DJ.curve},setCurve:c=>{DJ.curve=c?1:0;DJ.cut=c?(DJ.cut||1):0;djXf();},get cut(){return DJ.cut},setCut:k=>{DJ.cut=Math.max(0,Math.min(1,+k||0));DJ.curve=DJ.cut>0?1:0;djXf();},get range(){return DJ.range},setRange:r=>{DJ.range=r;},
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
-  freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)}},
+  freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},
   calibrate:djCalibrate,get calibrating(){return !!DJ.cal},carrier:djCarrier,get f0(){return DJ.f0},get dir(){return DJ.dir}},
  couches:{W:LAY_W,all:()=>layFix(),get:(i,k)=>layFix()[i][k],has:layHas,toggle:layToggle,set:laySet,step:layStep,clear:layClear,fill:on=>{LAYS.fill=on?1:0;emit({type:'lay'});},get filling(){return LAYS.fill}},
  // [CACHE] état du cache batterie : les octets sont le plafond réel (le nombre de tampons n'est qu'un garde-fou)

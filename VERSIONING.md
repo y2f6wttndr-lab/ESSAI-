@@ -2904,3 +2904,60 @@ Le décodeur et le morceau sont donc hors de cause : c’est le moteur de sortie
 
 Le Swift n’est toujours pas compilable ici (pas de Xcode sous Windows) : à reconstruire en IPA et à confirmer sur
 l’iPad avec le timecode USB réel.
+
+## 62. FREEZE AUSSI EN TAMBOUR (EN DIRECT) — LES PADS SORTENT SUR LE ROUTAGE DE LA PLATINE A (2026-12-22)
+
+Demande : FREEZE ne doit pas être limité à TAMBOUR VINYLE. En source **TAMBOUR** (3, EN DIRECT), les 16 pads SCRATCH
+gravent et sélectionnent les clips de la même façon ; les clips choisis doivent sortir par le **routage de la platine A**
+(volume, crossfader, FX, master) et non par le bus TAMBOUR direct de la platine qui porte le live. En source
+**TAMBOUR VINYLE** (4), le comportement reste celui du §60 : les pads jouent sur la piste TAMBOUR VINYLE (le vinyle).
+
+### 62.1 Fonctionnement ajouté
+
+- **FREEZE accessible pour les sources 3 et 4.** Les gardes `src === 4` de `djFzMute`, `djFzPad`, `djFzArm`, `djFzStart`,
+  `djFzRestart` et `djPad` (mode 7) acceptent maintenant `src === 3 || src === 4`. L’interface affiche les 16 pads
+  FREEZE et le bouton SCRATCH → **FREEZE clignotant** aussi en TAMBOUR EN DIRECT ; SHIFT+SCRATCH arme, FREEZE grave.
+- **Bus FREEZE → platine A (source 3 seulement).** `djFzMute` calcule un masque `b` des clips sélectionnés sur une
+  platine en source 3, puis `djFzBusApply(b)` :
+  - réveille la platine A (`djNode(0)` s’il faut) et crée un gain `DJFZ_BUS` qui entre dans **`D0.vg`** (donc volume,
+    crossfader `xg`, dry/FX et master de la platine A) ;
+  - pour chaque piste j sélectionnée : débranche ses sorties de tranche `out` (sèche) et `fx` (mouillée) des bus
+    principaux (liens mémorisés depuis `G.moteur.liens`) et les branche dans `DJFZ_BUS` ; `DJFZ_CUT[j]` retient les
+    liens d’origine ;
+  - en source 3, le `xg` de la platine A est ouvert quand son `fz.pick` est non nul (sa sortie tb-deck est muette en
+    source 3) pour laisser passer le bus ; sinon il reste à 0 comme avant ;
+  - dès qu’un clip est désélectionné, ou que l’on quitte TAMBOUR / SCRATCH / passe en TAMBOUR VINYLE, les sorties
+    sont débranchées du bus, les liens `out`/`fx` d’origine sont rétablis (`DJFZ_CUT[j] = null`) et `DJFZ_BUSMASK`
+    revient à 0. Aucun branchement n’est défait en source 4 (l’anneau du vinyle reçoit le mix master par §60).
+- **Mute du séquenceur inchangé** : tant qu’un clip de la piste j est sélectionné (source 3 ou 4), sa piste live est
+  ignorée par `stepTrack`/l’arpège, les voix en cours sont coupées, mais `r.tick`, `master.next` et l’horloge
+  continuent. En TAMBOUR direct, les autres pistes live restent donc sur le chemin TAMBOUR de leur platine, tandis
+  que le clip de la piste j passe par la platine A.
+- **API de diagnostic** : `TB.dj.freeze.mute` (masque séquenceur), `.bus` (masque du bus A), `.cuts` (tableau des
+  huit pistes actuellement déviées), en plus de `.ticks`.
+
+### 62.2 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/moteur/26-module-dj.js` | gardes 3/4 pour FREEZE ; `djFzMute` calcule le masque A ; `djFzBusApply`, `DJFZ_BUS`, `DJFZ_CUT` ; condition `xg` source 3 sur la platine A ; rétablissement des liens |
+| `sources/moteur/33-api-publique.js` | diagnostics `freeze.bus` et `freeze.cuts` |
+| `interface/ui-dj.js` | FREEZE et pads à 16 entrées aussi en TAMBOUR (source 3), état « TAMBOUR → PADS JOUÉS SUR LE ROUTAGE DE LA PLATINE A » |
+| `moteur/moteur.js` | reconstruit (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`, ignoré par Git) |
+
+### 62.3 Vérification faite ici (Windows, Chrome visible, un seul onglet, sans headless) — 23 / 23 OK
+
+- B = TAMBOUR EN DIRECT + SCRATCH : SHIFT+SCRATCH armé, bouton FREEZE clignotant, 16 pads
+  (haut T1–T8, bas vides) ; capture T1/T5 (3 s) → clips WAV sur pads bas ; aucun bus avant sélection.
+- Pad bas T1 sélectionné sur B : `pick=1`, `bus=1`, `cuts[0]=true`, `mute=1`, platine A réveillée ;
+  **signal mesuré sur `D0.xg` : pic 0,2695** (le clip T1 sort bien par le routage de A) ; pad clignotant ;
+  compteurs T1/T5 continuent d’avancer.
+- Désélection T1 : `bus=0`, `mute=0`, `cuts[0]=false`, `D0.xg` revient à 0 (pic 0,00000), liens rétablis.
+- Variante TAMBOUR sur la platine A elle-même : pad T1 sélectionné → `bus=1`, pic `D0.xg` 0,2695 ;
+  désélection → `bus=0`, graphe rétabli.
+- `assembler.js --check`, `verifier.js`, `tester.js` (13 suites) : OK.
+
+Limite : seules les sorties de tranche `out`/`fx` sont déviées vers le bus A ; le départ d’envoi (`envoi` → BBD/réverb
+globale) reste branché sur le bus principal. En TAMBOUR VINYLE le chemin complet `master.mk → anneau → tb-deck` reste
+inchangé.
