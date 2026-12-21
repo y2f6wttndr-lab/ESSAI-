@@ -9,6 +9,7 @@
         "sources/moteur/02-reglages-par-defaut.js",
         "sources/moteur/03-historique.js",
         "sources/moteur/04-contexte-audio.js",
+        "sources/moteur/04a-regulateur.js",
         "sources/moteur/05-mastering.js",
         "sources/moteur/06-batterie.js",
         "sources/moteur/07-lfo.js",

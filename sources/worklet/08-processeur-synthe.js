@@ -11,6 +11,7 @@ class TBSynth extends AudioWorkletProcessor{
   case 'pb':T.pb=m.v;break;case 'mw':T.mw=m.v;break;
   case 'sus':if(m.v)T.sus=1;else T.susOff();break;
   case 'all':T.allOff(m.hard?0:undefined);break;
+  case 'mp':T.maxPoly=m.v>0?Math.min(8,m.v|0):0;break;   // [RÉGULATEUR] plafond de voix réglable ; 0 = plafond d'origine (éco 4, moyenne 8)
   case 'syl':T.sylI=(m.i|0)-1;T.sylT=-1;break;
   case 'sleep':this.sleep=!!m.v;if(this.sleep)T.allOff(0);break;}}
  process(ins,outs){if(this.sleep){this.ev.length=0;const O=outs[0];if(O){O[0].fill(0);if(O[1])O[1].fill(0);}return true;}const out=outs[0],L=out[0],R=out[1]||out[0],n=L.length,t0=currentTime,dtb=n/SR;

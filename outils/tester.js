@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const suites = [
   ['assemblage', ['outils/assembler.js', '--check']],
   ['socle', ['outils/tester-socle.js']],
+  ['voix et régulateur', ['outils/tester-voix.js']],
   ['midi', ['outils/tester-midi.js']],
   ['mémoire', ['outils/tester-memoire.js']],
   ['aléatoire', ['outils/tester-aleatoire.js']],

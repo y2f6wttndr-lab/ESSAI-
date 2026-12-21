@@ -225,7 +225,7 @@ async function init(){if(LIVE)return TB;
  QUAL=qualPref();ECO=QUAL===0;MOY=QUAL===1;
  await sessionLecture();
  const AC=window.AudioContext||window.webkitAudioContext;let c;const lh=latPref();let tsr=0;try{const t=JSON.parse(STORE.lireTexte('tambour5.audio.test')||'{}');tsr=t.sr|0;}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04-contexte-audio', e); }const co=ECO?{latencyHint:'playback',sampleRate:24000}:{latencyHint:LATH[lh]};if(tsr)co.sampleRate=tsr;try{c=new AC(co);}catch(e){try{const co2=Object.assign({},co);delete co2.sampleRate;c=new AC(co2);}catch(e2){c=new AC();}}
- loadRC(c);await loadWorklet(c);LIVE=buildGraph(c);use(LIVE);lfoSt.t=ctx.currentTime;syncKinds();for(let i=0;i<NV;i++)if(KIND[i]!='drum'&&!playerOf(i))mkNode(i);applyParams();actApply();
+ loadRC(c);if(!GOV.t)GOV.t=setInterval(govTick,500);await loadWorklet(c);LIVE=buildGraph(c);use(LIVE);lfoSt.t=ctx.currentTime;syncKinds();for(let i=0;i<NV;i++)if(KIND[i]!='drum'&&!playerOf(i))mkNode(i);applyParams();actApply();
  for(const id in MODS)if(MODS[id].player&&MODS[id].player.init)try{MODS[id].player.init(API);}catch(e){console.warn(e);}
  dmqDemarre();   // [DÉMASQUAGE] EQ entre les pistes (28-demasquage.js), si le kit l'a allumée
  // [CINÉMATIQUE] ne PAS attendre ici la reprise du contexte : sans geste, resume() reste en attente (règle des
@@ -234,11 +234,42 @@ async function init(){if(LIVE)return TB;
  if(ctx.state!='running')ctx.resume().then(()=>sessionLecture()).catch(()=>{});else sessionLecture();return TB;}
 function mkNode(i,events){const kv=S.kit.v[i];const TA=typeof TB_AUDIO!=='undefined'?TB_AUDIO:null;
  if(TA&&TA.creerSynthe){const s=TA.creerSynthe(ctx,{kind:kv.type,reglages:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0});
-  s.sorties.out.connect(G.V[i].inp);s._kind=kv.type;s._nouveau=1;if(!O){nodes[i]=s;if(!actOK(i))s.sommeil(true);}return s;}
+  s.sorties.out.connect(G.V[i].inp);s._kind=kv.type;s._nouveau=1;if(!O){nodes[i]=s;if(GOV.niv)govPoser(s);if(!actOK(i))s.sommeil(true);}return s;}
  const n=new AudioWorkletNode(ctx,'tb-synth',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{kind:kv.type,params:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0}});
- n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
+ n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;if(GOV.niv)govPoser(n);if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
 // [modules] un module « player » (échantillons) reçoit les messages des notes au lieu du worklet, aussi pendant un rendu hors ligne
 function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(ctx)pl.msg(i,O&&m.t==null?Object.assign({},m,{t:0}):m,API);return;}if(O){if(m.t==null)m=Object.assign({},m,{t:0});O.ev[i].push(m);return;}const n=nodes[i];if(n){if(n._nouveau){if(m.y==='on')n.noteOn(m.n,m.v,m.t);else if(m.y==='off')n.noteOff(m.n,m.t);else if(m.y==='p')n.param(m.k,m.v);else if(m.y==='P')n.params(m.p);else if(m.y==='pb'||m.y==='mw'||m.y==='sus')n.ctl(m.y,m.v);else if(m.y==='all')n.toutesNotesOff(m.hard);else if(m.y==='sleep')n.sommeil(!!m.v);else n.envoyer(m);}else n.port.postMessage(m);}}
+/* TAMBOUR·5 — moteur · Régulateur de charge : plafond de voix adaptatif et horizon de planification.
+ * Morceau du moteur : assemblé avec les autres dans moteur/moteur.js par « node outils/assembler.js » (voir sources/assemblage.json).
+ */
+/* ============================ RÉGULATEUR DE CHARGE ============================ */
+// [RÉGULATEUR] Quand le rendu audio approche de sa limite (renderCapacity, voir loadRC), le plafond de voix des synthés descend par
+// paliers (6, 4 puis 3 voix) ; il remonte lentement quand la charge retombe. Le régulateur ne fait que RESSERRER le plafond choisi par
+// la qualité (éco 4 voix, moyenne 8) : il ne le relève jamais. Seuils à hystérésis : monte après 2 s au-dessus de 75 %, redescend après
+// 10 s sous 45 %, ne bouge pas entre les deux. Sans mesure du rendu audio (navigateur sans renderCapacity), il reste inactif : le retard
+// du fil principal n'est pas une mesure fiable de la charge audio. Interrupteur : clé tambour5.regulateur (« non » = éteint).
+const GOVK='tambour5.regulateur',GOVP=[0,6,4,3],GOV_HAUT=.75,GOV_BAS=.45,GOV_MONTE=4,GOV_DESCEND=20;   // relevés toutes les 500 ms
+const GOV={niv:0,hi:0,lo:0,t:0,on:(()=>{try{return STORE.lireTexte(GOVK)!=='non';}catch(e){return true;}})()};
+// plafond de voix d'origine de la qualité (0 = pas de plafond particulier : 8 voix par synthé)
+const govBase=()=>ECO?4:MOY?8:0;
+const govCap=(niv)=>{const b=govBase();return niv>0?Math.min(GOVP[niv],b||8):b;};
+// le message est sans heure (t absent) : le worklet l'applique tout de suite ; un synthé recréé plus tard le reçoit dans mkNode
+function govPoser(n){const m={y:'mp',v:govCap(GOV.niv)};
+ try{if(n._nouveau)n.envoyer(m);else n.port.postMessage(m);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04a-regulateur', e); }}
+function govAppliquer(niv){if(niv===GOV.niv)return;GOV.niv=niv;for(let i=0;i<NV;i++){const n=nodes[i];if(n&&KIND[i]!='drum')govPoser(n);}}
+function govTick(){
+ if(!GOV.on||!LIVE||O)return;
+ if(!LOAD.rc){GOV.hi=0;GOV.lo=0;return;}
+ const v=LOAD.v;
+ if(v>GOV_HAUT){GOV.hi++;GOV.lo=0;}else if(v<GOV_BAS){GOV.lo++;GOV.hi=0;}else{GOV.hi=0;GOV.lo=0;}
+ if(GOV.hi>=GOV_MONTE){GOV.hi=0;if(GOV.niv<GOVP.length-1)govAppliquer(GOV.niv+1);}
+ else if(GOV.lo>=GOV_DESCEND){GOV.lo=0;if(GOV.niv>0)govAppliquer(GOV.niv-1);}}
+function setGov(b){GOV.on=!!b;try{STORE.ecrireTexte(GOVK,GOV.on?'oui':'non');}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04a-regulateur', e); }
+ if(!GOV.on){GOV.hi=0;GOV.lo=0;govAppliquer(0);}}
+// [ANTICIPATION] horizon de planification du séquenceur : 160 ms au calme ; quand le fil principal prend du retard (LOAD.lag, en ms,
+// lissé par loadWatch), jusqu'à 260 ms. Les pads joués en direct n'en dépendent pas (ils partent à currentTime) ; seule la prise en compte
+// d'une édition de motif ou d'un tempo arrive un peu plus tard pendant ces à-coups.
+const lookAhead=()=>.16+Math.min(.1,Math.max(0,(LOAD.lag||0)-15)/1000*2);
 /* TAMBOUR·5 — moteur · Mastering intelligent : préréglages et macros.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -486,7 +517,7 @@ const LAUNCH_N=['LIBRE','1 TEMPS','1 MESURE','2 MESURES','4 MESURES','FIN DU PAT
 function launchAt(){const m=S.launch==null?2:S.launch|0,cyc=16*Math.ceil(Math.max(...S.pat.t.map(x=>x.len))/16),q=[1,4,16,32,64,cyc][m]||16,
  rel=m===5?master.c0:0,r=((master.tick-rel)%q+q)%q;return master.next+(r?q-r:0)*base16();}
 function onCycle(t){master.cyc++;const kv=S.kit.v[4];if(kv.p.lang>0&&kv.p.loop>0&&master.cyc%kv.p.loop==0)post(4,{y:'syl',i:0,t});}
-function sched(hz){hz=hz==null?ctx.currentTime+.16:hz;if(!O)postPfxCfg();
+function sched(hz){hz=hz==null?ctx.currentTime+lookAhead():hz;if(!O)postPfxCfg();
  if(pend>=0){const tb=launchAt();if(tb<hz){schedTo(tb);const k=pend;pend=-1;swapPat(k);if((S.launch==null?2:S.launch|0)>=2){trk.forEach(r=>{r.tick=0;r.next=tb;r.lk=null;r.cp=0;r.cs=0;r.cyc=0;r.con=0});master.c0=master.tick;master.cyc=0;}emit({type:'slot',k,t:tb});}}
  schedTo(hz);}
 function schedTo(hz){
@@ -2110,7 +2141,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  seq:{double:()=>act(doubleSeq),clear:()=>act(clearAll),resync:resyncTrack,newStep,demo:()=>act(()=>{S.pat=demoPat();})},
  tonal:{SCALES:TONAL,NOTES:NOTES_FR,get:()=>TON(),set:o=>act(()=>setTonal(o)),snap:snapAbs,
   setMR:(i,v)=>act(()=>{const kv=S.kit.v[i];if(v==null)delete kv.mr;else kv.mr=((v|0)%12+12)%12;if(kv.type=='drum'&&TON().on)tuneDrums();emit({type:'ton'});}),inKey,tuneDrums:()=>act(tuneDrums),stepNote:(i,nt)=>stepNote(i,S.kit.v[i],nt),fixe:i=>noteFixe(S.kit.v[i])},
- latency:{get:latPref,set:setLatPref},qualite:{get:()=>QN[QUAL],idx:()=>QUAL,set:(n)=>setQual(typeof n==='number'?n:QN.indexOf(n))},eco:{get on(){return ECO},set:setEco,get load(){return LOAD.v},get src(){return LOAD.src},get gaps(){return (typeof TB_AUDIO!=='undefined'&&TB_AUDIO.surveillance)?TB_AUDIO.surveillance.gaps:0}},
+ latency:{get:latPref,set:setLatPref},qualite:{get:()=>QN[QUAL],idx:()=>QUAL,set:(n)=>setQual(typeof n==='number'?n:QN.indexOf(n))},eco:{get on(){return ECO},set:setEco,get load(){return LOAD.v},get src(){return LOAD.src},get gov(){return GOV.niv},get govOn(){return GOV.on},setGov,get look(){return lookAhead()},get gaps(){return (typeof TB_AUDIO!=='undefined'&&TB_AUDIO.surveillance)?TB_AUDIO.surveillance.gaps:0}},
  transpose:{get:TR,by:d=>act(()=>transpose(d)),reset:()=>act(()=>transpose(-TR())),
   motif:i=>TRKTR(i),motifBy:(i,d)=>act(()=>motifTranspose(i,d)),motifReset:i=>act(()=>motifTransposeReset(i))},
  bank:{get list(){bankFix();return S.bank},get slot(){return S.slot},get pending(){return pend},store:k=>{storeSlot(k);save();},load:(k,go)=>{loadSlot(k,go);save();},clear:k=>{clearSlot(k);save();},get withKit(){return S.bankKit!==0},setWithKit:b=>{S.bankKit=b?1:0;save();},nextBar:()=>playing?nextBar():null},

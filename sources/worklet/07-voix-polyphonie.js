@@ -37,7 +37,7 @@ class Track{
   const vm=p.vmode|0;
   if(vm==0){const v=this.alloc();if(v.act&&v.gate){v.pn=note;v.pv=vel;v.pt=t;v.pend=1;v.fade=1;return;}this.start(v,note,vel,t,false);return;}
   const tgt=this.pick(),leg=vm==2&&this.stack.length>1;
-  if(vm==3){const U=Math.max(2,Math.min(8,p.uniN|0)),sp=USPR(U);for(let j=0;j<U;j++)this.start(this.v[j],tgt,vel,t,leg&&this.v[j].act,sp[j]*p.uniDet,sp[j]*this.img);for(let j=U;j<8;j++)if(this.v[j].act){this.v[j].gate=0;this.v[j].env.off();}return;}
+  if(vm==3){const U=Math.max(2,Math.min(8,this.maxPoly||8,p.uniN|0)),sp=USPR(U);for(let j=0;j<U;j++)this.start(this.v[j],tgt,vel,t,leg&&this.v[j].act,sp[j]*p.uniDet,sp[j]*this.img);for(let j=U;j<8;j++)if(this.v[j].act){this.v[j].gate=0;this.v[j].env.off();}return;}
   this.start(this.v[0],tgt,vel,t,(vm==2&&this.v[0].gate)||false);}
  pick(){const s=this.stack,pr=this.p.prio|0;if(!s.length)return 60;if(pr==1)return Math.min(...s);if(pr==2)return Math.max(...s);return s[s.length-1];}
  noteOff(note,t){const nc=(this.cnt.get(note)||0)-1;if(nc>0){this.cnt.set(note,nc);return;}this.cnt.delete(note);this.held.delete(note);if(this.sus)return;const k=this.stack.indexOf(note);if(k>=0)this.stack.splice(k,1);const vm=this.p.vmode|0;

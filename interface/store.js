@@ -116,6 +116,7 @@ const STORE = (() => {
     'tambour5.p4propose': 'texte',
     'tambour5.parole.voix': 'json',
     'tambour5.qualite': 'texte',
+    'tambour5.regulateur': 'texte',
     'tambour5.role': 'texte',
     'tambour5.rotation.v1': 'texte',
     'tambour5.sansdeco': 'texte',
