@@ -34,6 +34,17 @@
       const x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
       return x >= x0 && x <= x0 + side && y >= y0 && y <= y0 + side;
     };
+    // [MATRICE SAMPLE] la souris redevient une flèche sur les cases de la matrice ; la croix de déplacement
+    // reste sur le cube et sa marge, où glisser règle le fader de la piste.
+    const cubeHover = (e) => {
+      const r = cube.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const kx = cube.clientWidth / r.width, ky = cube.clientHeight / r.height;
+      const lx = (e.clientX - r.left) * kx, ly = (e.clientY - r.top) * ky, W = cube.clientWidth, H = cube.clientHeight;
+      const flat = CUBE.flat && (flatPadState() || flatSliceState());
+      const surMatrice = (flat && inFlatMatrix(lx, ly, W, H)) || cubeSliceCellAt(lx, ly, W, H) >= 0;
+      cube.style.cursor = surMatrice ? 'default' : '';
+    };
     cube.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
@@ -48,6 +59,9 @@
         const k = cubeSliceCellAt(lx, ly, cube.clientWidth, cube.clientHeight);
         if (k >= 0) {
           const pad = !!flatPadState(), i = ST.sel, nt = pad ? padMatrixHit(i, k, 0.9) : sliceMatrixHit(i, k, 0.9);
+          // [MOLETTES] la case touchée devient le pad/tranche réglé par les 8 molettes :
+          // on revient sur la page du son, en tête de liste (TRANCHE · <pad> ou ÉCHANTILLON · TRANCHE #k).
+          ST.page = 0; ST.fxMode = 0; ST.seqPots = 0; CTRL.emit('state', 'page');
           cubeSlice = { id: e.pointerId, i, k, note: nt };
           // [TRANCHE → MOTIF] la tranche choisie passe « en main » : un toucher sur un pas du motif la pose (voir 02-matrice)
           if (!pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) toast('TRANCHE ' + (k + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
@@ -66,6 +80,7 @@
       cubeDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, fid, val: clamp(CTRL.get01(fid) || 0), moved: 0, t0: performance.now() };
     });
     cube.addEventListener('pointermove', (e) => {
+      if (!cubeSlice && !cubeDrag) cubeHover(e);
       if (cubeSlice && e.pointerId === cubeSlice.id) {
         e.preventDefault(); e.stopPropagation();
         const r = cube.getBoundingClientRect(), kx = r.width ? cube.clientWidth / r.width : 1, ky = r.height ? cube.clientHeight / r.height : 1;
@@ -112,6 +127,7 @@
       } else cubeTap = { t: now, x: lx, y: ly };
     };
     cube.addEventListener('pointerup', cubeUp); cube.addEventListener('pointercancel', cubeUp); cube.addEventListener('lostpointercapture', cubeUp);
+    cube.addEventListener('pointerleave', () => { if (!cubeSlice && !cubeDrag) cube.style.cursor = ''; });
     // [MODE CUBE · PARAMÈTRES] la liste est rendue à part (netteté, mise en page adaptée à la place disponible)
     // puis plaquée sur la face : quadrilatère en perspective dans le cube, rectangle à plat en grand graphe.
     const cubeLists = { cube: { cv: null, key: '' }, flat: { cv: null, key: '' } };

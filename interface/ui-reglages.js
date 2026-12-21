@@ -526,18 +526,21 @@ const REG = (() => {
         const P = PAGES.D[id], I = PAGES.info(id), uniq = (a) => (a.every((x) => x === a[0]) ? '' : a.join(' · '));
         const lbl = (r) => uniq([...Array(8)].map((_, n) => PAGES.label(id, r, n)));
         const m = (a, b, c) => h('div', { class: 'mrow smc' }, h('span', {}, a), h('span', {}, b + (c ? ' — ' + c : '')));
+        const perso = typeof MAPPING !== 'undefined' && MAPPING.pageCustom && MAPPING.pageCustom(id);
         return h('div', { class: 'pgcard' + (id === PAGES.cur() ? ' cur' : '') },
-          h('div', { class: 'pgc-t' }, h('b', {}, '■' + (k + 1)), h('span', {}, P.n), btn('OUVRIR', () => PAGES.go(id))),
+          h('div', { class: 'pgc-t' }, h('b', {}, '■' + (k + 1)), h('span', {}, P.n + (perso ? ' · PERSO' : '')), btn('OUVRIR', () => PAGES.go(id)),
+            btn('MODIFIER', () => { if (typeof MAPPING !== 'undefined' && MAPPING.pick) MAPPING.pick(id); open('mapping'); })),
           h('div', { class: 'maps' },
             m('M', I.rows[0][1], lbl('M')), m('S', I.rows[1][1], lbl('S')), m('R', I.rows[2][1], lbl('R')), m('■', I.rows[3][1], lbl('SEL')),
             m('MOLETTES', I.v, uniq([...Array(8)].map((_, n) => PAGES.vlabel(id, n)))), m('FADERS', I.f),
             m('◀ ▶', I.le + ' / ' + I.ri), m('⏩', I.ff)));
       };
       return [
-        h('p', { class: 'rpara' }, 'Six pages, les mêmes sur l’écran et sur le SMC-Mixer : toucher un onglet en haut change ce que font les boutons du SMC ; sur le SMC, ⏪ (MODE) fait clignoter les carrés, un carré ■1–■6 choisit la page, « » passe à la page précédente / suivante. Le SHIFT du SMC n’envoie rien en MIDI : la touche SHIFT de la barre le remplace à l’écran (la maintenir : ▶ allume le métronome, ↶ rétablit). Pas d’appui long : chaque bouton fait une seule chose dans une page.'),
+        h('p', { class: 'rpara' }, 'Six pages, les mêmes sur l’écran et sur le SMC-Mixer : toucher un onglet en haut change ce que font les boutons du SMC ; sur le SMC, ⏪ (MODE) fait clignoter les carrés, un carré ■1–■6 choisit la page, « » passe à la page précédente / suivante. Pour RÉAFFECTER les contrôles d’une page (couche NORMALE et couche SHIFT), changer son nom ou sa vue : RÉGLAGES › MAPPING (bouton MODIFIER ci-dessous). Le SHIFT du SMC n’envoie rien en MIDI : la flèche ▶ du SMC (note 99) et la touche SHIFT à l’écran le remplacent, le temps de l’appui (▶ = métronome, ↶ = rétablir, les flèches = rangée S de la page, ou vos raccourcis SHIFT personnalisés).'),
         h('div', { class: 'maps' },
           h('div', { class: 'mrow smc' }, h('span', {}, 'PARTOUT'), h('span', {}, '⏵ lecture / arrêt · ⏸ enregistrement à la volée tant qu’on le tient · ⏺ enregistrement (armé : ⏵ ou une note le lance) · ▲ ▼ piste précédente / suivante · V-pot poussé = valeur par défaut · touches 1–6 du clavier d’ordinateur = pages')),
-          h('div', { class: 'mrow smc' }, h('span', {}, 'À L’ÉCRAN'), h('span', {}, 'la ligne sous les onglets rappelle la page ; ▲ ▼ ◀ ▶ ⏩ s’y touchent, comme sur le SMC'))),
+          h('div', { class: 'mrow smc' }, h('span', {}, 'À L’ÉCRAN'), h('span', {}, 'la ligne sous les onglets rappelle la page ; ▲ ▼ ◀ ▶ ⏩ s’y touchent, comme sur le SMC')),
+          h('div', { class: 'mrow smc' }, h('span', {}, 'MAPPING PERSO'), h('span', {}, 'RÉGLAGES › MAPPING : touche un contrôle pour voir son affectation actuelle et la modifier, couche NORMALE ou SHIFT. ENREGISTRER LA PAGE, puis redémarrer : la page est réappliquée automatiquement. MODE PAR DÉFAUT revient aux pages d’origine sans effacer le mapping perso.'))),
         ...PAGES.LIST.map(card)];
     },
     learn() {
@@ -575,7 +578,7 @@ const REG = (() => {
       live.push(() => { if (lms === !!ST.learnMode) return; lms = !!ST.learnMode; lm.textContent = ''; lm.append(seg(['ARRÊT', 'MARCHE'], lms ? 1 : 0, (v) => { ST.learnMode = !!v; if (v) toast('MODE APPRENTISSAGE : CHOISISSEZ UNE PAGE EN HAUT, TOUCHEZ UN RÉGLAGE, BOUGEZ LE CONTRÔLE'); })); });
       return [
         line('MODE APPRENTISSAGE', lm, h('span', { class: 'rnote' }, 'aussi : LEARN au bout de la ligne sous les onglets')),
-        h('p', { class: 'rpara' }, 'En marche : touchez un réglage ou un bouton à l’écran (n’importe quelle page), puis bougez le contrôle MIDI ; recommencez autant que vous voulez, puis touchez le bandeau pour sortir. Appris sur le SMC, un contrôle ne change que dans la page où vous étiez : les autres pages gardent leur rôle, vous composez ainsi vos propres pages. Les codeurs sans fin sont reconnus tout seuls (mode relatif). « Reprise » : la valeur ne saute pas, elle attend que le contrôle physique la rejoigne.'),
+        h('p', { class: 'rpara' }, 'En marche : touchez un réglage ou un bouton à l’écran (n’importe quelle page), puis bougez le contrôle MIDI ; recommencez autant que vous voulez, puis touchez le bandeau pour sortir. Appris sur le SMC, un contrôle ne change que dans la page où vous étiez : les autres pages gardent leur rôle, vous composez ainsi vos propres pages. Les codeurs sans fin sont reconnus tout seuls (mode relatif). « Reprise » : la valeur ne saute pas, elle attend que le contrôle physique la rejoigne. En mode SMC (Mackie), une affectation perso de page créée dans RÉGLAGES › MAPPING est prioritaire sur une affectation apprise pour le même contrôle ; REVENIR AU DÉFAUT dans MAPPING rend la main à l’affectation apprise.'),
         h('div', { class: 'rl' }, nb, btn('EXPORTER', () => download(new Blob([JSON.stringify(MIDI.exportMaps(), null, 1)], { type: 'application/json' }), 'tambour5-midi-learn.json')),
           btn('IMPORTER', () => pickFile('.json,application/json', (t) => { try { MIDI.importMaps(JSON.parse(t)); CTRL.saveSoon(); toast('AFFECTATIONS IMPORTÉES'); } catch (e) { toast('FICHIER ILLISIBLE'); } })),
           btn('PAR DÉFAUT', () => MIDI.resetMaps())),
@@ -628,7 +631,7 @@ const REG = (() => {
         bk.el
       ];
     },
-    mapping() { return typeof MAPPING !== 'undefined' ? MAPPING.panel({ h, line, btn, seg, toast, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Mode mapping absent.')]; },
+    mapping() { return typeof MAPPING !== 'undefined' ? MAPPING.panel({ h, line, btn, seg, toast, live: (f) => live.push(f), pickFile, download }) : [h('p', { class: 'rpara' }, 'Mode mapping absent.')]; },
     // [ESSAI MANETTES] ce que l'appareil voit des manettes et des claviers USB, rien n'est affecté (ui-manettes.js)
     manettes() { return typeof MANETTES !== 'undefined' ? MANETTES.panel({ line, btn, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Essai des manettes absent.')]; },
     // [EMP-16] la façade du contrôleur et ce que TAMBOUR fait de chaque message (ui-emp16.js)
@@ -652,7 +655,7 @@ const REG = (() => {
         t('AUTOMATIONS', 'enregistrées à la volée (∿● tenu, ou ● armé) : tout geste touché devient une courbe, rejouée dès qu’on relâche'),
         t('EFFETS', 'page EFFETS : 16 effets de jeu sur tout le mix (doigt posé = effet, hauteur = réglage) · page ÉDITION, FX PISTE : les effets de chaque piste'),
         t('PAGES', 'les onglets du haut (ou les touches 1–6) choisissent la page ; le SMC suit, et inversement (⏪ puis un carré sur le SMC)'),
-        t('SHIFT', 'maintenir la touche SHIFT de la barre : ▶ allume ou éteint le métronome, ↶ rétablit ce qui vient d’être annulé ; les combinaisons s’affichent pendant qu’on la tient')),
+        t('SHIFT', 'maintenir la touche SHIFT de la barre ou la flèche ▶ du SMC : ▶ allume ou éteint le métronome, ↶ rétablit, les flèches font la rangée S de la page ; chaque page du SMC a aussi sa couche SHIFT personnalisable dans RÉGLAGES › MAPPING')),
         h('p', { class: 'rpara' }, 'TAMBOUR·5 · moteur + interface tactile · GPL-3.0')];
     }
   };
@@ -695,6 +698,7 @@ const REG = (() => {
     add('fx', 'EFFETS DE JEU : RÉGLAGE', [...Array(16)].map((_, k) => ['pfxx:' + k, TB.pfx.name(k)]));
     add('fx', 'EFFETS DE JEU : COMMANDES', [['pfxpage:0', 'PAGE STRAWBERRY'], ['pfxpage:1', 'PAGE VANILLA'], ['pfxhold', 'HOLD'], ['pfxkill', 'TOUT COUPER']]);
     add('gen', 'GÉNÉRAL', [['bpm', 'TEMPO'], ['shuf', 'SHUFFLE'], ['grv', 'GROOVE']]);
+    add('gen', 'MORPHING (FADERS)', [...Array(8)].map((_, i) => ['morph:' + i, 'T' + (i + 1) + ' · MORPH A → B']));
     add('gen', 'TRANSPORT ET NAVIGATION', [['playstop', 'LECTURE / STOP'], ['play', 'LECTURE'], ['stop', 'STOP'], ['rec', 'ENREGISTREMENT À LA VOLÉE (●)'], ['undo', 'ANNULER'], ['redo', 'RÉTABLIR'],
       ['sel:-1', 'PISTE PRÉCÉDENTE'], ['sel:+1', 'PISTE SUIVANTE'], ['page:-1', 'PAGE D’ÉDITION ◀'], ['page:+1', 'PAGE D’ÉDITION ▶'], ['fxmode', 'PAGE EFFETS']]);
     add('gen', 'PAGES', PAGES.LIST.map((id, k) => ['pg:' + id, '■' + (k + 1) + ' ' + PAGES.name(id)]).concat([['pg:-1', 'PAGE PRÉCÉDENTE'], ['pg:+1', 'PAGE SUIVANTE']]));

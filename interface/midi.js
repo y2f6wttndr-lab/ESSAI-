@@ -175,6 +175,12 @@ const MIDI = (() => {
     if (M.learn) { if (capture(ev)) return; }
     // [MATRICE · CONTEXTE] le mode ou la page vient de changer : invalider les captures douées périmées AVANT tout routage
     syncEncContext();
+    // [MAPPING SMC] une affectation perso de la page (couche NORMALE ou SHIFT) passe avant les affectations
+    // MIDI apprises et avant le comportement d'origine de la page. Sans affectation perso, rien ne change.
+    if (smcOn && typeof PAGES !== 'undefined' && typeof PAGES.customHandles === 'function'
+        && PAGES.customHandles(ev, page, ev.type === 'note' ? navName(navOf(d), ev.num) : null)) {
+      if (smc(d, ev, page)) { syncLedsSoon(); return; }
+    }
     // 3. affectations apprises
     const m = findMap(ev, page);
     if (m) { apply(m, ev, m.target); return; }
@@ -537,9 +543,12 @@ const MIDI = (() => {
     reassert(d, n);
     const nm = navName(nav, n);
     if (nm) {
-      if (nm === 'play') { if (ev.on) CTRL.fire('playstop'); }
-      else if (nm === 'pause') CTRL.fire('recv', !!ev.on);
-      else if (nm === 'rec') { if (ev.on) CTRL.fire('rec'); }
+      if (nm === 'play' || nm === 'pause' || nm === 'rec') {
+        if (PAGES.customNav && PAGES.customNav(page, nm, ev.on)) return true;
+        if (nm === 'play') { if (ev.on) CTRL.fire('playstop'); }
+        else if (nm === 'pause') CTRL.fire('recv', !!ev.on);
+        else if (ev.on) CTRL.fire('rec');
+      }
       // [SHIFT] le bouton SHIFT du boîtier n'envoie rien en MIDI : la flèche ▶ du SMC (note 99, « ri »)
       // est affectée au SHIFT de TAMBOUR (même action que la touche SHIFT de la barre) et perd sa navigation.
       // [SHIFT MOMENTANÉ] comme la touche écran : allumé PENDANT L'APPUI uniquement, éteint au relâchement.
@@ -549,7 +558,7 @@ const MIDI = (() => {
     }
     if (n <= 31) { PAGES.button(page, n, ev.on, d.key); return true; }
     // le V-pot poussé remet par défaut le réglage affiché par le petit écran de même rang (même page que la molette)
-    if (n <= 39) { if (ev.on) PAGES.push(PAGES.cur(), n - 32); return true; }
+    if (n <= 39) { PAGES.push(PAGES.cur(), n - 32, ev.on); return true; }
     return false;
   }
 
@@ -621,7 +630,8 @@ const MIDI = (() => {
     const carre = ST.ledMode === 'carre' && !PAGES.modeOn(d.key) && (page === 'mix' || page === 'edit' || page === 'morph');   // pages où ■ = la piste
     for (let n = 0; n < 32; n++) W.set(n, carre && n >= 24 && now - ST.flash[n - 24] < LIT ? !L[n] : L[n]);
     for (let n = 32; n < 40; n++) W.set(n, false);
-    W.set(nav.play, !!TB.playing); W.set(nav.pause, !!ST.recHold); W.set(nav.rec, ST.rec ? (TB.playing ? 1 : (now % 520) < 260) : 0);
+    // [MAPPING SMC] un bouton du bas réaffecté montre l'état de sa cible ; sinon l'état d'origine.
+    W.set(nav.play, PAGES.navLed(page, 'play', d.key)); W.set(nav.pause, PAGES.navLed(page, 'pause', d.key)); W.set(nav.rec, PAGES.navLed(page, 'rec', d.key));
     W.set(nav.mode, PAGES.navLed(page, 'mode', d.key)); W.set(nav.ff, PAGES.navLed(page, 'ff', d.key));
     return W;
   }
@@ -640,7 +650,9 @@ const MIDI = (() => {
     const pos = d.fpos[n];
     if (mode === 'reprise') {
       if (now - d.fT[n] < 300) return null;   // fader en mouvement : on ne le contrarie pas
-      return Math.round(CTRL.get01(PAGES.faderId(page, n)) * 127) << 7;
+      const fid = PAGES.faderId(page, n);
+      if (!fid) return null;                  // fader neutralisé par un mapping perso (« AUCUN »)
+      return Math.round(CTRL.get01(fid) * 127) << 7;
     }
     if (pos == null) return null;
     if (mode === 'notes' && now - d.fT[n] > 120 && now - ST.flash[n] < holdOf()) return pos >= 8128 ? 0 : FTOP;   // éclat de note

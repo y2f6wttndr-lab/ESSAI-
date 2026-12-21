@@ -168,6 +168,9 @@
       // même dessin que la matrice des pas (canvas 432, écart 6, bord 2) : mêmes cellules, mêmes teintes.
       // [CARRÉS COLORÉS] chaque pad/slice disponible est un bloc de cases de sa propre couleur, dans l'ordre ;
       // le pad courant est plein en blanc (comme la tête de lecture), les pads vides restent éteints.
+      // [FOND DES CASES] les cases de la page reprennent le damier de la matrice des pas (drawPat) : .16 / .09
+      // dans la couleur de la matrice et contour .38, pour que la matrice sample ne ressemble plus à un
+      // motif de 64 cases vides ; les cases hors page (bas du mode 8) restent transparentes, contour .12.
       // [PADS PAR PAGE] en mode 8 la page affiche 8 pads (4 × 2) sur les deux premières rangées, en
       // mode 16 elle affiche 16 pads (4 × 4) qui remplissent la grille, en mode 64 les 64 pads (8 × 8)
       // d'une case chacun ; chaque pad reste carré.
@@ -188,8 +191,10 @@
       for (let k = 0; k < 64; k++) {
         const r = k >> 3, q = k & 7, x = x0 + q * (cell + gap), y = y0 + r * (cell + gap);
         const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
-        const inL = g < np && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel, main = inL && idx === armed;
+        const inP = g < np, inL = inP && (s.full ? !!s.full[idx] : idx < s.count), here = inL && idx === s.sel, main = inL && idx === armed;
         const col = matPadColor(g, np);
+        // [FOND DES CASES] même damier que la matrice des pas : case de la page visible, même vide
+        if (inP) { c.globalAlpha = A; c.fillStyle = (k % 4 === 0) ? CTRL.rgba('.16') : CTRL.rgba('.09'); c.fillRect(x, y, cell, cell); }
         if (inL) {
           // case du pad disponible : couleur de son pad ; pad courant : blanc avec halo
           if (here) { c.globalAlpha = A * 0.35; c.fillStyle = col; c.fillRect(x - halo, y - halo, cell + halo * 2, cell + halo * 2); }
@@ -198,7 +203,7 @@
           c.fillRect(x, y, cell, cell);
         }
         c.globalAlpha = A; c.lineWidth = (here ? 4 : 2) * u;
-        c.strokeStyle = here ? '#FFF2D6' : inL ? CTRL.rgba('.38') : CTRL.rgba('.12');
+        c.strokeStyle = here ? '#FFF2D6' : inP ? CTRL.rgba('.38') : CTRL.rgba('.12');
         c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cell - c.lineWidth, cell - c.lineWidth);
         // [TRANCHE → MOTIF] tranche « en main » : cadre orange épais, distinct du blanc de la tranche qui sonne
         if (main) {
@@ -235,14 +240,17 @@
     function flatSliceCellAt(lx, ly, W, H, count, full) {
       const n = 8, side = Math.max(80, Math.min(W, H)), u = side / 432, gap = 6 * u;
       const cell = (side - gap * 7) / n, x0 = Math.round((W - side) / 2), y0 = Math.round((H - side) / 2);
-      const q = Math.floor((lx - x0) / (cell + gap)), r = Math.floor((ly - y0) / (cell + gap));
-      if (q < 0 || r < 0 || q >= n || r >= n) return -1;
-      // le jeu entre les cases ne déclenche rien (même règle que les cellules de la matrice des pas)
-      if (lx - x0 - q * (cell + gap) > cell || ly - y0 - r * (cell + gap) > cell) return -1;
       // [PADS PAR PAGE] la case appartient au pad de la page (carré 2 × 2 en mode 8/16, case unique en
       // mode 64) ; en mode 8, les rangées du bas (au-delà des 8 pads) ne déclenchent rien.
+      // [UNE CASE PAR PAD] en modes 8 et 16, le pad est une seule case : les gouttières entre ses 4 sous-cases
+      // lui appartiennent, seules celles entre deux pads séparent les cases.
       const np = matPadsCount(), page = matPadPage(np), tl = matTiling(np), pcols = 8 / tl.bc;
-      const g = Math.floor(r / tl.br) * pcols + Math.floor(q / tl.bc), idx = page * np + g;
+      const bw = cell * tl.bc + gap * (tl.bc - 1), bh = cell * tl.br + gap * (tl.br - 1);
+      const sx = cell * tl.bc + gap * tl.bc, sy = cell * tl.br + gap * tl.br;
+      const q = Math.floor((lx - x0) / sx), r = Math.floor((ly - y0) / sy);
+      if (q < 0 || r < 0 || q >= pcols || r >= 8 / tl.br) return -1;
+      if (lx - x0 - q * sx > bw || ly - y0 - r * sy > bh) return -1;
+      const g = r * pcols + q, idx = page * np + g;
       if (g >= np) return -1;
       return full ? (full[idx] ? idx : -1) : idx < count ? idx : -1;
     }

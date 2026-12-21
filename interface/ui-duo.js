@@ -189,7 +189,7 @@ const DUO = (() => {
         wsub.textContent = D.n ? (D.name || 'MORCEAU') + ' · ' + (D.bpm ? Math.round(D.bpm * 10) / 10 + ' BPM' : 'TEMPO ?') : 'AUCUN MORCEAU';
         tG.textContent = I ? fmt(I.pos) : '0:00.0';
         tS.textContent = '/ ' + (D.n ? fmt(D.dur) : '0:00');
-        tB.textContent = (D.bpm ? (Math.round(D.bpm * 10) / 10) + ' BPM' : '— BPM') + (D.src === 3 ? ' · TAMBOUR' : '');
+        tB.textContent = (D.bpm ? (Math.round(D.bpm * 10) / 10) + ' BPM' : '— BPM') + (D.src === 4 ? ' · TAMBOUR VINYLE' : D.src === 3 ? ' · TAMBOUR' : '');
         bPlay.classList.toggle('on', !!D.play);
         bPlay.textContent = D.play ? '❚❚ PAUSE' : '▶ PLAY';
         bSync.classList.toggle('on', !!D.sync);

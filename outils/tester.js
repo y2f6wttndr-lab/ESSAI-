@@ -16,6 +16,7 @@ const suites = [
   ['socle', ['outils/tester-socle.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
   ['midi', ['outils/tester-midi.js']],
+  ['mapping SMC', ['outils/tester-smc-mapping.js']],
   ['mémoire', ['outils/tester-memoire.js']],
   ['aléatoire', ['outils/tester-aleatoire.js']],
   ['modes intelligents', ['outils/tester-smart.js']],

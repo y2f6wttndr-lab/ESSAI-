@@ -364,6 +364,28 @@
     z.s0 = Math.round(s0 + w * a); z.e0 = Math.round(s0 + w * b); z.a = 0; z.b = 1;
     await padsSave(B); return true;
   }
+  // CROP GÉNÉRAL : applique le DÉBUT / FIN de tous les pads qui partagent le même son (les tranches
+  // d'une découpe sur les banques A à D) en une seule opération, puis remet leurs marqueurs à 0 / 1.
+  async function padCropMany(list, ref) {
+    let n = 0;
+    for (const B of list || []) {
+      if (!B || !B.zones) continue;
+      let touched = false;
+      for (const z of B.zones) {
+        if (!z || !(z.smp >= 0)) continue;
+        const S = B.samples && B.samples[z.smp]; if (!S || !S.buf) continue;
+        if (ref && S !== ref && !(ref.sid != null && S.sid === ref.sid)) continue;
+        const a = clamp(z.a || 0, 0, 1), b = clamp(z.b == null ? 1 : z.b, 0, 1);
+        if (a <= 0 && b >= 1) continue;
+        const s0 = z.s0 || 0, w = (z.e0 || S.buf.length) - s0;
+        const na = Math.round(s0 + w * a), nb = Math.round(s0 + w * b);
+        if (nb - na < 16) continue;
+        z.s0 = na; z.e0 = nb; z.a = 0; z.b = 1; touched = true; n++;
+      }
+      if (touched) await padsSave(B);
+    }
+    return n;
+  }
   // ---- ÉTIREMENT (hors ligne) : durée × f sans changer la hauteur. HQ = vocodeur de phase (N 2048) ; EXTRÊME = gros FFT à phases aléatoires (esprit PaulStretch, N 8192) ----
   const FTAB = {};
   function fftTab(n) { if (!FTAB[n]) { const c = new Float64Array(n / 2), s = new Float64Array(n / 2); for (let k = 0; k < n / 2; k++) { c[k] = Math.cos(2 * Math.PI * k / n); s[k] = Math.sin(2 * Math.PI * k / n); } FTAB[n] = { c, s }; } return FTAB[n]; }
@@ -434,12 +456,47 @@
     await padsSave(B); return len / sr;
   }
   async function padClear(B, k) { Object.assign(B.zones[k], padZone(k)); return padsSave(B); }
-  // découpe le son du pad k sur les pads k, k+1… : mode 'grille' (n morceaux égaux) ou 'attaques' (au plus n morceaux)
+  // [TRANCHES · PRÉCISION] un transitoire est placé sur son premier échantillon : on part du pic de
+  // l'attaque et on remonte tant que l'enveloppe reste au-dessus de 10 % de ce pic, au lieu de couper
+  // au début de la fenêtre d'analyse de 10 ms.
+  function refineOnset(d, a, b, rough, sr, hop) {
+    const back = Math.max(1, Math.round(sr * 0.02));
+    const lo = Math.max(a, rough - back), hi = Math.min(b, rough + hop);
+    let pk = 0, pi = rough;
+    for (let j = Math.max(a, rough); j < hi; j++) { const v = Math.abs(d[j]); if (v > pk) { pk = v; pi = j; } }
+    if (pk < 1e-7) return rough;
+    const th = pk * 0.1, fs = Math.max(1, Math.round(sr * 0.0005));
+    let j = pi, onset = pi;
+    while (j > lo) {
+      const s = Math.max(lo, j - fs + 1);
+      let m = 0; for (let q = s; q <= j; q++) { const v = Math.abs(d[q]); if (v > m) m = v; }
+      if (m < th) break;
+      onset = s; j = s - 1;
+    }
+    const e = Math.min(hi, onset + fs);
+    for (let q = onset; q < e; q++) if (Math.abs(d[q]) >= th) return q;
+    return onset;
+  }
+  // découpe le son du pad k sur les pads k, k+1… : mode 'grille' (n morceaux égaux) ou 'attaques' (au plus n morceaux).
+  // En 'attaques', la première coupe est le premier transitoire (silence de tête ignoré) et chaque coupe suivante
+  // est le début du transitoire suivant : la tranche s'arrête donc avant le transitoire d'après, sans résidu.
   function onsets(d, a, b, sr, max) {
-    const hop = Math.max(64, Math.round(sr * 0.01)), E = []; for (let i = a; i < b; i += hop) { let s = 0; for (let j = i; j < Math.min(b, i + hop); j++) s += d[j] * d[j]; E.push(Math.sqrt(s / hop)); }
-    const pk = Math.max(...E, 1e-9), out = [a], gap = Math.round(0.06 * sr / hop); let last = 0;
-    for (let i = 2; i < E.length; i++) { const prev = (E[i - 1] + E[i - 2]) / 2 + pk * 0.02; if (E[i] > prev * 2 && E[i] > pk * 0.12 && i - last >= gap) { out.push(a + i * hop); last = i; } }
-    return out.slice(0, max);
+    const lim = Math.max(1, max | 0);
+    const hop = Math.max(64, Math.round(sr * 0.01)), E = [];
+    for (let i = a; i < b; i += hop) { let s = 0; for (let j = i; j < Math.min(b, i + hop); j++) s += d[j] * d[j]; E.push(Math.sqrt(s / hop)); }
+    if (!E.length) return [];
+    let pk = 1e-9; for (const v of E) if (v > pk) pk = v;
+    const out = [], gap = Math.round(0.06 * sr / hop);
+    let last = -Infinity;
+    if (E[0] >= pk * 0.12) { out.push(a); last = 0; }   // le son commence déjà dans la première fenêtre
+    for (let i = 1; i < E.length && out.length < lim; i++) {
+      const prev = (i >= 2 ? (E[i - 1] + E[i - 2]) / 2 : E[i - 1]) + pk * 0.02;
+      if (E[i] > prev * 2 && E[i] > pk * 0.12 && i - last >= gap) {
+        const on = refineOnset(d, a, b, Math.max(a, a + i * hop), sr, hop);
+        if (!out.length || on - out[out.length - 1] > sr * 0.03) { out.push(on); last = i; }
+      }
+    }
+    return out.slice(0, lim);
   }
   // découpe la zone srcK de srcB sur les pads de dstB à partir de start, puis sur suite :
   // mode 'grille' (n morceaux égaux) ou 'attaques' (au plus n morceaux, points de coupe analysés).
@@ -472,8 +529,17 @@
   async function padSlice(B, k, mode, n, suite) { return sliceTo(B, k, mode, n, B, k, suite); }
   // [LOOP → PADS] découpe le sample d'une banque (src) et écrit les tranches dans une autre banque de pads (dst)
   async function padSliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll) { return sliceTo(srcB, srcK, mode, n, dstB, start, suite, resetAll); }
+  // coupes automatiques (début du 1er transitoire, puis chaque transitoire suivant) plafonnées à max :
+  // sert à vérifier avant la découpe si le sample dépasse la capacité des pads (64 slices au maximum).
+  function autoCuts(srcB, srcK, max) {
+    const z = srcB && srcB.zones ? srcB.zones[srcK] : null, S = z && z.smp >= 0 && srcB.samples ? srcB.samples[z.smp] : null;
+    if (!S || !S.buf) return [];
+    const d = S.buf.getChannelData(0), sr = S.buf.sampleRate, s0 = z.s0 || 0, e0 = z.e0 || S.buf.length, w = e0 - s0;
+    const a = Math.round(s0 + w * (z.a || 0)), b = Math.round(s0 + w * (z.b == null ? 1 : z.b));
+    return onsets(d, a, b, sr, max || 64);
+  }
   return {
-    player, boucle, TRIG, sliceBounds, sliceParam, setSliceParam, sliceDefaults, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padSliceTo, padNormalize, padDetectRoot, detectRoot, padCrop, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
+    player, boucle, TRIG, sliceBounds, sliceParam, setSliceParam, sliceDefaults, get audit() { const a = ctxVif && VO.get(ctxVif); return Object.assign({}, AUDIT, { voix: a ? a.reduce((n, x) => n + x.length, 0) : 0 }); }, importFiles, padsNew, padsSave, padSet, padClear, padSlice, padSliceTo, autoCuts, padNormalize, padDetectRoot, detectRoot, padCrop, padCropMany, padStretch, PADN, mkBuf, remove, rename, load, kitOrder, noteInName, parseWav, parseAiff, parseSf2, parseSfz, unzip, decode,
     get rev() { return rev; }, on: (f) => subs.push(f),
     list: () => [...BANKS.values()].sort((a, b) => (b.date || 0) - (a.date || 0)), get: (id) => BANKS.get(id) || null,
     names: (id) => { const B = BANKS.get(id); return B ? B.zones.map((z) => z.n) : []; }

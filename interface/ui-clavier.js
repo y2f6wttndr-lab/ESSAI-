@@ -738,5 +738,5 @@ const KEYS = (() => {
       enter() { lastSig = ''; }
     };
   }
-  return { build, tonalPop, tonalPanel, start, stop, baseOf, oct, KB, arpCible, smartKeyNote, sauver, charger };
+  return { build, tonalPop, tonalPanel, start, stop, baseOf, ancreClavier, oct, KB, arpCible, smartKeyNote, sauver, charger };
 })();

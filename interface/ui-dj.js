@@ -4,6 +4,8 @@
  * Chaque platine : CHARGER un morceau (MP3, WAV, AAC…), INTERNE (▶ CUE, pitch) ou VINYLE (la platine USB et son vinyle timecode),
  *   SYNC (la platine suit TAMBOUR), volume, et 8 pads : HOT CUE (toucher = poser, puis sauter ; appui long = effacer), BOUCLE (1/8 → 16 temps),
  *   ROLL (boucle tant que le pad est tenu, puis la lecture reprend comme si de rien n'était).
+ *   Sources : MORCEAU, VINYLE (timecode d'un morceau chargé), THRU, TAMBOUR (graphe du live seul) et TAMBOUR VINYLE
+ *   (le même mix TAMBOUR est capturé en continu dans un anneau et rejoué à la vitesse, au sens et aux arrêts du vinyle).
  * Centre : TAMBOUR SUIT A / B (le séquenceur prend le tempo et les temps de la platine), écarts de tempo et de phase, crossfader
  *   (courbe réglable en continu, de DOUCE à SCRATCH, et inversion HAMSTER : les deux sont apprenables au MIDI ; le Mixfader s'y
  *   branche par LEARN), ENTRÉE (choix de l'entrée audio, calibrage du timecode).
@@ -22,7 +24,8 @@ const DJUI = (() => {
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pointerdown', () => {
     for (let i = 0; i < 2; i++) OUVG[i] = !!(POPG[i] && POPG[i].isConnected);
   }, true);
-  const PMODES = ['HOT CUE', 'BOUCLE', 'ROLL', 'PATTERNS', 'CLAVIER', 'FX', 'COUCHES', 'SCRATCH'], SRCS = ['MORCEAU', 'VINYLE', 'THRU', 'TAMBOUR'];
+  // 0 MORCEAU · 1 VINYLE (timecode d'un morceau chargé) · 2 THRU · 3 TAMBOUR EN DIRECT · 4 TAMBOUR VINYLE (le timecode pilote le live)
+  const PMODES = ['HOT CUE', 'BOUCLE', 'ROLL', 'PATTERNS', 'CLAVIER', 'FX', 'COUCHES', 'SCRATCH'], SRCS = ['MORCEAU', 'VINYLE', 'THRU', 'TAMBOUR', 'TAMBOUR VINYLE'];
   const PREF = 'tambour5.dj.v1';
   // [VINYLE] app iPad : le timecode est lu par le module natif (entrée USB en stéréo, sans le traitement de la voix de WebKit)
   (() => {
@@ -210,7 +213,12 @@ const DJUI = (() => {
         if (s !== sig) {
           sig = s;
           nm.textContent = d.n ? d.name.toUpperCase() : 'PLATINE ' + AB[k] + ' · VIDE';
-          srcBox.textContent = ''; srcBox.append(seg(SRCS, d.src, (v) => { TB.dj.src(k, v); if ((v === 1 || v === 2) && !TB.dj.inputOn) { toast(SRCS[v] + ' : OUVERTURE DE L’ENTRÉE USB…'); TB.dj.autoInput().then((r) => toast(r.ok ? 'ENTRÉE : ' + (r.label || 'PAR DÉFAUT').toUpperCase() + (r.ch === 1 ? ' · MONO : LE TIMECODE DEMANDE LA STÉRÉO' : '') : 'ENTRÉE REFUSÉE (' + r.err + ') · BRANCHEZ LA PLATINE EN USB ET AUTORISEZ LE MICRO')); } if (v === 3) toast('PLATINE ' + AB[k] + ' = TAMBOUR EN DIRECT · ▶ / CUE / ⟲ PILOTENT LE SÉQUENCEUR · LE CROSSFADER COUPE/MIXE LE TAMBOUR DE CE CÔTÉ · PADS = LES 16 PATTERNS'); }));
+          srcBox.textContent = ''; srcBox.append(seg(SRCS, d.src, (v) => {
+            TB.dj.src(k, v);
+            if ((v === 1 || v === 2 || v === 4) && !TB.dj.inputOn) { toast(SRCS[v] + ' : OUVERTURE DE L’ENTRÉE USB…'); TB.dj.autoInput().then((r) => toast(r.ok ? 'ENTRÉE : ' + (r.label || 'PAR DÉFAUT').toUpperCase() + (r.ch === 1 ? ' · MONO : LE TIMECODE DEMANDE LA STÉRÉO' : '') : 'ENTRÉE REFUSÉE (' + r.err + ') · BRANCHEZ LA PLATINE EN USB ET AUTORISEZ LE MICRO')); }
+            if (v === 3) toast('PLATINE ' + AB[k] + ' = TAMBOUR EN DIRECT · ▶ / CUE / ⟲ PILOTENT LE SÉQUENCEUR · LE CROSSFADER COUPE/MIXE LE TAMBOUR DE CE CÔTÉ · PADS = LES 16 PATTERNS');
+            if (v === 4) toast('PLATINE ' + AB[k] + ' = TAMBOUR SUR LE VINYLE · ▶ POUR LANCER TAMBOUR · LE VINYLE FAIT AVANCER, RECULER OU ARRÊTER LE SON EN DIRECT · PADS = LES 16 PATTERNS');
+          }));
           modeBox.textContent = ''; modeBox.append(seg(PMODES, d.pm, (v) => CTRL.fire('djmode:' + k + ':' + v)));
           if (d.pm === 4) modeBox.append(seg([...Array(8)].map((_, j) => ({ n: 'T' + (j + 1), v: j })), TB.dj.kbTrack, (v) => { TB.dj.setKbTrack(v); sig = ''; }));
           padBox.classList.toggle('p16', d.pm >= 3); padBox.style.display = d.pm === 6 ? 'none' : ''; layBox.style.display = d.pm === 6 ? '' : 'none';
@@ -227,13 +235,13 @@ const DJUI = (() => {
             else { b.style.opacity = 1; t = lenTxt(TB.dj.ROLLS[i]); on = !!(d.loop && d.loop.roll && d.loop.i === i); col = '#F28C28'; }
             b.lastChild.textContent = t; b.classList.toggle('on', on); b.style.setProperty('--c', col);
           });
-          play.style.opacity = d.src && d.src !== 3 ? 0.45 : 1; cue.style.opacity = d.src === 2 ? 0.45 : 1;
-          if (d.src >= 2) { nm.textContent = d.src === 2 ? 'THRU · SON DE L’ENTRÉE (VRAI DISQUE)' : 'TAMBOUR EN DIRECT'; }
+          play.style.opacity = d.src && d.src < 3 ? 0.45 : 1; cue.style.opacity = d.src === 2 ? 0.45 : 1;
+          if (d.src >= 2) { nm.textContent = d.src === 2 ? 'THRU · SON DE L’ENTRÉE (VRAI DISQUE)' : d.src === 4 ? 'TAMBOUR · VINYLE EN DIRECT' : 'TAMBOUR EN DIRECT'; }
         }
         // [GRILLE] la vue d'ensemble se redessine dès que la grille change (bpm, b0, temps fort, confiance), hors du bloc
         // ci-dessus : un décalage de temps fort doit se voir tout de suite, pas au prochain clignotement
         if (d.wf) { const os = [d.name, d.n, d.bpm, d.b0, d.bar, d.conf].join('|'); if (ovSig !== os) { ovSig = os; drawOv(d); } }
-        play.setOn((!!d.play && d.src !== 3) || !!(d.arm && Math.floor(performance.now() / 250) % 2) || (d.src === 3 && !!TB.playing));
+        play.setOn((!!d.play && d.src < 3) || !!(d.arm && Math.floor(performance.now() / 250) % 2) || (d.src >= 3 && !!TB.playing));
         stx.setOn(!!d.stretch);
         gridK.classList.toggle('on', !!GEDIT[k].on);
         cue.setOn(!!d.cueP);   // allumé seulement quand le point a été POSÉ (pas au chargement)
@@ -242,11 +250,11 @@ const DJUI = (() => {
             if (b._s !== on + '' + has) { b._s = on + '' + has; b.classList.toggle('on', on); b.classList.toggle('has', has); } }); }
         // [GRILLE] BPM réellement entendu + confiance de l'analyse ; « BPM ? » et nombre grisé quand le tempo est inconnu.
         // [TAMBOUR] une platine en direct affiche le tempo du séquenceur, sans confiance à montrer : c'est lui qui joue.
-        { const live3 = d.src === 3, conf = I ? (I.conf || 0) : 0, bpmNow = I ? (I.bpm || 0) : 0, okBpm = live3 || (bpmNow > 0 && conf >= 0.2);
+        { const live3 = d.src >= 3, conf = I ? (I.conf || 0) : 0, bpmNow = I ? (I.bpm || 0) : 0, okBpm = live3 || (bpmNow > 0 && conf >= 0.2);
           const num = live3 ? fr(TB.S.bpm, 1) : okBpm ? fr(I.tempo > 0 ? I.tempo : bpmNow, 1) : 'BPM ?';
           if (bpmN.textContent !== num) bpmN.textContent = num;
           const cl = 'dj-bpm lcd' + (okBpm ? '' : ' unk'); if (bpm.className !== cl) bpm.className = cl;
-          const pct = live3 ? 'TAMBOUR · LIVE' : okBpm ? Math.round(conf * 100) + ' %' + (conf >= 0.7 ? ' ANALYSÉ' : '') : 'TEMPO ?';
+          const pct = live3 ? (d.src === 4 ? 'TAMBOUR · VINYLE' : 'TAMBOUR · LIVE') : okBpm ? Math.round(conf * 100) + ' %' + (conf >= 0.7 ? ' ANALYSÉ' : '') : 'TEMPO ?';
           if (bpmPct.textContent !== pct) bpmPct.textContent = pct;
           const cd = 'dj-cdot ' + (live3 ? 'ok' : !okBpm ? 'off' : conf >= 0.7 ? 'ok' : conf >= 0.45 ? 'warn' : 'bad'); if (bpmDot.className !== cd) bpmDot.className = cd;
           // ½ / ×2 seulement quand l'analyse a trouvé une alternative (alt) et que la platine a un tempo
@@ -258,7 +266,15 @@ const DJUI = (() => {
         }
         // [MAÎTRE / ESCLAVE] l'état du transport passe avant la position : armé (le maître ne tourne pas encore), ou
         // maître/esclave, puis la source. En TAMBOUR : le graphe du live, sans un mot sur un routage qui ne change pas.
-        const st = d.arm ? 'ARMÉ · PART AU DÉPART DU MAÎTRE, CALÉ SUR SON TEMPS' : d.src === 3 ? 'TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · CROSSFADER SUR CE CÔTÉ' : isM ? 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC' : d.src === 2 ? (TB.dj.inputOn ? 'ENTRÉE BRANCHÉE · VOLUME ET CROSSFADER ACTIFS' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) : d.src === 1 && !TB.dj.inputOn ? (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB') : I ? (d.sync ? 'ESCLAVE DU MAÎTRE · ' : '') + fmtT(I.pos) + ' / ' + fmtT(I.dur) + ' · ' + (d.bpm ? fr(d.bpm, 2) + ' BPM' : 'TEMPO ?') + ' · ' + (d.src ? 'VIT. ' + fr(I.speed * 100, 1) + ' %' : 'PITCH ' + (d.pitch >= 0 ? '+' : '') + fr(d.pitch * 100, 1) + ' %') : 'CHARGER UN MORCEAU';
+        let st;
+        if (d.arm) st = 'ARMÉ · PART AU DÉPART DU MAÎTRE, CALÉ SUR SON TEMPS';
+        else if (d.src === 3) st = 'TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · CROSSFADER SUR CE CÔTÉ';
+        else if (d.src === 4) st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · ' + (TB.dj.inputOn ? 'VITESSE ' + fr((d.ss || 0) * 100, 1) + ' %' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
+        else if (isM) st = 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC';
+        else if (d.src === 2) st = TB.dj.inputOn ? 'ENTRÉE BRANCHÉE · VOLUME ET CROSSFADER ACTIFS' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB');
+        else if (d.src === 1 && !TB.dj.inputOn) st = TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB';
+        else if (I) st = (d.sync ? 'ESCLAVE DU MAÎTRE · ' : '') + fmtT(I.pos) + ' / ' + fmtT(I.dur) + ' · ' + (d.bpm ? fr(d.bpm, 2) + ' BPM' : 'TEMPO ?') + ' · ' + (d.src ? 'VIT. ' + fr(I.speed * 100, 1) + ' %' : 'PITCH ' + (d.pitch >= 0 ? '+' : '') + fr(d.pitch * 100, 1) + ' %');
+        else st = 'CHARGER UN MORCEAU';
         if (sub.textContent !== st) sub.textContent = st;
         kp.sync(); kv.sync();
         { const bd = D(); const bt2 = bd.bpm ? bd.bpm.toFixed(2) : '—'; if (bv.textContent !== bt2) bv.textContent = bt2; const wv2 = bd.n && !bd.bpm ? '' : 'none'; if (bwarn.style.display !== wv2) bwarn.style.display = wv2; }
@@ -301,7 +317,7 @@ const DJUI = (() => {
     function lane(k, y0) {
       const d = TB.dj.deck(k), I = TB.dj.info(k), cy = y0 + LH / 2, bg = 0xFF0E0A07;
       for (let y = y0; y < y0 + LH; y++) px.fill(bg, y * W, y * W + W);
-      if (d.src === 3) return laneLive(k, y0, cy);   // [TAMBOUR] le graphe du live : lecture seule, aucune interaction
+      if (d.src >= 3) return laneLive(k, y0, cy);   // [TAMBOUR] le graphe du live : lecture seule, aucune interaction
       if (!d.wf || !I) return null;
       const wf = d.wf, bps = TB.dj.BPS, pps = ppsOf(k), t0 = I.pos - W / 2 / pps;
       for (let x = 0; x < W; x++) {
@@ -354,7 +370,8 @@ const DJUI = (() => {
       cx.fillStyle = 'rgba(232,52,59,.85)'; cx.fillRect(8, y0 + 6, 34, 12);
       cx.fillStyle = '#fff'; cx.font = '800 9px ' + police(); cx.fillText('LIVE', 13, y0 + 15);
       cx.fillStyle = CTRL.rgba('.9'); cx.font = '800 13px ' + police();
-      cx.fillText(AB[k] + ' · TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · LE SON NE PASSE PAS PAR LA PLATINE', 8, y0 + LH - 12);
+      { const tv = TB.dj.deck(k).src === 4, sp = tv ? Math.round((TB.dj.deck(k).ss || 0) * 100) : 88;
+        cx.fillText(AB[k] + ' · ' + (tv ? 'TAMBOUR VINYLE · VITESSE ' + sp + ' % · LE VINYLE PILOTE LE SON' : 'TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · LE SON NE PASSE PAS PAR LA PLATINE'), 8, y0 + LH - 12); }
     }
     function marks(L, k) {
       if (!L) return;
@@ -415,7 +432,7 @@ const DJUI = (() => {
         // la signature comprend la grille (bpm, b0, temps fort, confiance) : elle se redessine quand la grille change,
         // et pas à chaque image quand rien ne bouge (la position, elle, suffit quand ça joue). Une platine en TAMBOUR suit
         // la dernière colonne écrite dans l'anneau du live : elle défile donc toute seule, que le morceau joue ou non.
-        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k), lv = d.src === 3 && TB.dj.live ? TB.dj.live().k : -1;
+        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k), lv = d.src >= 3 && TB.dj.live ? TB.dj.live().k : -1;
           return [I ? I.pos.toFixed(3) : '-', d.n, d.src, d.name, d.cue, d.cues.join(), d.loop ? d.loop.a + ':' + d.loop.b : '', d.bpm, d.b0, d.bar, d.conf, lv, GEDIT[k].on, GEDIT[k].anchor, d.sync, d.syncM, ppsOf(k).toFixed(4)].join('|'); }).join('|') + zoom;
         if (s === this.sig) return; this.sig = s;
         const A = lane(0, 0), B = lane(1, LH + 14);
@@ -457,12 +474,12 @@ const DJUI = (() => {
             seg(['OUI', 'NON'], TB.dj.instant ? 0 : 1, (v) => { TB.dj.setInstant(v === 0); prefs.inst = v === 0 ? 1 : 0; savePrefs(); })),
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'ARRÊT INSTANTANÉ'),
             seg(['OUI', 'NON'], TB.dj.instantStop ? 0 : 1, (v) => { TB.dj.setInstantStop(v === 0); prefs.instp = v === 0 ? 1 : 0; savePrefs(); })),
-          h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
+          h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
       };
       draw();
       const Q = ['PAS DE TIMECODE', 'MONO : VITESSE SEULEMENT, PAS DE MARCHE ARRIÈRE', 'STÉRÉO : AVANT ET ARRIÈRE'];
       const tick = () => { if (!p.isConnected) return;
-        const kk = TB.dj.deck(0).src !== 1 && TB.dj.deck(1).src === 1 ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
+        const kk = (TB.dj.deck(0).src !== 1 && TB.dj.deck(0).src !== 4 && (TB.dj.deck(1).src === 1 || TB.dj.deck(1).src === 4)) ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
         live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
         const now = performance.now(); if (now - rT > 1500) { rT = now; route(); }
         setTimeout(tick, 120); };

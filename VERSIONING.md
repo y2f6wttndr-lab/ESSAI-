@@ -1,6 +1,6 @@
 # TAMBOUR BATTERIE — Versioning et journal de correction
 
-Dernière mise à jour : **2026-12-13 16:45** (Indian/Mauritius)
+Dernière mise à jour : **2026-12-22** (Indian/Mauritius)
 
 - Dépôt : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT>
 - CI GitHub Actions : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/actions>
@@ -2653,3 +2653,96 @@ modifie ni le son ni les réglages du pad.
 | Chrome headless, panoramique d'un doigt | échelle 218–988 ms, poignées inchangées |
 | Chrome headless, glissement de la poignée DÉBUT | `a` passe de 0,3 à 0,34 |
 | Chrome headless, toucher hors zoom loin des poignées | la poignée la plus proche se place au doigt (0,3 → 0,1) |
+
+## 57. MATRICE SAMPLE — CASES VIDES TEINTÉES COMME LA MATRICE DU MOTIF (2026-12-21)
+
+La **matrice sample** à plat de l'écran PISTES/MIXEUR (pads comme tranches) ne ressemble plus à un
+motif de 64 cases vides :
+
+- **Cases de la page** : chaque case prend le **damier de la matrice des pas** (`CTRL.rgba('.16')` /
+  `CTRL.rgba('.09')`) et un contour `CTRL.rgba('.38')`, même quand le pad ou la tranche est vide ;
+- **Pads / tranches chargés** : ils gardent leur couleur de pad par-dessus le damier (le pad choisi
+  reste blanc avec son halo) ;
+- **Cases hors page** (bas de la grille en modes 8 et 16) : inchangées, transparentes, contour `.12`.
+
+Appliqué par défaut, dans les modes **8**, **16** et **64** pads par page, sans réglage à activer.
+
+### 57.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/ui/ui-pistes/01b-cube-morph.js` | `drawFlatSliceMatrix` : damier `.16`/`.09` et contour `.38` pour les cases de la page (`inP`), cases hors page en `.12` |
+| `interface/ui-pistes.js` | reconstruit depuis `sources/` (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`) |
+
+### 57.2 Vérification faite ici (Windows, 2026-12-21, Chrome headless)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js --check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js`, `node outils/tester.js` | app complète, 13 suites de tests réussies |
+| Matrice sample, mode 64, 9 pads chargés | case vide de la page = `rgba(44,177,255,23)` (damier accent), contour visible ; pad plein = couleur du pad ; pad choisi = blanc |
+| Matrice sample, mode 8, page 2 | cases de la page teintées, bas de grille hors page toujours transparent |
+
+## 58. TAMBOUR VINYLE — LE VINYLE TIMECODE JOUE LE SON DE TAMBOUR EN DIRECT (2026-12-22)
+
+Avant : en mode DJ, la source **TAMBOUR** n'affichait que la forme d'onde du live (le son restait sur le mixage
+master, sans passer par la platine) et la source **VINYLE** ne jouait qu'un morceau chargé. Aucune des deux ne
+permettait de faire avancer, ralentir, reculer ou arrêter le son de TAMBOUR avec le vinyle timecode.
+
+### 58.1 Comportement ajouté
+
+- **Nouvelle source `TAMBOUR VINYLE`** (5e choix de chaque platine, après TAMBOUR EN DIRECT). Elle se choisit
+  sans morceau chargé ; l'entrée USB/timecode s'ouvre comme pour VINYLE (`djNeed`, `djExt`, `djAuto`).
+- **Capture temps réel** : le mix TAMBOUR de `master.mk` (avant le gain du crossfader `dj.tam`) est branché sur
+  l'**entrée 1 du `tb-deck`**. Le processeur l'écrit dans un anneau stéréo de 2 × 2^19 échantillons
+  (≈ 10,9 s à 48 kHz, alloué seulement quand la source est choisie) puis le relit échantillon par échantillon.
+  Le séquenceur, les synthés et les effets de TAMBOUR continuent donc de tourner en direct.
+- **Le timecode pilote la lecture** : la vitesse et le sens décodés (`tc`, y compris `djExt` sur iPad) donnent
+  la vitesse de la tête de lecture. À 100 % le son suit le direct avec **0,12 s de marge** (`tlag = SR × 0,12`,
+  réserve pour pousser le disque vers l'avant) ; 50 % lit à mi-vitesse ; −100 % lit à l'envers dans l'anneau ;
+  plateau arrêté = **silence** (fondu de vitesse). Le mode TAMBOUR VINYLE utilise la vitesse brute du sillon,
+  sans le « démarrage/arrêt instantané » des morceaux : un ralenti à 50 % reste audible.
+- **Raccrochage au direct** : après un scratch, un freinage ou une poussée, dès que la vitesse revient à
+  ~100 % pendant 100 ms, un fondu de 12 ms ramène la tête sur le direct. Une poussée vers l'avant qui atteint
+  le présent (`tclip`) se verrouille sur le direct jusqu'au relâchement (< 1,01). Après un arrêt de plus de
+  120 ms, le mouvement suivant repart directement sur le direct.
+- **Routage** : en source TAMBOUR VINYLE, le direct `dj.tam` est coupé (pas de double son) et la sortie de la
+  platine passe par `vg` (volume), `xg` (crossfader) et le master, comme une source audio. Le FX de platine
+  (`D.fx`) est refusé pour cette source, comme pour TAMBOUR EN DIRECT : son retour dans `fx.jeu` recréerait une
+  boucle dans `master.mk` qui alimente l'anneau de capture. Les deux sources TAMBOUR restent exclusives : choisir
+  TAMBOUR VINYLE sur une platine remet l'autre platine à MORCEAU et lui envoie `tam:0`. `▶ / CUE / ⟲` pilotent
+  toujours le transport TAMBOUR ; les pads restent les 16 PATTERNS.
+- **Interface** : libellé « TAMBOUR VINYLE », nom « TAMBOUR · VINYLE EN DIRECT », état de la platine avec la vitesse
+  du vinyle et l'état du séquenceur, mention sur la forme d'onde du live, BPM de TAMBOUR + « TAMBOUR · VINYLE ».
+  `TB.dj.info(k)` renvoie un objet pour la source 4 même sans morceau chargé ; `ui-duo` affiche « TAMBOUR VINYLE ».
+
+### 58.2 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/worklet/14-platine.js`, `sources/tb-synth/12-platine.js` | `TBDeck` : champs `tam/tL/tR/tw/trp/tlag/tlock/tfade/tclip`, méthodes `tInit()` et `tRead()`, capture entrée 1, lecture anneau à la vitesse `tc`, silence à l'arrêt, verrouillage/fondu au direct ; statut `tam`, `tclip`, `toff` |
+| `sources/moteur/26-module-dj.js` | sources 3/4 (TAMBOUR, TAMBOUR VINYLE), `djTamIn()` (branchement de `master.mk.out` sur l'entrée 1), `djNode` à 2 entrées, `djXf` (direct coupé en source 4, sortie platine dans le crossfader), `djPlay/Cue/Home/Follow` pour `src >= 3`, `djTick`/`djInfo`/`djExt`/`djNeed`, `djSrc` (exclusivité + `tam:0` à l'autre platine), `djFx` refusé pour `src >= 3` |
+| `interface/ui-dj.js` | `SRCS` à 5 entrées, textes des platines en source 4, `play`/`live3` pour `src >= 3`, forme d'onde live et son libellé, `kk` de l'entrée qui reconnaît la source 4, libellé de la bulle ENTRÉE |
+| `interface/ui-duo.js` | mention TAMBOUR VINYLE à côté du BPM |
+| `moteur/engine/worklet.js`, `moteur/synthe-worklet.js`, `moteur/tb-synth-module.js`, `moteur/moteur.js` | reconstruits par `node outils/assembler.js` |
+| `tambour-batterie.html` | reconstruit par `python outils/fichier-unique.py` |
+
+### 58.3 Vérification faite ici (Windows, 2026-12-22, Chrome 159 headless)
+
+| Contrôle | Résultat |
+|---|---|
+| `node outils/assembler.js --check` | 8 sorties conformes à `sources/` |
+| `node outils/verifier.js` | app complète — 111 références HTML, 220 assets CSS, 86 scripts JS valides |
+| `node outils/tester.js` | 13 suites de tests réussies (dont routage : plans standard et DJ acycliques) |
+| Source 4, plateau arrêté, TAMBOUR en lecture | sortie du `tb-deck` nulle, entrée master `-120 dB` |
+| Source 4, timecode simulé à 100 % (`ext`) | `sp=1`, RMS 0,54, `toff` ≈ 1 éch. (verrouillé sur le direct) |
+| Timecode à 110 % puis maintenu | `sp=1,1` → `toff` positif croissant puis `tclip=1`, `toff=0` (verrou direct) ; au retour à 100 % `tclip=0` |
+| Timecode à 50 % | `sp=0,5`, son présent (RMS 0,38), `toff` recule (lit dans l'anneau) ; retour à 100 % → `toff` ≈ 0 |
+| Timecode à −100 % | `sp=-1`, son présent (RMS 0,35), `toff` très négatif (marche arrière) |
+| Timecode à 0 % | RMS = 0, master `-120 dB` ; relance à 100 % → son présent, `toff` ≈ 0 |
+| Crossfader à fond sur l'autre platine (source 4) | `xg=0`, master `-120 dB` ; au centre `xg`=sortie platine, son présent |
+| Retour en TAMBOUR EN DIRECT (source 3) | `d.src=3`, master ≈ `-16 dB` sans vinyle : le direct d'origine reste intact |
+
+La platine USB physique n'était pas disponible : le timecode a été simulé par des messages `ext` (même chemin
+`tc → vitesse` que le module natif iPad). À confirmer sur l'iPad avec le vinyle réel.

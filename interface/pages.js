@@ -20,6 +20,9 @@
  *   rangée : { t: résumé, l(n): étiquette du bouton, on(n): voyant, down(n), up(n), id(n): cible MIDI learn }
  *   molettes : { t, l(n), id(n): cible réglée (relatif), d(n, pas): geste à part (renvoie false si non géré), ring(n): couronne 0–1, push(n) }
  *   nav : { le, ri, ff : { l, a(), on() } }
+ * [MAPPING] RÉGLAGES › MAPPING pose par-dessus ces tableaux une surcouche perso, page par page et en
+ *   deux couches (NORMALE / SHIFT) : voir « MAPPING PERSONNALISÉ DES PAGES » plus bas. Sans affectation
+ *   perso, les tableaux ci-dessous restent la source unique du comportement d'origine.
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const PAGES = (() => {
@@ -41,6 +44,230 @@ const PAGES = (() => {
   function ticks(k, s, need) { acc[k] = (acc[k] || 0) + s; if (Math.abs(acc[k]) < need) return 0; const d = Math.sign(acc[k]); acc[k] = 0; return d; }
   let saveT = 0;
   const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(() => { TB.commit(); TB.save(); }, 350); };
+
+  // ================= MAPPING PERSONNALISÉ DES PAGES (RÉGLAGES › MAPPING) =================
+  // ui-mapping.js branche ici la lecture des affectations perso. Une affectation se pose PAR-DESSUS
+  // le comportement d'origine de la page (jamais à sa place) : sans affectation, la page reste intacte.
+  // Deux couches par page : NORMALE et SHIFT (SHIFT tenu = flèche ▶ du SMC ou touche SHIFT à l'écran).
+  // Contrôles : knob_1..8 · push_1..8 · fader_1..8 · btn_M_1..btn_SEL_8 · tr_play/pause/rec/mode/ff/bl/br/up/dn/le/ri.
+  let customFn = null, customRev = 0;
+  const customDown = new Map();          // page|contrôle → cible tenue (relâchée au note-off)
+  function setCustom(fn, rev) {
+    customFn = typeof fn === 'function' ? fn : null;
+    customRev = rev == null ? customRev + 1 : rev;
+    customDown.clear();
+  }
+  function layerNow() { return ST && ST.shift ? 'shift' : 'normal'; }
+  function rawOv(page, ctl, layer) {
+    if (!customFn) return null;
+    try { const o = customFn(page || cur(), ctl, layer || layerNow()); return o && o.cible ? o : null; }
+    catch (e) { return null; }
+  }
+  function ovLabel(ov, fallback) {
+    if (!ov) return fallback || '';
+    if (ov.nom) return String(ov.nom);
+    if (ov.cible === '-') return 'AUCUN';
+    let l = '';
+    try { l = ov.cible ? CTRL.label(ov.cible) : ''; } catch (e) { l = ''; }
+    return l && l !== '—' ? l : (fallback || String(ov.cible || ''));
+  }
+  function uniqList(a) { const s = []; for (const x of a) if (x && !s.includes(x)) s.push(x); return s; }
+  const ctlIdRow = (row, n) => 'btn_' + row + '_' + (n + 1);
+  const ctlKey = (page, ctl) => page + '|' + ctl;
+  // raccourcis SHIFT d'origine des boutons de tranche : page CLAVIER (séquenceur 32 pas / retour clavier)
+  function stripBuiltinShift(page, row) {
+    if (page !== 'clav') return false;
+    if (ST.clavSeq) return row === 'M' || row === 'S' || row === 'SEL';
+    return row === 'S';
+  }
+  function stripShiftLabel() { return ST.clavSeq ? ('SÉQ. 32 PAS · PAGE ' + (ST.clavSeqPage ? '1–32' : '33–64')) : 'SÉQUENCEUR 32 PAS'; }
+  function stripOv(page, row, n) {
+    const ctl = ctlIdRow(row, n), layer = layerNow();
+    if (layer === 'shift') {
+      const s = rawOv(page, ctl, 'shift'); if (s) return s;
+      if (stripBuiltinShift(page, row)) return null;
+      return rawOv(page, ctl, 'normal');
+    }
+    return rawOv(page, ctl, 'normal');
+  }
+  // une molette / un fader ne pilote qu'un réglage continu (ou rien) ; une action n'y a pas de sens
+  function ovCont(page, ctl) {
+    let ov = layerNow() === 'shift' ? rawOv(page, ctl, 'shift') : null;
+    if (!ov) ov = rawOv(page, ctl, 'normal');
+    if (!ov) return null;
+    if (ov.cible === '-') return ov;
+    try { if (!CTRL.isAction(ov.cible) && CTRL.meta(ov.cible)) return ov; } catch (e) { /* cible périmée */ }
+    return null;
+  }
+  function ovPush(page, n) {
+    const ctl = 'push_' + (n + 1), layer = layerNow();
+    return (layer === 'shift' ? rawOv(page, ctl, 'shift') : null) || rawOv(page, ctl, 'normal');
+  }
+  // undefined = le raccourci SHIFT d'origine (flèches → rangée S) doit faire son travail
+  function navOv(page, nm, layer) {
+    if (nm === 'ri') return null;
+    const ctl = 'tr_' + nm, L = layer || layerNow();
+    if (L === 'shift') {
+      const s = rawOv(page, ctl, 'shift'); if (s) return s;
+      if (SHIFT_S[nm] != null) return undefined;
+      return rawOv(page, ctl, 'normal');
+    }
+    return rawOv(page, ctl, 'normal');
+  }
+  // --- exécution d'une affectation perso (boutons de tranche, boutons du bas, appui de molette) ---
+  function startCustom(page, ctl, ov) {
+    const k = ctlKey(page, ctl);
+    if (!ov || !ov.cible || ov.cible === '-') { customDown.set(k, { target: null }); return; }
+    if (CTRL.isAction(ov.cible)) { customDown.set(k, { target: ov.cible }); CTRL.fire(ov.cible, true); return; }
+    customDown.set(k, { target: null });
+    if (CTRL.meta(ov.cible)) { const x = CTRL.get01(ov.cible); CTRL.set01(ov.cible, Math.abs(x - 1) < 0.01 ? 0 : 1, 'midi'); }
+  }
+  function endCustom(page, ctl) {
+    const k = ctlKey(page, ctl);
+    if (!customDown.has(k)) return false;
+    const h = customDown.get(k); customDown.delete(k);
+    if (h && h.target) CTRL.fire(h.target, false);
+    return true;
+  }
+  function customNav(page, nm, on) {
+    if (nm === 'ri') return false;   // ▶ reste le déclencheur SHIFT (fixe)
+    const ctl = 'tr_' + nm;
+    if (!on && customDown.has(ctlKey(page, ctl))) { endCustom(page, ctl); CTRL.emit('state', 'btn'); return true; }
+    const ov = navOv(page, nm, layerNow());
+    if (!ov) return false;           // null ou undefined : comportement d'origine / raccourci SHIFT d'origine
+    if (on) startCustom(page, ctl, ov);
+    CTRL.emit('state', 'btn');
+    return true;
+  }
+  // état des voyants pour une cible perso
+  function mappedLed(ov) {
+    if (!ov || !ov.cible || ov.cible === '-') return false;
+    const id = ov.cible;
+    let r = null; try { r = CTRL.resolve(id); } catch (e) { r = null; }
+    if (!r) return false;
+    if (!CTRL.isAction(id)) { const m = CTRL.meta(id); return !!m && CTRL.get01(id) >= 0.5; }
+    const nm = String(r.name || ''), arg = r.arg, i = arg != null && !isNaN(+arg) ? +arg : ST.sel;
+    switch (nm) {
+      case 'mute': return !!ST.userMute[i];
+      case 'solo': return !!ST.solo[i];
+      case 'arm': return !!ST.arm[i];
+      case 'sel': return ST.sel === i;
+      case 'rec': return !!ST.rec;
+      case 'recv': return !!ST.recHold;
+      case 'play': case 'playstop': return !!TB.playing;
+      case 'stop': return !TB.playing;
+      case 'shift': return !!ST.shift;
+      case 'metro': return !!(ST.metro && ST.metro.mode);
+      case 'pg': return ['mix', 'edit', 'clav', 'fx', 'morph', 'reg'].includes(r.arg) && cur() === r.arg;
+      case 'trig': return now() - (ST.flash[i] || 0) < 140;
+      case 'pfxs': return !!(ETAT.kit && ETAT.kit.pfxs && ETAT.kit.pfxs[Math.max(0, Math.min(8, +arg | 0))]);
+      case 'pfx': return !!(TB.pfx && TB.pfx.on && TB.pfx.on[Math.max(0, Math.min(15, +arg | 0))]);
+      case 'edit': return ST.sel === i && !ST.fxMode;
+      case 'trkfx': return ST.fxMode === 2 && ST.sel === i;
+      case 'kbpin': return !!ST.kbPin;
+      case 'pfxpage': return (ST.pfxPage | 0) === (+arg | 0);
+      default: return false;
+    }
+  }
+  // --- descriptions des affectations d'origine (affichage MAPPING + info) ---
+  function tgtLabel(id, fallback) {
+    if (!id) return fallback || '';
+    let l = ''; try { l = CTRL.label(id); } catch (e) { l = ''; }
+    return l && l !== '—' ? l : (fallback || String(id));
+  }
+  // libellé d'un bouton de tranche : la cible MIDI si elle existe, sinon l'étiquette réelle du bouton
+  // (les rangées ÉDITION / RÉGLAGES changent de fonction à chaque colonne ; MORPHING / RÉGLAGES R changent de piste)
+  function rowCtlLabel(B, n) {
+    if (!B) return '';
+    if (B.id) return tgtLabel(B.id(n), B.l ? B.l(n) : B.t);
+    const l0 = B.l ? String(B.l(0)) : '', l1 = B.l ? String(B.l(1)) : '', base = B.l ? String(B.l(n)) : String(B.t || '');
+    if (/^[\d·]+$/.test(base)) return (B.t ? B.t + ' · ' : '') + base;   // pas du séquenceur : « PAS 25–32 · 1 »
+    return l0 !== l1 ? base : (base + ' · T' + (n + 1));
+  }
+  function navDefaultLabel(nm) {
+    return { play: 'LECTURE / STOP', pause: 'ENREGISTREMENT À LA VOLÉE (TENIR)', rec: 'ENREGISTREMENT (ARMÉ)', mode: 'MODE · CHOISIR UNE PAGE', ri: 'SHIFT (DÉCLENCHEUR FIXE)',
+      ff: 'ÉCRAN MIXEUR', bl: 'ÉCRAN ÉDITION CLAVIER', br: 'ÉCRAN EFFETS', up: 'ÉCRAN MORPHING', dn: 'ÉCRAN DJ', le: 'ÉCRAN SAMPLEUR' }[nm] || nm;
+  }
+  // couche demandée : décrit ce que fait le contrôle SANS affectation perso (null = pas de SHIFT d'origine)
+  function defaultLabel(page, ctlId, layer) {
+    const pg = page || cur(), L = layer || 'normal', P = D[pg] || D.mix;
+    let m;
+    if ((m = /^knob_(\d+)$/.exec(ctlId))) {
+      if (L === 'shift') return null;
+      const n = +m[1] - 1, V = P.vpot || {};
+      return V.id && V.id(n) ? tgtLabel(V.id(n), V.l ? V.l(n) : txt(V.t)) : (V.l ? String(V.l(n)) : (txt(V.t) || 'MOLETTE ' + (n + 1)));
+    }
+    if ((m = /^fader_(\d+)$/.exec(ctlId))) {
+      if (L === 'shift') return null;
+      const n = +m[1] - 1, F = P.fader || {};
+      return F.id ? tgtLabel(F.id(n), txt(F.t)) : (txt(F.t) || 'NIVEAU');
+    }
+    if (/^push_\d+$/.test(ctlId)) return L === 'shift' ? null : 'REMETTRE LA VALEUR PAR DÉFAUT';
+    if ((m = /^btn_(M|S|R|SEL)_(\d+)$/.exec(ctlId))) {
+      const row = m[1], n = +m[2] - 1, B = (P.rows || {})[row];
+      if (!B) return null;
+      if (L === 'shift') {
+        if (!stripBuiltinShift(pg, row)) return null;
+        if (pg === 'clav' && ST.clavSeq && (row === 'M' || row === 'SEL')) return 'CLAVIER 32 NOTES';
+        return stripShiftLabel();
+      }
+      return rowCtlLabel(B, n);
+    }
+    if ((m = /^tr_(play|pause|rec|mode|ff|bl|br|up|dn|le|ri)$/.exec(ctlId))) {
+      const nm = m[1];
+      if (L === 'shift') {
+        if (nm === 'ri' || SHIFT_S[nm] == null) return null;
+        if (pg === 'clav') return stripShiftLabel();
+        const n = SHIFT_S[nm], B = (P.rows || {}).S;
+        if (!B) return null;
+        return rowCtlLabel(B, n);
+      }
+      return navDefaultLabel(nm);
+    }
+    return null;
+  }
+  function stripSummary(pg, row, base) {
+    const layer = layerNow(), parts = [];
+    for (let n = 0; n < 8; n++) {
+      const ctl = ctlIdRow(row, n);
+      if (layer === 'shift') {
+        const s = rawOv(pg, ctl, 'shift');
+        if (s) { parts.push(ovLabel(s)); continue; }
+        if (stripBuiltinShift(pg, row)) continue;
+      }
+      const nn = rawOv(pg, ctl, 'normal');
+      if (nn) parts.push(ovLabel(nn));
+    }
+    return parts.length ? 'PERSO · ' + uniqList(parts).join(' · ') : base.t;
+  }
+  function contSummary(pg, kind, fallback) {
+    const layer = layerNow(), parts = [];
+    for (let n = 0; n < 8; n++) {
+      const ctl = kind + '_' + (n + 1);
+      const ov = (layer === 'shift' ? rawOv(pg, ctl, 'shift') : null) || rawOv(pg, ctl, 'normal');
+      if (ov) parts.push(ovLabel(ov));
+    }
+    return parts.length ? 'PERSO · ' + uniqList(parts).join(' · ') : fallback;
+  }
+  // le mapping perso a-t-il pris en main cet événement ? (pour passer avant les affectations MIDI apprises)
+  function customHandles(ev, page, nm) {
+    if (!customFn || !ev) return false;
+    const pg = page || cur();
+    if (ev.type === 'note' && ev.on === false) {
+      if (nm) { if (nm !== 'ri' && customDown.has(ctlKey(pg, 'tr_' + nm))) return true; }
+      else if (ev.num <= 31 && customDown.has(ctlKey(pg, ctlIdRow(rowOf(ev.num), ev.num & 7)))) return true;
+      else if (ev.num >= 32 && ev.num <= 39 && customDown.has(ctlKey(pg, 'push_' + (ev.num - 31)))) return true;
+    }
+    if (ev.type === 'pb') { const n = ev.ch - 1; return n >= 0 && n < 8 && !!ovCont(pg, 'fader_' + (n + 1)); }
+    if (ev.type === 'cc') return ev.num >= 16 && ev.num <= 23 && !!ovCont(pg, 'knob_' + (ev.num - 15));
+    if (ev.type !== 'note') return false;
+    const n = ev.num;
+    if (n >= 104 && n <= 112) return false;
+    if (n >= 32 && n <= 39) return !!ovPush(pg, n - 32);
+    if (n <= 31) return !!stripOv(pg, rowOf(n), n & 7);
+    if (nm) { const ov = navOv(pg, nm, layerNow()); return ov !== null && ov !== undefined; }
+    return false;
+  }
 
   // ================= ■1 MIXEUR =================
   // molettes : FILTRE, PANO, ENVOI FX, MACRO 1–4 (◀ ▶ change)
@@ -107,7 +334,16 @@ const PAGES = (() => {
   function scale() { const t = TB.tonal.get(); return t.on ? { r: t.root | 0, i: TB.tonal.SCALES[t.sc].i } : { r: 0, i: [0, 2, 4, 5, 7, 9, 11] }; }
   const KROW = { SEL: 0, R: 1, S: 2, M: 3 };
   function kNote(rw, c) {
-    const S = scale(), L = S.i.length, d = KROW[rw] * L + c, base = typeof KEYS !== 'undefined' && KEYS.baseOf ? KEYS.baseOf(ST.sel) : 48;
+    // [SMC · ÉCHANTILLONS] sur une piste ÉCHANTILLONS/SLICE, les 32 boutons suivent exactement le clavier
+    // (base de la piste + demi-tons) : un bouton = une case, sans sauter les touches noires.
+    const kv = ETAT.kit.v[ST.sel];
+    if (kv && (kv.type === 'sample' || kv.type === 'slice')) {
+      const base = typeof KEYS !== 'undefined' && KEYS.baseOf ? KEYS.baseOf(ST.sel) : (typeof SMP !== 'undefined' && SMP.PADN != null ? SMP.PADN : 36);
+      const d = KROW[rw] * 8 + c, n = clamp(base + d, 0, 127);
+      return { n, root: d % 12 === 0 };
+    }
+    const base = typeof KEYS !== 'undefined' && KEYS.baseOf ? KEYS.baseOf(ST.sel) : 48;
+    const S = scale(), L = S.i.length, d = KROW[rw] * L + c;
     return { n: base + S.r + 12 * Math.floor(d / L) + S.i[d % L], root: d % L === 0 };
   }
   // [SÉQUENCEUR 32 PAS] les mêmes 32 boutons deviennent les pas de la piste choisie :
@@ -313,10 +549,10 @@ const PAGES = (() => {
 
   // ================= événements du SMC (appelés par midi.js) =================
   const rowOf = (n) => (n <= 7 ? 'R' : n <= 15 ? 'S' : n <= 23 ? 'M' : 'SEL');
-  // bouton de tranche (note 0–31)
+  // bouton de tranche (note 0–31) : la surcouche perso (rowDef) décide, sinon la rangée d'origine
   function button(page, n, on, dk) {
     if (modeOn(dk)) { if (on && n >= 24) { const m = msel.get(dk); msel.delete(dk); const id = LIST[n - 24]; if (id) m.pick(id); CTRL.emit('state', 'mode'); } return; }
-    const B = (D[page] || D.mix).rows[rowOf(n)]; if (!B) return;
+    const B = rowDef(page, rowOf(n)); if (!B) return;
     if (on) { if (B.down) B.down(n & 7); } else if (B.up) B.up(n & 7);
     CTRL.emit('state', 'btn');
   }
@@ -326,32 +562,59 @@ const PAGES = (() => {
   // le mode de la matrice était actif : elles ne réglaient pas LONGUEUR, PROBABILITÉ, NUMÉRO SONG, etc.
   const seqPot = () => !!(typeof CTRL !== 'undefined' && CTRL.seqPotActive && CTRL.seqPotActive());
   function vpot(page, n, s) {
+    // [MAPPING] une molette réaffectée dans la page garde la main, même en mode MOTIF / SEQ / CHAÎNE.
+    const ov = ovCont(page || cur(), 'knob_' + (n + 1));
+    if (ov) return ov.cible === '-' ? null : ov.cible;
     if (seqPot()) return 'slot:' + n;
     const V = (D[page] || D.mix).vpot; if (V.d && V.d(n, s) !== false) return null; return V.id ? V.id(n) : null;
   }
   // [SMC ⇄ ÉCRAN] SOURCE UNIQUE : ce que la molette n règle dans la page, tel que les petits écrans des tranches l'affichent.
   // Même table que vpot() ci-dessus : l'écran montre exactement la cible que le V-pot tourne. Renvoie { id, l, v, x } ou null.
   function vpotInfo(page, n) {
+    const pg = page || cur(), ov = ovCont(pg, 'knob_' + (n + 1));
+    if (ov) {
+      if (ov.cible === '-') return null;
+      const m = CTRL.meta(ov.cible); if (!m) return null;
+      return { id: ov.cible, l: ov.nom || m.lbl, v: CTRL.text(ov.cible), x: CTRL.get01(ov.cible) };
+    }
     if (seqPot()) {
       const id = 'slot:' + n, m = CTRL.meta(id);
       if (!m) return null;
       return { id, l: m.lbl, v: CTRL.text(id), x: CTRL.get01(id) };
     }
-    const V = (D[page || cur()] || D.mix).vpot, id = V.id ? V.id(n) : null, m = id ? CTRL.meta(id) : null, t = V.txt ? V.txt(n) : null;
+    const V = (D[pg] || D.mix).vpot, id = V.id ? V.id(n) : null, m = id ? CTRL.meta(id) : null, t = V.txt ? V.txt(n) : null;
     if (!m && t == null) return null;
     let l = V.l ? String(V.l(n)) : '', v = t != null ? t : '', x = 0;
     if (m) { if (!l) l = m.lbl; if (t == null) v = CTRL.text(id); x = CTRL.get01(id); }
     if (V.ring) { const r = V.ring(n); if (r != null) x = clamp(r, 0, 1); }
     return { id, l, v, x };
   }
-  function push(page, n) {
+  // appui de molette (note 32–39) : une affectation perso peut lancer une action ou remettre un réglage à sa valeur par défaut
+  function push(page, n, on) {
+    const ctl = 'push_' + (n + 1), ov = ovPush(page, n);
+    if (ov) {
+      const k = ctlKey(page, ctl);
+      if (on === false) { endCustom(page, ctl); return; }
+      if (!ov.cible || ov.cible === '-') { customDown.set(k, { target: null }); return; }
+      if (CTRL.isAction(ov.cible)) { customDown.set(k, { target: ov.cible }); CTRL.fire(ov.cible, true); return; }
+      customDown.set(k, { target: null });
+      if (CTRL.meta(ov.cible)) CTRL.reset(ov.cible);
+      return;
+    }
+    if (on === false) return;
     if (seqPot()) { CTRL.reset('slot:' + n); return; }
     const V = (D[page] || D.mix).vpot; if (V.push) { V.push(n); return; } const id = V.id && V.id(n); if (id) CTRL.reset(id);
   }
-  const faderId = (page, n) => { const F = (D[page] || D.mix).fader; return F ? F.id(n) : 'lvl:' + n; };
+  function faderId(page, n) {
+    const pg = page || cur(), ov = ovCont(pg, 'fader_' + (n + 1));
+    if (ov) return ov.cible === '-' ? '' : ov.cible;
+    const F = (D[pg] || D.mix).fader; return F ? F.id(n) : 'lvl:' + n;
+  }
   function ring(page, n) {
+    const pg = page || cur(), ov = ovCont(pg, 'knob_' + (n + 1));
+    if (ov) return ov.cible === '-' ? null : (CTRL.meta(ov.cible) ? CTRL.get01(ov.cible) : null);
     if (seqPot()) { const id = 'slot:' + n; return CTRL.meta(id) ? CTRL.get01(id) : null; }
-    const V = (D[page] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null;
+    const V = (D[pg] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null;
   }
   // boutons du bas : mode, bl/br (page), up/dn (piste), le/ri/ff (selon la page)
   // [NAV 7 FLÈCHES] SANS SHIFT, les sept flèches du SMC correspondent aux sept écrans de TAMBOUR :
@@ -378,6 +641,7 @@ const PAGES = (() => {
   // Sans SHIFT, elles gardent leur rôle de navigation. Les touches S du boîtier, elles, ne changent pas.
   const SHIFT_S = { mode: 0, ff: 1, bl: 2, br: 3, up: 4, dn: 5, le: 6, ri: 7 };   // ⏪ ⏩ « » ▲ ▼ ◀ ▶
   function nav(page, nm, on, dk, pick) {
+    if (customNav(page, nm, on)) return;   // affectation perso de la couche NORMALE ou SHIFT
     const P = D[page] || D.mix, c = P.nav && P.nav[nm];
     if (typeof ST !== 'undefined' && ST.shift && SHIFT_S[nm] != null && P.rows && P.rows.S) {
       const B = P.rows.S, n = SHIFT_S[nm];
@@ -395,33 +659,72 @@ const PAGES = (() => {
   function leds(page, dk) {
     const W = new Array(32).fill(false);
     if (modeOn(dk)) { const b = blink(); LIST.forEach((p, k) => { W[24 + k] = p === page ? b : true; }); return W; }
-    const P = D[page] || D.mix;
-    for (const r of ROWS) { const B = P.rows[r]; if (!B || !B.on) continue; for (let n = 0; n < 8; n++) W[BASE[r] + n] = !!B.on(n); }
+    for (const r of ROWS) { const B = rowDef(page, r); if (!B || !B.on) continue; for (let n = 0; n < 8; n++) W[BASE[r] + n] = !!B.on(n); }
     return W;
   }
   function navLed(page, nm, dk) {
+    if (nm === 'ri') return false;
+    const ov = navOv(page, nm, layerNow());
+    if (ov && ov !== undefined) return mappedLed(ov);
     if (nm === 'mode') return modeOn(dk) ? blink() : false;
+    if (nm === 'play') return !!TB.playing;
+    if (nm === 'pause') return !!ST.recHold;
+    if (nm === 'rec') return ST.rec ? (TB.playing ? 1 : (now() % 520) < 260) : 0;
     const c = ((D[page] || D.mix).nav || {})[nm]; return !!(c && c.on && c.on());
   }
 
   // ================= textes (écran) =================
   const txt = (x) => (typeof x === 'function' ? x() : x || '');
   function info(page) {
-    const P = D[page || cur()] || D.mix, nv = P.nav || {};
-    return { id: page || cur(), n: P.n, k: LIST.indexOf(page || cur()) + 1, rows: ROWS.map((r) => [r === 'SEL' ? '■' : r, P.rows[r] ? P.rows[r].t : '']), v: txt((seqPot() ? D.edit.vpot.t : P.vpot.t)), f: txt(P.fader.t),
-      le: nv.le ? nv.le.l : '', ri: nv.ri ? nv.ri.l : '', ff: nv.ff ? nv.ff.l : '', ffOn: !!(nv.ff && nv.ff.on && nv.ff.on()), leOn: !!(nv.le && nv.le.on && nv.le.on()), riOn: !!(nv.ri && nv.ri.on && nv.ri.on()) };
+    const pg = page || cur(), P = D[pg] || D.mix, nv = P.nav || {}, L = layerNow();
+    const navLabel = (nm, fb) => { const ov = navOv(pg, nm, L); return ov && ov !== undefined ? ovLabel(ov, fb) : fb; };
+    const navOn = (nm, fb) => { const ov = navOv(pg, nm, L); return ov && ov !== undefined ? mappedLed(ov) : !!fb; };
+    return { id: pg, n: P.n, k: LIST.indexOf(pg) + 1, rows: ROWS.map((r) => { const B = rowDef(pg, r); return [r === 'SEL' ? '■' : r, B ? B.t : '']; }),
+      v: contSummary(pg, 'knob', seqPot() ? txt(D.edit.vpot.t) : txt(P.vpot.t)), f: contSummary(pg, 'fader', txt(P.fader.t)),
+      le: navLabel('le', nv.le ? nv.le.l : ''), ri: navLabel('ri', nv.ri ? nv.ri.l : ''), ff: navLabel('ff', nv.ff ? nv.ff.l : ''),
+      ffOn: navOn('ff', nv.ff && nv.ff.on && nv.ff.on()), leOn: navOn('le', nv.le && nv.le.on && nv.le.on()), riOn: navOn('ri', nv.ri && nv.ri.on && nv.ri.on()) };
   }
-  const rowDef = (page, r) => (D[page || cur()] || D.mix).rows[r] || null;
+  // --- rangées de boutons de tranche : enveloppe les rangées d'origine quand une affectation perso existe ---
+  const rowWraps = new WeakMap();
+  function anyCustomRow(pg, r) {
+    for (let n = 0; n < 8; n++) {
+      const ctl = ctlIdRow(r, n);
+      if (rawOv(pg, ctl, 'normal') || rawOv(pg, ctl, 'shift')) return true;
+    }
+    return false;
+  }
+  function wrapRow(pg, r, base) {
+    return {
+      get t() { return stripSummary(pg, r, base); },
+      l: (n) => { const ov = stripOv(pg, r, n); return ov ? ovLabel(ov, base.l ? base.l(n) : '') : (base.l ? String(base.l(n)) : ''); },
+      on: (n) => { const ov = stripOv(pg, r, n); return ov ? mappedLed(ov) : !!(base.on && base.on(n)); },
+      down: (n) => { const ctl = ctlIdRow(r, n), ov = stripOv(pg, r, n); if (ov) { startCustom(pg, ctl, ov); return; } if (base.down) base.down(n); },
+      up: (n) => { const ctl = ctlIdRow(r, n); if (endCustom(pg, ctl)) return; if (base.up) base.up(n); },
+      id: (n) => { const ov = stripOv(pg, r, n); return ov ? (ov.cible === '-' ? null : ov.cible) : (base.id ? base.id(n) : null); }
+    };
+  }
+  function rowDef(page, r) {
+    const pg = page || cur(), base = (D[pg] || D.mix).rows[r] || null;
+    if (!base) return null;
+    if (!anyCustomRow(pg, r)) return base;
+    let w = rowWraps.get(base);
+    if (!w || w.rev !== customRev) { w = { rev: customRev, row: wrapRow(pg, r, base) }; rowWraps.set(base, w); }
+    return w.row;
+  }
   const label = (page, r, n) => { const B = rowDef(page, r); return B ? String(B.l(n)) : ''; };
   const vlabel = (page, n) => {
+    const pg = page || cur(), ov = ovCont(pg, 'knob_' + (n + 1));
+    if (ov) return ov.cible === '-' ? '—' : ovLabel(ov);
     if (seqPot()) { const m = CTRL.meta('slot:' + n); return m ? m.lbl : ''; }
-    const V = (D[page || cur()] || D.mix).vpot; return V.l ? String(V.l(n)) : '';
+    const V = (D[pg] || D.mix).vpot; return V.l ? String(V.l(n)) : '';
   };
   function navFire(nm) { nav(cur(), nm, true, 'ecran', (id) => go(id)); }
   return {
     LIST, ROWS, BASE, D, go, init, fromScreen, recadrer, cur, info, rowDef, label, vlabel, navFire, NAV7, nav7, stopClavKeys,
     button, vpot, vpotInfo, push, faderId, ring, nav, leds, navLed, modeOn, anyMode: () => { for (const k of [...msel.keys()]) modeOn(k); return msel.size > 0; },
     name: (id) => (D[id] ? D[id].n : ''), stripKnob: (page, n) => { const p = page || cur(); return p === 'mix' ? mixB().id(n) : p === 'morph' ? 'lvl:' + n : 'cut:' + n; },
-    stripKnobLabel: (page) => { const p = page || cur(); return p === 'mix' ? mixB().n : p === 'morph' ? 'NIVEAU' : 'FILTRE'; }
+    stripKnobLabel: (page) => { const p = page || cur(); return p === 'mix' ? mixB().n : p === 'morph' ? 'NIVEAU' : 'FILTRE'; },
+    // [MAPPING] surcouche de pages personnalisées (branchée par ui-mapping.js)
+    setCustom, invalidateCustom: () => { customRev++; customDown.clear(); }, layerNow, defaultLabel, customNav, customHandles
   };
 })();

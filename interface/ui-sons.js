@@ -23,6 +23,20 @@ const SONS = (() => {
   // zone réellement choisie dans la banque : le sample sélectionné s'il sonne, sinon le premier sample plein
   const zoneSel = (i, B) => { const si = (ETAT.kit.v[i].p.smp | 0), z = B && B.zones[si]; return z && z.smp >= 0 ? si : (B && B.zones ? B.zones.findIndex((x) => x && x.smp >= 0) : -1); };
   let sliceBusy = false;
+  // [DÉCOUPE AUTO] demande OUI / NON dans une bulle ; fermer par la croix vaut NON.
+  function askPop(titre, texte) {
+    return new Promise((res) => {
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; res(v); };
+      UI.pop(null, (p) => {
+        p.classList.add('wide');
+        p.append(UI.h('div', { class: 'pop-t' }, titre), UI.h('div', { class: 'pop-v' }, texte),
+          UI.h('div', { class: 'pop-row' },
+            UI.pbtn('OUI, RECADRER', () => { fin(true); UI.closePop(); }, 'warn'),
+            UI.pbtn('NON, ANNULER', () => { fin(false); UI.closePop(); })));
+      }, { onClose: () => fin(false) });
+    });
+  }
 
   // ---------- choisir un preset dans une SoundFont ----------
   function presetPicker(list, name) {
@@ -76,11 +90,35 @@ const SONS = (() => {
       await PADS.ensure();
       const pb = PADS.banks, srcIdx = pb.findIndex((x) => x && x.id === B.id);
       const es = ST.ech && typeof ST.ech === 'object' ? ST.ech : null;
-      const target = srcIdx >= 0 ? srcIdx : es ? Math.max(0, Math.min(3, es.bank | 0)) : 0, dst = pb[target];
+      // [DÉCOUPE] la première slice part toujours de la première case de la matrice (banque A, pad 1),
+      // donc de DO2 sur le clavier : on ne la décale plus sur le pad source ni sur la banque courante.
+      const target = 0, dst = pb[target];
       if (!dst) throw new Error('banque de pads indisponible');
-      const start = srcIdx === target ? zi : 0, suite = [];
+      const start = 0, suite = [];
       for (let k = 1; k < 4; k++) { const X = pb[(target + k) % 4]; if (X && X !== dst) suite.push(X); }
       const v = decoupe(), mode = v === 'auto' ? 'attaques' : 'grille', n = v === 'auto' ? 64 : v;
+      // [DÉCOUPE AUTO > 64] ne pas tronquer en silence : proposer de recadrer le sample dans la page PADS.
+      if (v === 'auto' && typeof SMP.autoCuts === 'function') {
+        const maxSlices = Math.max(1, 64 - start);
+        const cuts = SMP.autoCuts(B, zi, maxSlices + 1);
+        if (cuts.length > maxSlices) {
+          const oui = await askPop('SAMPLE TROP LONG',
+            'Ce sample dépasse la capacité de la page PADS (' + maxSlices + ' slices, 64 au maximum) : la découpe automatique ne peut pas tout garder. Voulez-vous le recadrer dans le sample sur la page PADS ?');
+          if (oui) {
+            let bi = srcIdx, kk = zi;
+            if (bi < 0) {
+              try { await SMP.padSet(dst, start, B.samples[z.smp].buf, z.n); bi = target; kk = start; } catch (e) { bi = -1; }
+            }
+            if (bi >= 0) {
+              const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : (ST.ech = {});
+              e.bank = bi; e.sel = bi * 16 + kk; e.vue = 1; if (i >= 4) e.track = i;
+              CTRL.saveSoon();
+              try { UI.show('sampler'); } catch (e) { /* rien */ }
+            }
+          }
+          return;   // découpe annulée, avec ou sans ouverture du recadrage
+        }
+      }
       const c = await SMP.padSliceTo(B, zi, mode, n, dst, start, suite, true);
       if (!c) { setClavier(i, 1, null); return; }
       if (ETAT.kit.v[i].type !== 'sample') TB.setType(i, 'sample');

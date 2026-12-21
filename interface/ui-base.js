@@ -273,7 +273,7 @@ const UI = (() => {
       down: () => CTRL.fire('shift', true),
       up: () => CTRL.fire('shift', false),
       id: 'shift',
-      tip: 'SHIFT · TENIR : la touche s’allume seulement pendant l’appui (▶ = métronome, ↶ = rétablir, les flèches = rangée S de la page). Relâcher pour sortir.\nSHIFT + onglet CLAVIER : met le SMC en mode CLAVIER (les boutons jouent les notes) sans changer l’écran ; refaire la combinaison rend au SMC la page affichée.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : cette touche le remplace à l’écran, et la flèche ▶ du SMC (note 99) fait la même chose, le temps de l’appui.'
+      tip: 'SHIFT · TENIR : la touche s’allume seulement pendant l’appui (▶ = métronome, ↶ = rétablir, les flèches = rangée S de la page ou vos raccourcis SHIFT définis dans RÉGLAGES › MAPPING). Relâcher pour sortir.\nSHIFT + onglet CLAVIER : met le SMC en mode CLAVIER (les boutons jouent les notes) sans changer l’écran ; refaire la combinaison rend au SMC la page affichée.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : cette touche le remplace à l’écran, et la flèche ▶ du SMC (note 99) fait la même chose, le temps de l’appui.'
     });
     // la liste des combinaisons, affichée tant que SHIFT est tenu (même panneau que l'ancien menu SHIFT)
     const shHint = h('div', { class: 'shift-pop lcd', role: 'status', 'aria-hidden': 'true' },
@@ -733,8 +733,10 @@ const UI = (() => {
     if (typeof CRT !== 'undefined') CRT.apply();   // style d'écran CRT 80 (calques posés sur l'écran d'édition)
     ST.layer = 'mix'; ST.shift = 0; ST.recHold = 0; ST.learnMode = false;
     if (ST.metro) TB.metro.set(ST.metro);
+    // [MAPPING SMC] pages perso (nom, vue, NORMAL / SHIFT) appliquées AVANT PAGES.init() : actives au redémarrage.
+    if (typeof MAPPING !== 'undefined' && MAPPING.boot) MAPPING.boot();
     PAGES.init();   // la page d'avant, son écran et ce que font les boutons du SMC
-    if (typeof ROLE !== 'undefined') ROLE.boot();   // [RÔLES] pages, boutons et écran de départ de cet iPad
+    if (typeof ROLE !== 'undefined') ROLE.boot().then(() => { if (typeof MAPPING !== 'undefined' && MAPPING.afterBoot) MAPPING.afterBoot(); });   // [RÔLES] page de départ du rôle, puis page enregistrée dans MAPPING
     if (typeof MODULES !== 'undefined' && MODULES.mesureAuto) MODULES.mesureAuto();   // [NIVEAU] mesure de l'iPad, une fois, sans son
     fit();
     // [ROTATION] ui-rotation.js regroupe la rafale de « resize » d'iOS et applique portrait / paysage (UI.fit reste le filet)

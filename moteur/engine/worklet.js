@@ -1405,10 +1405,12 @@ class TBDeck extends AudioWorkletProcessor{
   this.bpm=0;this.b0=0;this.mult=1;this.syncOn=0;this.refBpm=0;this.refT0=0;this.refRun=0;this.phC=0;this.tcs=0;this.dq=0;
   // [TIME STRETCH] grains lus à vitesse 1 (hauteur conservée) pendant que le transport avance à la vitesse demandée
   this.stretch=0;this.gN=1024;this.g0={c:0,r:0};this.g1={c:0,r:0};
+  // [TAMBOUR VINYLE] anneau stéréo du mix TAMBOUR (entrée 1) relu à la vitesse du vinyle
+  this.tam=0;this.tL=null;this.tR=null;this.tN=0;this.tw=0;this.trp=0;this.tlag=512;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;
   this.port.onmessage=(e)=>{const m=e.data;
    if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
-   else if(m.y==='set'){const st=this.stretch;Object.assign(this,m.o);if(st!==this.stretch)this.gReset(this.pos);if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
+   else if(m.y==='set'){const st=this.stretch,wt=this.tam;Object.assign(this,m.o);if(st!==this.stretch)this.gReset(this.pos);if(this.tam&&!wt)this.tInit();if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
    // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
@@ -1430,6 +1432,10 @@ class TBDeck extends AudioWorkletProcessor{
    if(q<0||q>n-2)return 0;const i0=q|0,f=q-i0;return X[i0]+(X[i0+1<n?i0+1:i0]-X[i0])*f;}
   // aligne le départ d'un grain sur la phase du grain sortant (WSOLA simplifié, ±128 échantillons)
   gAlign(X,q,ref,lp,n){let best=q,bv=-1e30;for(let d=-128;d<=128;d++){const c=q+d;let s=0;for(let k=0;k<64;k++)s+=this.gRead(X,c+k,lp,n)*this.gRead(X,ref+k,lp,n);if(s>bv){bv=s;best=c;}}return best;}
+  // [TAMBOUR VINYLE] anneau stéréo (2 × 2^19 échantillons ≈ 11 s à 48 kHz) écrit avec le mix TAMBOUR, relu par la tête du vinyle.
+  // tlag = avance du direct sur la tête de lecture : c'est la marge pour pousser le disque vers l'avant sans dépasser le présent.
+  tInit(){if(!this.tL){this.tN=1<<19;this.tL=new Float32Array(this.tN);this.tR=new Float32Array(this.tN);}this.tw=0;this.trp=0;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;this.tlag=Math.max(64,Math.round(SR*.12));}
+  tRead(X,p){const i=Math.floor(p),f=p-i,M=this.tN-1,a=X[i&M],b=X[(i+1)&M];return a+(b-a)*f;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
  // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
  // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
@@ -1453,6 +1459,9 @@ class TBDeck extends AudioWorkletProcessor{
   if(this.ist&&this.still>SR*.15&&m>0)this.obs=Math.round(SR*.015);
   this.still=0;if(a>.85&&a<1.2)this.lr+=2e-5*(a-this.lr);return m;}
  process(ins,outs){const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
+  // [TAMBOUR VINYLE] entrée 1 = mix TAMBOUR en direct : on l'écrit dans l'anneau AVANT de relire (le direct reste la référence).
+  const IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]);let TW=0;
+  if(this.tam){if(!this.tL)this.tInit();TW=this.tw;if(TW===0)this.trp=-this.tlag;const TM=this.tN-1;for(let j=0;j<N;j++){const q=(TW+j)&TM;this.tL[q]=at?at[j]:0;this.tR[q]=bt?bt[j]:0;}this.tw=TW+N;}
   const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL,kx=1-Math.exp(-1/(SR*.012)),xg=currentTime-this.xt<.2?this.xv:0;
   const ka=1-Math.exp(-1/(SR*(this.play?.12:.22))),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),rs=this.sr/SR,w=2*Math.PI*this.f0/SR;
   // [PLL] recalage de phase sans sauter la position : la vitesse est assouplie (±8 %). Tout est calculé UNE fois par bloc (aucun exp
@@ -1497,8 +1506,33 @@ class TBDeck extends AudioWorkletProcessor{
    // VINYLE sans entrée (débranchée) : la platine est à l'arrêt, sans glisser
    else if(this.src===1){this.mot=0;this.tc=0;sp=0;}
    else{this.mot+=ka*((this.play?this.rate:0)-this.mot);sp=this.mot*this.corr;}
+   // [TAMBOUR VINYLE] vitesse brute du sillon (sans lissage « démarrage/arrêt instantané » des morceaux) : un ralenti à 50 %
+   // reste audible, et le plateau qui s'arrête ralentit naturellement jusqu'au silence.
+   if(this.tam)sp=this.tc*this.corr;
    // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
    sp*=pMul;
+    // [TAMBOUR VINYLE] lecture de l'anneau à la vitesse sp du vinyle ; ref = « direct » décalé de tlag, cible de verrouillage.
+    if(this.tam&&this.tL){const N0=this.tN,Lg=this.tlag,ref=TW+j-Lg,cap=TW+N-2,oldest=TW-N0+2;
+     // plateau arrêté : silence ; après un arrêt un peu long, le prochain mouvement repart directement sur le direct
+     if(Math.abs(sp)<.02){this.tstill++;this.tlock=0;}else this.tstill=0;
+     if(this.tstill>SR*.12)this.twait=1;
+     if(this.twait&&Math.abs(sp)>.05){this.twait=0;this.tlock=0;this.tfade=0;this.tclip=0;this.trp=ref;}
+     // le disque ralentit après une poussée à fond : on quitte le verrou du direct
+     if(this.tclip&&sp<1.01){this.tclip=0;this.tlock=0;this.tfade=0;this.trp=ref;}   // le disque est relâché : le verrou du direct se libère
+     // vitesse normale et stable : on raccroche le direct par un fondu court (après un scratch, un freinage, une poussée)
+     if(Math.abs(sp-1)<.045)this.tlock++;else{this.tlock=0;if(Math.abs(sp-1)>.09)this.tfade=0;}
+     let old=this.trp;if(old>cap)old=cap;if(old<oldest)old=oldest;
+     // poussée vers l'avant : on ne peut pas dépasser le direct -> dès que la tête l'atteint, on la verrouille sur le direct
+     if(!this.tclip&&sp>1&&old>=cap-1){this.tclip=1;if(this.tfade<=0)this.tfade0=this.tfade=Math.max(32,Math.round(SR*.012));old=cap;}
+     let y0,y1;
+     if(this.tclip){const w=this.tfade>0?this.tfade/this.tfade0:0;y0=this.tRead(this.tL,old)*w+this.tRead(this.tL,ref)*(1-w);y1=this.tRead(this.tR,old)*w+this.tRead(this.tR,ref)*(1-w);if(this.tfade>0)this.tfade--;this.trp=ref;}
+     else if(this.tfade>0||(this.tlock>SR*.10&&Math.abs(old-ref)>24)){
+      if(this.tfade<=0){this.tfade0=this.tfade=Math.max(32,Math.round(SR*.012));this.tlock=0;}
+      const w=this.tfade/this.tfade0;y0=this.tRead(this.tL,old)*w+this.tRead(this.tL,ref)*(1-w);y1=this.tRead(this.tR,old)*w+this.tRead(this.tR,ref)*(1-w);
+      this.tfade--;if(this.tfade<=0)this.trp=ref+1;else this.trp=old+sp;}
+     else{y0=this.tRead(this.tL,old);y1=this.tRead(this.tR,old);this.trp=old+sp;}
+     const ag=Math.min(1,Math.abs(sp)*40);   // vitesse nulle (plateau arrêté) : silence, fondu rapide autour de zéro (aucun maintien continu)
+     this.sp=sp;oL[j]=y0*this.vol*ag;oR[j]=y1*this.vol*ag;continue;}
     let y0=0,y1=0;
     if(L&&n>3){let p=this.pos;
      // boucle : la tête revient au début (en avant) ou à la fin (en arrière)
@@ -1520,7 +1554,7 @@ class TBDeck extends AudioWorkletProcessor{
       xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
      this.pos=p+sp*rs;}
    oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
-  if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC});}
+   if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:this.tam,tclip:this.tclip?1:0,toff:this.tam?this.trp-(this.tw-1-this.tlag):0});}
   return true;}}
 registerProcessor('tb-deck',TBDeck);
 

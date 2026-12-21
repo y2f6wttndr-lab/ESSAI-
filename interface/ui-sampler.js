@@ -125,7 +125,7 @@ const SAMPLER = (() => {
   const MELO = (m) => m === 'gamme' || m === 'accord' || m === 'arpege';
   function hit(g, on, vel) {
     const e = E(), b = g >> 4, k = g & 15, i = e.track;
-    if (on) { e.sel = g; CTRL.saveSoon(); }
+    if (on) { e.sel = g; ST.page = 0; ST.fxMode = 0; ST.seqPots = 0; CTRL.emit('state', 'page'); CTRL.saveSoon(); }
     const sl = sliceMode();
     if (!TB.ctx) return;
     if (!sl && !banks()[b]) return;
@@ -335,6 +335,7 @@ const SAMPLER = (() => {
       n: () => 8,
       etat: (k) => { const s = sliceState(); return { plein: k < s.count, sel: k === s.slice, joue: false, nom: String(k + 1) }; },
       down: (k) => { const s = sliceState(); if (k >= s.count) return; const i = E().track, kv = kvT(); TB.setParam(i, 'slice', k);
+        ST.page = 0; ST.fxMode = 0; ST.seqPots = 0; CTRL.emit('state', 'page');
         // [TRANCHES] toucher une tranche la joue (clavier chromatique depuis DO2 : DO2 + n° de tranche) ;
         // même geste pour l'ancien module SAMPLER SLICE (type 'slice'), qui garde ses projets.
         if (kv && (kv.type === 'sample' || kv.type === 'slice')) { const nt = (kv.type === 'sample' ? SMP.PADN : (kv.root | 0)) + k; try { TB.noteOn(i, nt, 0.9); setTimeout(() => { try { TB.noteOff(i, nt); } catch (e) { /* rien */ } }, 70); } catch (e) { /* rien */ } }
@@ -432,6 +433,7 @@ const SAMPLER = (() => {
       { n: 'RACINE AUTO', id: 'ech:outil:racine', tap: (b) => outils.racine(b) }, { n: 'RECADRER', id: 'ech:outil:recadrer', tap: (b) => outils.recadrer(b) },
       { n: 'ÉTIRER…', id: 'ech:outil:etirer', tap: (b) => outils.etirer(b) }, { n: 'À L’ENVERS', id: 'ech:outil:envers', tap: (b) => outils.envers(b), on: () => { const z = Zsel(); return !!(z && z.rev); } },
       { n: 'AU CLAVIER', id: 'ech:outil:clavier', tap: (b) => outils.clavier(b), on: () => { const kv = kvT(); return linkedTo(E().sel >> 4) && (kv.p.map | 0) === 0; } },
+      { n: 'CROP GÉNÉRAL', id: 'ech:outil:cropall', tap: (b) => outils.cropall(b) },
       { n: 'EFFACER', id: 'ech:outil:effacer', tap: (b) => outils.effacer(b) }, { n: 'VERS LE MOTIF', id: 'ech:outil:motif', tap: (b) => outils.motif(b) },
       { n: 'ANCIEN ÉCRAN', tap: () => UI.show('pads') }
     ]);
@@ -452,6 +454,12 @@ const SAMPLER = (() => {
       normaliser: async () => { if (!need()) return; const g = await SMP.padNormalize(Bsel(), sel()); toast('PAD ' + nomPad() + ' · GAIN ' + Math.round(g * 100) + ' %'); },
       racine: async () => { if (!need()) return; const r = await SMP.padDetectRoot(Bsel(), sel()); toast(r ? 'PAD ' + nomPad() + ' · RACINE ' + nomN(r.note) : 'PAD ' + nomPad() + ' · PAS DE HAUTEUR DÉTECTÉE'); },
       recadrer: async () => { if (!need()) return; await SMP.padCrop(Bsel(), sel()); o1.redraw(); o3.redraw(); toast('PAD ' + nomPad() + ' RECADRÉ'); },
+      // [CROP GÉNÉRAL] applique les DÉBUT / FIN de toutes les slices du même son (banques A à D) en une fois
+      cropall: async () => {
+        const z = Zsel(), B = Bsel(); if (!z || !(z.smp >= 0) || !B || typeof SMP.padCropMany !== 'function') return;
+        const ref = B.samples[z.smp]; if (!ref) return;
+        await SMP.padCropMany(banks(), ref); o1.redraw(); o3.redraw();
+      },
       envers: () => { const z = Zsel(); if (!z) return; z.rev = z.rev ? 0 : 1; save(); toast('PAD ' + nomPad() + (z.rev ? ' À L’ENVERS' : ' À L’ENDROIT')); },
       clavier: () => { const b = E().sel >> 4, i = E().track; if (!linkedTo(b)) link(b, true); const one = (ETAT.kit.v[i].p.map | 0) === 1; TB.setParam(i, 'map', one ? 0 : 1); if (one) TB.setParam(i, 'smp', sel()); TB.save(); UI.kitRev++;
         toast(one ? 'T' + (i + 1) + ' JOUE LE PAD ' + nomPad() + ' À TOUTES LES HAUTEURS' : 'T' + (i + 1) + ' JOUE LES 16 PADS'); },
@@ -526,6 +534,7 @@ const SAMPLER = (() => {
           pbtn('DÉCOUPER…', () => outils.decouper(anchor)),
           pbtn('NORMALISER', async () => { if (!need()) return; UI.closePop(); await outils.normaliser(); o1.redraw(); o3.redraw(); }),
           pbtn('CROP SAMPLE', async () => { if (!need()) return; UI.closePop(); await outils.recadrer(); }),
+          pbtn('CROP GÉNÉRAL', async () => { if (!need()) return; UI.closePop(); await outils.cropall(); }),
           pbtn('RÉGLAGES', () => { UI.closePop(); CTRL.fire('ech:vue:2'); }), pbtn('EFFACER', () => { UI.closePop(); outils.effacer(); })));
       });
     }

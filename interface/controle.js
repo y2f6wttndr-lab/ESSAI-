@@ -221,7 +221,7 @@ const CTRL = (() => {
       const r = resolve(id); if (!r) return '—';
       if (r.kind === 'act') return actLabel(r);
       const m = meta(r); if (!m) return '—';
-      return (r.kind === 'p' || r.kind === 'mc' ? 'T' + (r.i + 1) + ' ' + TB.NAMES[r.i] + ' · ' : '') + m.lbl;
+      return (r.kind === 'p' || r.kind === 'mc' || r.kind === 'm' ? 'T' + (r.i + 1) + ' ' + TB.NAMES[r.i] + ' · ' : '') + m.lbl;
     },
     reset(id) { const r = resolve(id); if (!r || r.kind === 'act') return; let d = defaultOf(r); if (d == null) { const m = meta(r); d = m && m.def; } if (d == null) return; setV(r, d); emit('value', id); commitSoon(); },
     gestureEnd() { if (typeof AUTO !== 'undefined') AUTO.release(); commitSoon(80); },
@@ -279,7 +279,7 @@ const CTRL = (() => {
     if (on === false) {
       if (r.name === 'trig') release(i);
       else if (r.name === 'recv') { ST.recHold = 0; if (typeof AUTO !== 'undefined') AUTO.endRec(); emit('state', id); }
-      else if (r.name === 'shift') { ST.shift = 0; emit('state', id); }
+      else if (r.name === 'shift') { ST.shift = 0; emit('state', id); if (typeof MIDI !== 'undefined' && MIDI.syncLeds) MIDI.syncLeds(); }
       else if (r.name === 'pfx' && typeof PFXC !== 'undefined') { PFXC.release(Math.max(0, Math.min(15, +r.arg | 0))); emit('state', id); }
       else if (r.name === 'djpad') TB.dj.pad(+r.arg | 0, +r.arg2 | 0, false);   // [DJ] ROLL : relâcher le pad reprend la lecture
       else if (r.name === 'djnudge') TB.dj.bend(+r.arg | 0, 0);   // [GRILLE] ◀ / ▶ relâchés : la platine reprend sa vitesse
@@ -292,7 +292,7 @@ const CTRL = (() => {
       // [SHIFT] la touche ne RESTE PLUS allumée : elle est allumée UNIQUEMENT PENDANT L'APPUI (momentané).
       // « toggle » (touche écran relâchée en fin d'appui, ou flèche ▶ du SMC pressée) devient momentané ;
       // un appui sans relâché (true) allume, le relâchement (false, plus haut) éteint.
-      case 'shift': ST.shift = (on === 'toggle' || on === true || on === 1) ? 1 : 0; break;
+      case 'shift': ST.shift = (on === 'toggle' || on === true || on === 1) ? 1 : 0; if (typeof MIDI !== 'undefined' && MIDI.syncLeds) MIDI.syncLeds(); break;
       case 'tab': if (typeof UI !== 'undefined') UI.show(r.arg); break;
       case 'edit': select(i); ST.fxMode = 0; ST.page = 0; if (ST.tab === 'reglages' && typeof UI !== 'undefined') UI.show('pistes'); break;
       case 'trkfx': { const was = ST.fxMode === 2 && ST.sel === i; select(i); ST.fxMode = was ? 0 : 2; ST.page = 0; if (!was && typeof UI !== 'undefined') UI.toast('EFFETS DE LA PISTE T' + (i + 1) + ' ' + TB.NAMES[i] + ' · LES 8 MOLETTES LES RÈGLENT'); break; }

@@ -1,0 +1,29 @@
+{
+  "format": "tambour5-smc-mapping",
+  "version": 1,
+  "date": "2026-12-21T13:38:18.866Z",
+  "pages": {
+    "mix": {
+      "vue": "pistes"
+    },
+    "edit": {
+      "vue": "clavier"
+    }
+  },
+  "controls": {
+    "tr_rew": {
+      "type": "note",
+      "ch": 1,
+      "num": 91,
+      "nom": "⏪",
+      "cible": "pg:mix"
+    },
+    "tr_ff": {
+      "type": "pc",
+      "ch": 1,
+      "num": 92,
+      "nom": "⏩CLK",
+      "cible": "pg:clav"
+    }
+  }
+}

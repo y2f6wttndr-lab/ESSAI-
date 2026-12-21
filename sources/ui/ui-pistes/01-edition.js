@@ -2,7 +2,8 @@
   function buildEdit() {
     const chip = h('button', { class: 'chip solid' }, 'ÉDITION');
     const pageL = h('button', { class: 'chip-a', 'aria-label': 'Page précédente' }, '◀'), pageR = h('button', { class: 'chip-a', 'aria-label': 'Page suivante' }, '▶');
-    const pageT = h('span', { class: 'lcdt' }, 'PAGE 1 / 3');
+    // [MOLETTES] le libellé de page est un simple affichage : seuls les flèches ◀ ▶ changent de page.
+    const pageT = h('span', { class: 'lcdt', style: 'cursor:default' }, 'PAGE 1 / 3');
     const pageCtl = h('div', { class: 'ed-pg' }, pageL, pageT, pageR);
     const fx = h('button', { class: 'chip', 'aria-label': 'Effets globaux (delay, réverb, master)' }, 'GLOBAL'), tfx = h('button', { class: 'chip', 'aria-label': 'Effets de la piste' }, 'FX');
     // une seule image : le son (calque du fond) et, par-dessus, la courbe de la page et ses poignées (calque du haut, transparent)
@@ -349,23 +350,20 @@
       const v = Math.round(TB.S.bpm) + ' BPM'; if (bpmT.textContent !== v) bpmT.textContent = v;
     }
     // [RÉGLAGES DU SON] les huit potentiomètres montrent les pages du SON de la piste choisie : on revient au son
-    // (pas aux effets), à la matrice MOTIF (SEQ, CHAÎNE et COUCHES prennent les molettes pour leurs propres pages),
-    // page 1, et on referme la dalle SONS si elle était ouverte (c'est elle qui masquait les molettes).
-    // [PETIT GRAPH] appelée avec force depuis le graphique d'une tranche : les 8 potentiomètres repassent
-    // TOUJOURS aux paramètres du son de la piste choisie, même en MOTIF / SEQ / CHAÎNE ou en EFFETS.
-    function reglagesSon(force) {
+    // (pas aux effets), page 1, et on referme la dalle SONS si elle était ouverte (c'est elle qui masquait les molettes).
+    // Le chip du son comme le petit graph d'une tranche rendent TOUJOURS les 8 molettes au son, même en
+    // MOTIF / SEQ / CHAÎNE (le bouton MOTIF, lui, les rend au séquenceur).
+    function reglagesSon() {
       closeSons();
       const i = ST.sel, gm = ST.edGrid | 0;
-      // [MATRICE] en MOTIF (molettes séquence), SEQ et CHAÎNE, les potentiomètres gardent les réglages de la matrice :
-      // cliquer sur le chip du son ne doit pas les rendre au son dans ces modes-là.
-      if (force || (gm !== 0 && gm !== 1 && gm !== 3)) ST.seqPots = 0;   // [MOTIF] le chip du son rend les molettes au son (le bouton MOTIF les rend au séquenceur)
+      ST.seqPots = 0;   // [MOTIF] le chip du son rend toujours les molettes au son ; le bouton MOTIF les rend au séquenceur
       ST.fxMode = 0;
       if (gm === 4) { ST.edGrid = 0; ST.edLay = 0; patPage = 0; }
       ST.page = 0;
       if (typeof PAGES !== 'undefined') PAGES.go('edit');
       patT.textContent = GM[ST.edGrid | 0] || 'MOTIF'; patSig = '';
       CTRL.emit('state', 'page'); relabel();
-      toast(!force && gm === 0 && ST.seqPots ? 'RÉGLAGES DU SÉQUENCEUR · T' + (i + 1) : !force && gm === 1 ? 'RÉGLAGES SEQ · T' + (i + 1) : !force && gm === 3 ? 'RÉGLAGES CHAÎNE · T' + (i + 1) : 'RÉGLAGES DU SON · T' + (i + 1) + ' ' + TB.NAMES[i]);
+      toast('RÉGLAGES DU SON · T' + (i + 1) + ' ' + TB.NAMES[i]);
     }
     // chip du TYPE DE SON (au-dessus du graph) : appui court = les réglages des 8 molettes, appui long = le choix du son
     chip._tip = 'APPUI COURT : LES RÉGLAGES DU SON (LES 8 MOLETTES) · APPUI LONG : LE CHOIX DU SON (MOTEUR, BANQUE, PRESETS, STYLE)';
@@ -401,7 +399,6 @@
     } });
     press(pageL, { tap: () => CTRL.fire('page:-1') });
     press(pageR, { tap: () => CTRL.fire('page:+1') });
-    press(pageT, { tap: () => CTRL.fire('page:+1') });
     press(fx, { tap: () => CTRL.fire('fxmode') });
     press(tfx, { tap: () => CTRL.fire('trkfx:sel') });
     const sx = scope.getContext('2d'), ex = env.getContext('2d');
