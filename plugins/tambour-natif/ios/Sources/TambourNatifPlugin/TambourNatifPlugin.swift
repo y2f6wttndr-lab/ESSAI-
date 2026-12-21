@@ -829,7 +829,6 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         if !sortieIpadForcee && !sortieIpadEssai { try? av.overrideOutputAudioPort(.none) }
         guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return true }
         if av.preferredInput?.uid != usb.uid { try? av.setPreferredInput(usb) }
-        try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
         // Si iOS a choisi le périphérique USB comme SORTIE, aucun son ne sort de l'iPad. AVAudioSession n'a pas de
         // setPreferredOutput : on tente la seule commande publique (override speaker), puis on VÉRIFIE la route.
         // Si l'entrée USB n'est pas conservée (iOS prend le micro intégré), on rend la main à l'entrée USB sans forcer.
@@ -1183,7 +1182,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func tcOpen() throws -> [String: Any] {
         tcClose()
-        sortieIpadForcee = false; sortieIpadEssai = false; sortieIpadRefusee = false   // nouvelle ouverture : refaire l'essai
+        // Un refus d'iOS (override speaker qui prend le micro intégré) reste acquis jusqu'à tcStop : sinon chaque
+        // redémarrage du moteur relançait l'essai en boucle et la sortie ne se stabilisait jamais.
+        sortieIpadForcee = false; sortieIpadEssai = false
         desarmMicro()   // [FREDONNE] le vinyle est prioritaire : on lâche le verrou du micro
         micExterne = false
         tcLastStart = Date()

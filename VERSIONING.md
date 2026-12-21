@@ -2794,3 +2794,113 @@ Or WebKit (navigator.audioSession / reprise du contexte) peut reposer `playAndRe
 - Mode opératoire du test iPad : brancher la platine en USB, choisir TAMBOUR VINYLE, appuyer sur ▶ pour lancer
   TAMBOUR. Dans la bulle ENTRÉE, la ligne doit indiquer une SORTIE casque / haut-parleur intégré (ou
   « SORTIE IPAD FORCÉE »). Si elle affiche « iOS REFUSE… », communiquer la ligne `iOS · ENTRÉE … · SORTIE …`.
+
+## 60. TAMBOUR VINYLE · SCRATCH · FREEZE — ENREGISTRER LES MOTIFS SUR LES PADS BAS (2026-12-22)
+
+Dans le mode DJ, source TAMBOUR VINYLE, mode de pads SCRATCH, les 16 pads deviennent un graveur de motifs :
+
+- **Pads 1–8 (haut, indices 0–7)** : cocher les pistes T1–T8 à graver. Toutes peuvent être cochées ; on peut
+  encore ajouter ou retirer une piste tant que FREEZE est seulement armé (pas après le déclenchement).
+- **SHIFT + SCRATCH** arme/désarme FREEZE. Le libellé du bouton SCRATCH devient **FREEZE**, clignotant
+  (animation `recblink`). Un appui simple sur FREEZE armé déclenche la capture ; SHIFT+SCRATCH la désarme.
+- **Départ de la capture** : au prochain **début du song**, c.-à-d. le prochain début de cycle du pattern ancré
+  sur `master.c0` (`cycle = 16 × ceil(longueur max des pistes / 16)`, même calcul que `launchAt`). On n’enregistre
+  donc jamais au milieu d’une mesure/du cycle.
+- **Contenu enregistré** : pour chaque piste cochée, **son motif** (T.len borné au nombre de pas du motif) est
+  capturé au format **WAV brut** (stéréo, fréquence du contexte) par un enregistreur `tb-rec` branché sur
+  `G.V[i].inp`, c’est-à-dire **avant le routage de la piste**. Un `AudioBuffer` et un vrai Blob `audio/wav`
+  (en-tête RIFF) sont gardés pour chaque clip.
+- **Affectation** : à la fin de la capture, chaque clip est placé sur le **pad bas correspondant** :
+  T1 → pad 9 (indice 8), …, T8 → pad 16 (indice 15). Les autres pistes restent vides (affichées « — »).
+  FREEZE se désarme et le bouton redevient SCRATCH.
+- **Réécoute par le routage** : toucher un pad bas qui porte un clip le sélectionne (il clignote) et le clip est
+  réinjecté dans **`G.V[j].inp`**, donc il traverse toute la tranche (drive, filtre, effets, pan, niveau…)
+  avant d’arriver au mix master et à l’anneau du vinyle. On peut enregistrer les huit pistes puis ne sélectionner
+  que les pads batterie à scratcher. La sélection peut être multiple (tous les clips choisis sont relus ensemble,
+  redémarrés alignés au même instant) ; retoucher un pad le désélectionne.
+- **Piste du séquenceur muette, moteur vivant** : pendant qu’un clip de la piste j est sélectionné,
+  `SEQ_FREEZE_MUTE` (masque binaire lu par `stepTrack` et par l’arpège) empêche le séquenceur de déclencher les
+  événements de la piste j ; les voix déjà en cours de cette piste sont coupées à la sélection. Mais `r.tick`,
+  `master.next`, les pas des autres pistes et l’horloge continuent d’avancer. Désélectionner rend la piste live
+  immédiatement disponible au pas courant. Quitter SCRATCH ou TAMBOUR VINYLE arrête les clips et rend la main aux
+  pistes live.
+- **API** : `TB.dj.freeze.arm(k)`, `.start(k)`, `.pad(k,i)`, `.state(k)`, `.stop(k, bool)`, `.clear(k)` ; diagnostic
+  `.mute` (masque courant) et `.ticks` (compteurs des pistes). Le détail est aussi dans `TB.dj.freeze.state(k)`
+  (`sel, arm, rec, clips, pick, players, pending, mask, t0`).
+
+### 60.1 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/moteur/26-module-dj.js` | état `fz` par platine, `djFz*` (arm, start, pad, mute, stop, clear, capture `tb-rec`, lecteurs bouclés), hooks dans `djPadT`, `djPadMode`, `djSrc`, `djTick` |
+| `sources/moteur/09-sequenceur.js`, `sources/moteur/21-arpegiateur.js` | masque `SEQ_FREEZE_MUTE` : piste ignorée dans `stepTrack` et dans les notes d’arpège, sans arrêter les compteurs |
+| `sources/moteur/33-api-publique.js` | section `TB.dj.freeze` |
+| `interface/ui-dj.js` | 16 pads SCRATCH en TAMBOUR VINYLE (haut T1–T8 à cocher, bas = clips WAV, clignotement, « — » vide), bouton SCRATCH → FREEZE clignotant via SHIFT, textes d’état |
+| `moteur/moteur.js` | reconstruit (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`, ignoré par Git) |
+
+### 60.2 Vérification faite ici (Windows, Chrome visible sur l’écran 2, un seul onglet, sans headless)
+
+Harnais de test servi par `scripts/servir.js` et exécuté dans la fenêtre Chrome visible (33 assertions) :
+**33 / 33 OK**.
+
+| Contrôle | Résultat |
+|---|---|
+| Pads haut = pistes, sélection T1/T5 (17), ajout/retrait de T8 pendant l’armement | OK |
+| SHIFT+SCRATCH armé : bouton SCRATCH devient FREEZE clignotant, 16 pads dont haut T1–T8 et bas vides « — » | OK |
+| FREEZE : `rec=1`, 2 captures en attente ; fin après ~3 s ; `arm` revient à 0 ; bouton redevient SCRATCH | OK |
+| Date de capture | multiple exact de 16 pas par rapport au début du song (`q = 1,000`) |
+| Clips T1/T5 | WAV stéréo 48 000 Hz, 96 000 éch. (2,000 s = 16 pas), 384 044 octets avec en-tête `audio/wav` |
+| Affectation | clips sur les pads bas T1/T5 seulement, autres vides |
+| Sélection pad bas T1 | `pick=1`, lecteur bouclé présent sur la piste 1, signal vu sur la tranche (0,27) : le clip passe bien par le routage |
+| Masque des pistes | `SEQ_FREEZE_MUTE=1` pour T1, puis 17 pour T1+T5 ; les ticks T1 et T5 avancent pendant ce temps (57→61) |
+| Désélection T1 | `pick=16`, T5 reste masquée, le moteur continue ; pad sélectionné clignote (états false/true observés) |
+| `node --check` / `outils/assembler.js --check` / `outils/verifier.js` / `outils/tester.js` | OK, 13 suites réussies |
+
+Limite connue : la capture prend le motif courant de la piste (`T.len`) ; les chaînes de motifs (MOTIF › CHAÎNE) ne
+sont pas déroulées dans ce lot. Le timecode réel n’a pas été rejoué ici : le test valide le graveur, les clips,
+le routage et le masquage du séquenceur ; le scratch vinyle lui-même reste celui de TAMBOUR VINYLE (déjà vérifié §58).
+
+## 61. VINYLE SUR IPAD — LE TIMECODE ARRIVE MAIS LE SON NE SORT PLUS (2026-12-22)
+
+Symptôme signalé après le correctif de routage §59 : en source **VINYLE** sur un morceau chargé, le timecode USB
+est reçu et la position avance, mais **aucun son ne sort de l’iPad** ; repasser par VINYLE ne rétablit rien.
+Le décodeur et le morceau sont donc hors de cause : c’est le moteur de sortie Web Audio qui reste muet.
+
+### 61.1 Cause trouvée et corrections
+
+- **Contexte Web Audio non relancé sur la voie native.** Dans `djOpen`, l’écouteur `statechange` qui rappelle
+  `ctx.resume()` était installé **après** le `return` de la voie native `DJ.nat.start()` : sur iPad, cette voie
+  n’avait donc jamais ce guetteur. `tcOpen` pose `playAndRecord/measurement` puis l’essai de routage change la
+  route : iOS suspend/interrompt le moteur WebKit ; le timecode natif continue d’arriver, le morceau « joue »
+  (D.sp, position), mais le Web Audio reste `suspended/interrupted` et ne produit plus de son.
+  → guetteur installé **avant** le choix de la voie native ; après un succès de `nat.start()` on appelle
+  `ctx.resume()` immédiatement s’il n’est pas `running`, puis une seconde fois à +400 ms (fin des notifications
+  de route). Le même guetteur rattrape aussi une suspension ultérieure (changement de route, d’appareil).
+- **Boucle d’essai de sortie iPad.** `tcOpen()` remettait `sortieIpadRefusee = false` à chaque réouverture du
+  moteur. Or `configurerVinyle` tente `overrideOutputAudioPort(.speaker)` quand `deckOut()` voit la platine en
+  sortie ; si iOS reprend alors le micro intégré, le moteur redémarre, `tcOpen` efface le refus, l’essai repart :
+  la route ne se stabilisait jamais. → le refus reste acquis jusqu’à `tcStop` (seul endroit qui remet les trois
+  drapeaux à zéro). `setPreferredInputNumberOfChannels` n’est plus rappelé dans `configurerVinyle` (il reste posé
+  une fois dans `tcOpen`) pour ne pas provoquer de reconfiguration à chaque réévaluation.
+
+### 61.2 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/moteur/26-module-dj.js` | `_tbRes` (écouteur statechange → `ctx.resume`) installé avant la voie native ; `ctx.resume()` après `DJ.nat.start()` réussi + rappel à 400 ms |
+| `plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift` | `tcOpen` ne réarme plus `sortieIpadRefusee` ; suppression du `setPreferredInputNumberOfChannels` répété dans `configurerVinyle` |
+| `moteur/moteur.js` | reconstruit (`node outils/assembler.js`) |
+| `tambour-batterie.html` | reconstruit (`python outils/fichier-unique.py`, ignoré par Git) |
+
+### 61.3 Vérification faite ici (Windows, Chrome visible sur l’écran 2, un seul onglet, sans headless)
+
+| Contrôle | Résultat |
+|---|---|
+| Harnais « voie native » : faux `nat.start()` qui fait `ctx.suspend()` comme iOS | **6 / 6 OK** : le guetteur est installé avant l’appel, le contexte redevient `running` au retour de `nat.start`, puis après une suspension ultérieure |
+| Harnais « MORCEAU → VINYLE » avec un WAV 440 Hz chargé et timecode `ext` simulé | **4 / 4 OK** : MORCEAU RMS 0,176 ; VINYLE RMS 0,178, `sp=1, tc=1, src=1, tam=false` ; après passage par TAMBOUR VINYLE + SCRATCH + FREEZE armé puis retour VINYLE : son présent, `mute=0` |
+| `node outils/assembler.js --check`, `node --check moteur/moteur.js`, `node outils/verifier.js` | OK |
+| `node outils/tester.js` | 13 suites réussies |
+
+Le Swift n’est toujours pas compilable ici (pas de Xcode sous Windows) : à reconstruire en IPA et à confirmer sur
+l’iPad avec le timecode USB réel.

@@ -3,6 +3,9 @@
  */
 /* ============================ SÉQUENCEUR ============================ */
 const trk=Array.from({length:NV},()=>({tick:0,next:0,lk:null,cp:0,cs:0,cyc:0,con:0})),master={tick:0,next:0,c0:0,cyc:0};let timer=null,playing=0,auHook=null,muHook=null;
+// [FREEZE · TAMBOUR VINYLE] masque des pistes dont le clip est sélectionné sur les pads du bas. La piste est MUETTE
+// dans le séquenceur mais r.tick / master.next continuent d'avancer (le moteur ne s'arrête pas).
+let SEQ_FREEZE_MUTE=0;
 const base16=()=>60/S.bpm/4;
 const listeners=[];function emit(e){for(const f of listeners)try{f(e)}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-09-sequenceur', e); }}
 // [MOTIFS] longueur de la chaîne active (cases jusqu'au premier 0), 0 si la chaîne est coupée ou vide
@@ -23,7 +26,7 @@ function stepTrack(i,T,r){
  const pass=cn?r.cyc:Math.floor(r.tick/len);let t=r.next;if(r.tick%2==1)t+=S.pat.shuf*.5*dur;
  const st=steps[pos];emit({t,type:'pos',v:i,pos,d:dur,slot:sl,chain:cn?r.cp:-1});
  // [interface] courbes d'automation : le crochet programme les réglages des synthés dans le pas et rend les verrous des batteries
- const al=auHook?auHook(i,pos,t,dur):null,mh=muHook?muHook(i,pos):null,muted=(mh==null?T.mute:mh)||!actOK(i);
+ const al=auHook?auHook(i,pos,t,dur):null,mh=muHook?muHook(i,pos):null,muted=(mh==null?T.mute:mh)||!actOK(i)||!!((SEQ_FREEZE_MUTE>>i)&1);
  if(S.lay)layHits(i,pos,t,dur,pass,muted);
   if(st.on&&!muted){const tr=st.tr|0,[N,Dd]=ODDS[st.odds]||ODDS[0];const pr=PROBS[st.pr]==null?100:PROBS[st.pr];
   if(pass%Dd<N&&R()*100<pr){let vel=st.acc?1:.72;

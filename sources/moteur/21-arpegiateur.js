@@ -80,7 +80,7 @@ function arpSched(hz){for(let i=0;i<NV;i++){const A=ARPS[i];if(!A.run)continue;c
     // [ARPÈGE → MORPHING] la cible morphing laisse l'arpège JOUER ses notes en plus de faire varier A/B ;
     // les autres cibles de réglage (filtre, etc.) gardent l'ancien comportement : pas de notes, seulement la modulation.
     // arp:1 : l'interface écrit ces notes dans les pas quand l'enregistrement tourne (vélocité et durée comprises)
-    if(!dest||morphCible)for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
+    if((!dest||morphCible)&&!((SEQ_FREEZE_MUTE>>i)&1))for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
    A.k++;A.next+=d;}}}
 // réglages : TB.arp.set(i, { on, mode, rate, oct, gate, latch })
 function arpSet(i,o){const C=arpCfg(i);if(!o)return clone(C);
