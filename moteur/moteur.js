@@ -1892,15 +1892,15 @@ function djFzMute(){let m=0,b=0;for(let k=0;k<2;k++){const D=DJ.d[k];if(!D||!D.f
 let DJFZ_BUS=null,DJFZ_BUS_CIBLE=null,DJFZ_BUSMASK=-1,DJFZ_CUT=Array(8).fill(null);
 function djFzBusApply(mask){mask=mask&255;if(mask===DJFZ_BUSMASK)return;if(!G||!ctx)return;
  if(mask){if(!DJ.d[0].node)djNode(0);if(!DJFZ_BUS){DJFZ_BUS=ctx.createGain();DJFZ_BUS.gain.value=1;}
-  const vg=DJ.d[0].vg;if(vg&&DJFZ_BUS_CIBLE!==vg){try{if(DJFZ_BUS_CIBLE)DJFZ_BUS.disconnect(DJFZ_BUS_CIBLE);}catch(e){}try{DJFZ_BUS.connect(vg);DJFZ_BUS_CIBLE=vg;}catch(e){return;}}}
+  const vg=DJ.d[0].vg;if(vg&&DJFZ_BUS_CIBLE!==vg){try{if(DJFZ_BUS_CIBLE)DJFZ_BUS.disconnect(DJFZ_BUS_CIBLE);}catch(e){/* rien */}try{DJFZ_BUS.connect(vg);DJFZ_BUS_CIBLE=vg;}catch(e){return;}}}
  const liens=(G.moteur&&G.moteur.liens)||[];
  for(let j=0;j<8;j++){const want=!!((mask>>j)&1),has=!!DJFZ_CUT[j];
   if(want&&!has&&DJFZ_BUS){const L=liens.filter(l=>l&&l.de&&l.de.id==='t'+(j+1)&&(l.de.port==='out'||l.de.port==='fx'));
-   for(const l of L){try{l.audioDe.disconnect(l.audioVers);}catch(e){}}
-   try{G.V[j].dry.connect(DJFZ_BUS);G.V[j].wet.connect(DJFZ_BUS);}catch(e){}
+   for(const l of L){try{l.audioDe.disconnect(l.audioVers);}catch(e){/* rien */}}
+   try{G.V[j].dry.connect(DJFZ_BUS);G.V[j].wet.connect(DJFZ_BUS);}catch(e){/* rien */}
    DJFZ_CUT[j]=L;
-  }else if(!want&&has){try{G.V[j].dry.disconnect(DJFZ_BUS);G.V[j].wet.disconnect(DJFZ_BUS);}catch(e){}
-   for(const l of DJFZ_CUT[j]){try{l.audioDe.connect(l.audioVers);}catch(e){}}
+  }else if(!want&&has){try{G.V[j].dry.disconnect(DJFZ_BUS);G.V[j].wet.disconnect(DJFZ_BUS);}catch(e){/* rien */}
+   for(const l of DJFZ_CUT[j]){try{l.audioDe.connect(l.audioVers);}catch(e){/* rien */}}
    DJFZ_CUT[j]=null;}}
  DJFZ_BUSMASK=mask;try{djXf();}catch(e){/* rien */}}
 // coupe les voix déjà lancées de la piste j (le reste du mix continue) ; les nouveaux pas sont filtrés par SEQ_FREEZE_MUTE.
