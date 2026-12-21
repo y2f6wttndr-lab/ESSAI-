@@ -456,7 +456,8 @@ const DJUI = (() => {
       const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
       let rT = 0;
       const route = async () => { if (!NP || !NP.audioRoute) return; try { const r = await NP.audioRoute(), nm2 = (l) => (l && l.length ? l.map((x) => x.name + ' (' + String(x.type || '').replace(/^AVAudioSessionPort/, '') + ')').join(', ') : '—').toUpperCase();
-        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + (TB.dj.inputNative ? ' · PENDANT LE VINYLE, iOS ENVOIE LE SON VERS LA PLATINE : ÉCOUTE AU CASQUE BRANCHÉ SUR ELLE' : ''); } catch (e) { /* module natif absent */ } };
+        const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD AVEC CETTE ENTRÉE USB : BRANCHEZ LE CASQUE SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
+        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so; } catch (e) { /* module natif absent */ } };
       const draw = async () => {
         body.textContent = '';
         const devs = await TB.dj.devices();

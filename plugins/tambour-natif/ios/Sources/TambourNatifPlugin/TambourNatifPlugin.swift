@@ -60,6 +60,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var routePending = false
     // iOS a refusé « haut-parleur + entrée platine » (il a pris le micro) : la sortie reste sur la platine, jusqu'au prochain branchement
     private var spkFail = false
+    // [VINYLE · SORTIE IPAD] essai de sortie hors périphérique USB (setPreferredOutput n'existe pas sur AVAudioSession) :
+    // on teste overrideOutputAudioPort(.speaker), puis on VÉRIFIE la route (entrée USB conservée + sortie non USB).
+    private var sortieIpadEssai = false
+    private var sortieIpadForcee = false
+    private var sortieIpadRefusee = false
     // [VINYLE] lecture native du timecode
     private var tcEngine: AVAudioEngine?
     private var tcTimer: DispatchSourceTimer?
@@ -766,15 +771,21 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // platine USB branchée : iOS envoie aussi le son vers elle (elle a une sortie), d'où le son coupé. En « play-and-record »
     // (la page y passe dès qu'un appareil USB est là), on ramène la sortie sur le haut-parleur :
     //  • platine non lue : haut-parleur forcé, SAUF si iOS engage le micro intégré (traitement « voix » sur la sortie : on revient) ;
-    //  • platine lue (vinyle) : iOS ne sait pas « entrée platine + haut-parleur » (le haut-parleur entraîne le micro de l'iPad) :
-    //    on ne force rien, l'écoute se fait par la sortie casque de la platine.
+    //  • platine lue (timecode) : l'entrée USB reste le timecode et la sortie doit être le casque / haut-parleur de l'iPad
+    //    (voir configurerVinyle : defaultToSpeaker réaffirmé, puis override speaker vérifié si iOS gardait la sortie USB).
     private func applyRoute() {
         let av = AVAudioSession.sharedInstance()
         if micActif { _ = appliquerMicro(); return }   // [FREDONNE] l'entrée verrouillée est prioritaire, pas de haut-parleur forcé
+        if tcWanted {
+            // [VINYLE · SORTIE IPAD] même si WebKit a reposé une autre catégorie : on réaffirme playAndRecord/measurement
+            // AVEC defaultToSpeaker et l'entrée USB (voir configurerVinyle) avant tout autre test de catégorie.
+            _ = configurerVinyle(av)
+            return
+        }
         guard av.category == .playAndRecord else { return }
         let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio })
         let usbOut = deckOut()
-        if tcWanted || micExterne {
+        if micExterne {
             // vinyle lu (ou prise FREDONNE au micro externe) : iOS lie le haut-parleur au micro de l'iPad (forcer le haut-parleur
             // = son pris au micro de l'iPad). L'entrée reste sur l'appareil externe, la sortie suit iOS (sa prise casque).
             let ext = usbIn ?? (micExterne ? av.availableInputs?.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic }) : nil)
@@ -802,6 +813,46 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // [VINYLE · SORTIE IPAD] Le timecode impose playAndRecord + measurement, mais WebKit repose playAndRecord SANS
+    // defaultToSpeaker quand il reprend son moteur (ctx.resume(), changement de catégorie). Sans cette option, iOS
+    // route vers le récepteur : sur iPad le son ne sort plus par le casque / les haut-parleurs intégrés. On réaffirme
+    // donc la catégorie COMPLÈTE à chaque réévaluation de route, puis l'entrée USB du timecode. La sortie reste sur la
+    // route par défaut d'iOS (override none) : casque branché sur l'iPad s'il y en a un, sinon haut-parleur intégré.
+    private func configurerVinyle(_ av: AVAudioSession) -> Bool {
+        let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
+        if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
+            do { try av.setCategory(.playAndRecord, mode: .measurement, options: options) } catch { return false }
+            try? av.setActive(true)
+        }
+        // un changement de catégorie efface l'override : si l'on avait forcé la sortie iPad, il faut refaire l'essai.
+        if sortieIpadForcee && av.currentRoute.outputs.contains(where: { $0.portType == .usbAudio }) { sortieIpadForcee = false }
+        if !sortieIpadForcee && !sortieIpadEssai { try? av.overrideOutputAudioPort(.none) }
+        guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return true }
+        if av.preferredInput?.uid != usb.uid { try? av.setPreferredInput(usb) }
+        try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
+        // Si iOS a choisi le périphérique USB comme SORTIE, aucun son ne sort de l'iPad. AVAudioSession n'a pas de
+        // setPreferredOutput : on tente la seule commande publique (override speaker), puis on VÉRIFIE la route.
+        // Si l'entrée USB n'est pas conservée (iOS prend le micro intégré), on rend la main à l'entrée USB sans forcer.
+        if !sortieIpadForcee && !sortieIpadEssai && !sortieIpadRefusee && deckOut() {
+            sortieIpadEssai = true
+            try? av.overrideOutputAudioPort(.speaker)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                self.sortieIpadEssai = false
+                guard self.tcWanted else { return }
+                let s = AVAudioSession.sharedInstance()
+                let entreeUsb = s.currentRoute.inputs.contains(where: { $0.portType == .usbAudio })
+                if entreeUsb && !self.deckOut() {
+                    self.sortieIpadForcee = true
+                } else {
+                    self.sortieIpadRefusee = true
+                    try? s.overrideOutputAudioPort(.none)
+                    if let u = s.availableInputs?.first(where: { $0.portType == .usbAudio }) { try? s.setPreferredInput(u) }
+                }
+            }
+        }
+        return true
+    }
+
     @objc func usbState(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["on": self.usbPresent(), "speakerRefused": self.spkFail]) }
     }
@@ -817,7 +868,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "inputs": ports(av.currentRoute.inputs),
             "outputs": ports(av.currentRoute.outputs),
             "available": ports(av.availableInputs ?? []),
-            "speakerRefused": spkFail
+            "speakerRefused": spkFail,
+            "mode": av.mode.rawValue,
+            "options": av.categoryOptions.rawValue,
+            "sortieIpadForcee": sortieIpadForcee,
+            "sortieIpadRefusee": sortieIpadRefusee
         ])
     }
 
@@ -1106,7 +1161,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func tcStop(_ call: CAPPluginCall) {
         // [ROUTE] la fin du vinyle doit réévaluer la sortie (sinon elle restait sur la platine jusqu'au prochain événement)
-        DispatchQueue.main.async { self.tcWanted = false; self.tcClose(); self.scheduleRoute(); call.resolve() }
+        DispatchQueue.main.async {
+            self.tcWanted = false
+            self.sortieIpadForcee = false; self.sortieIpadEssai = false; self.sortieIpadRefusee = false
+            self.tcClose(); self.scheduleRoute(); call.resolve()
+        }
     }
 
     @objc func tcSet(_ call: CAPPluginCall) {
@@ -1124,13 +1183,14 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func tcOpen() throws -> [String: Any] {
         tcClose()
+        sortieIpadForcee = false; sortieIpadEssai = false; sortieIpadRefusee = false   // nouvelle ouverture : refaire l'essai
         desarmMicro()   // [FREDONNE] le vinyle est prioritaire : on lâche le verrou du micro
         micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
         // la page (WebKit) est déjà passée en « play-and-record » : on n'y touche que s'il le faut (chaque changement relance WebKit).
         // Le timecode exige « measurement » (sans traitement de voix) : si WebKit a posé play-and-record en mode « default », on repasse.
-        if av.category != .playAndRecord || av.mode != .measurement {
+        if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
             try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
         }
         try? av.setPreferredSampleRate(48000)

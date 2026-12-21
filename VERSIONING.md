@@ -2746,3 +2746,51 @@ permettait de faire avancer, ralentir, reculer ou arrêter le son de TAMBOUR ave
 
 La platine USB physique n'était pas disponible : le timecode a été simulé par des messages `ext` (même chemin
 `tc → vitesse` que le module natif iPad). À confirmer sur l'iPad avec le vinyle réel.
+
+## 59. VINYLE · SORTIE IPAD — LE TIMECODE USB NE COUPE PLUS LE SON DE L'IPAD (2026-12-22)
+
+Constat sur iPad avec une platine branchée en USB pour le timecode : le son de TAMBOUR ne sortait pas de
+l'iPad (casque / haut-parleur intégré). L'ancien routage partait de l'idée que « platine lue = écoute au casque
+de la platine » : `applyRoute` ne réaffirmait que l'entrée USB et appelait `overrideOutputAudioPort(.none)`.
+Or WebKit (navigator.audioSession / reprise du contexte) peut reposer `playAndRecord` **sans**
+`defaultToSpeaker` : iOS route alors vers le récepteur, et si le périphérique USB expose une sortie, iOS la choisit.
+
+### 59.1 Ce qui change
+
+- **`applyRoute` traite le timecode avant le test de catégorie** : même si WebKit a reposé `playback` ou un
+  `playAndRecord` sans options, on réapplique la configuration complète du vinyle.
+- **`configurerVinyle(_:)`** (natif) réaffirme à chaque réévaluation de route :
+  `playAndRecord` + mode `measurement` + options `[defaultToSpeaker, allowBluetoothA2DP, mixWithOthers]`,
+  activation, puis `setPreferredInput` sur le port USB du timecode et 2 canaux d'entrée. La sortie reste sur la
+  route par défaut d'iOS (casque branché sur l'iPad s'il y en a un, sinon haut-parleur intégré).
+- **`tcOpen`** vérifie aussi `categoryOptions.contains(.defaultToSpeaker)` avant de sauter la pose de catégorie
+  (avant, seuls catégorie et mode étaient testés).
+- **Si iOS garde quand même le périphérique USB en sortie** : `AVAudioSession` n'a pas de `setPreferredOutput`.
+  On tente la seule commande publique, `overrideOutputAudioPort(.speaker)`, seulement quand `deckOut()` reconnaît
+  la sortie du périphérique USB de la platine (nom identique à l'entrée ; un casque USB distinct n'est pas touché).
+  Puis 250 ms plus tard on VÉRIFIE `currentRoute` : entrée USB toujours sélectionnée **et** `deckOut()` devenu faux
+  → `sortieIpadForcee = true` (l'override est conservé). Sinon (iOS a pris le micro intégré, ou la sortie de la
+  platine reste) → `sortieIpadRefusee = true`, retour immédiat à `override none` + entrée USB. Les drapeaux sont
+  remis à zéro à `tcStop` et à chaque `tcOpen`.
+- **Diagnostic** : `audioRoute()` renvoie en plus `mode`, `options`, `sortieIpadForcee`, `sortieIpadRefusee`.
+  La ligne iOS de la bulle ENTRÉE affiche « SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE) » ou, en cas
+  de refus d'iOS, « iOS REFUSE LA SORTIE IPAD AVEC CETTE ENTRÉE USB : BRANCHEZ LE CASQUE SUR LA SORTIE DE LA
+  PLATINE ». L'ancien message « iOS ENVOIE LE SON VERS LA PLATINE : ÉCOUTE AU CASQUE BRANCHÉ SUR ELLE » est retiré.
+
+### 59.2 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift` | `configurerVinyle`, réordonnancement de `applyRoute` pour `tcWanted`, essai de sortie iPad vérifié, drapeaux, `audioRoute` enrichi, condition `tcOpen` sur `defaultToSpeaker` |
+| `interface/ui-dj.js` | texte diagnostic de la route iOS dans la bulle ENTRÉE (force / refus / chemin attendu entrée USB → sortie iPad) |
+| `tambour-batterie.html` | reconstruit localement (`python outils/fichier-unique.py`, fichier ignoré par Git) |
+
+### 59.3 Vérification faite ici (Windows)
+
+- `node --check interface/ui-dj.js` OK ; `node outils/assembler.js --check` : 8 sorties conformes ;
+  `node outils/verifier.js` : app complète, 86 scripts JS valides ; `node outils/tester.js` : 13 suites réussies.
+- Le Swift n'a pas pu être compilé ici (pas de Xcode sous Windows) : seuls les délimiteurs ont été contrôlés.
+  **À compiler et à tester sur l'iPad avec la vraie platine USB.**
+- Mode opératoire du test iPad : brancher la platine en USB, choisir TAMBOUR VINYLE, appuyer sur ▶ pour lancer
+  TAMBOUR. Dans la bulle ENTRÉE, la ligne doit indiquer une SORTIE casque / haut-parleur intégré (ou
+  « SORTIE IPAD FORCÉE »). Si elle affiche « iOS REFUSE… », communiquer la ligne `iOS · ENTRÉE … · SORTIE …`.
