@@ -382,7 +382,7 @@ const PAROLE = (() => {
     const hp = hote && hote.pad && hote.pad();
     if (hp && hp.B && typeof hp.B === 'object' && hp.nom) return { nom: hp.nom };
     const b = B();
-    if (b.padBanque != null && typeof PADS !== 'undefined' && PADS.banks && PADS.banks[b.padBanque]) {
+    if (b.padBanque != null && typeof PADS !== 'undefined' && PADS.ttsBanks && PADS.ttsBanks[b.padBanque]) {
       const k = Math.max(0, Math.min(15, b.padK | 0));
       return { nom: 'ABCD'[b.padBanque] + (k + 1) };
     }
@@ -390,9 +390,9 @@ const PAROLE = (() => {
   }
   // SUR QUEL PAD ? : demande le pad à chaque enregistrement (4 banques × 16 pads, banque A à D)
   async function choisirPad() {
-    if (typeof PADS === 'undefined' || !PADS || !PADS.ensure) return null;
-    try { await PADS.ensure(); } catch (e) { return null; }
-    const banks = (PADS.banks || []).slice(0, 4);
+    if (typeof PADS === 'undefined' || !PADS || !PADS.ensureTts) return null;
+    try { await PADS.ensureTts(); } catch (e) { return null; }
+    const banks = (PADS.ttsBanks || []).slice(0, 4);
     if (!banks.some((x) => x)) return null;
     const hote = host, b = B(), hp = hote && hote.pad && hote.pad();
     let curB = -1, curK = 0;
@@ -423,8 +423,8 @@ const PAROLE = (() => {
             grid.append(bt);
           }
         };
-        p.append(h('div', { class: 'pop-t' }, 'SUR QUEL PAD ?'),
-          h('div', { class: 'pop-v' }, 'LA PHRASE DEVIENDRA L’ÉCHANTILLON DU PAD CHOISI.'), bankRow, grid);
+        p.append(h('div', { class: 'pop-t' }, 'SUR QUEL MOT ?'),
+          h('div', { class: 'pop-v' }, 'LA PHRASE SERA FIGÉE DANS LA BANQUE MOTS CHOISIE (SANS TOUCHER AUX PADS D’ÉCHANTILLONS).'), bankRow, grid);
         draw();
       }, { cls: 'tts-pop padpick-pop', onClose: () => { if (!done) { done = true; if (hote && hote.reouvrir) hote.reouvrir(); resolve(null); } } });
     });
@@ -462,7 +462,7 @@ const PAROLE = (() => {
       // le son est figé ; le texte, la langue et la voix restent avec le pad pour le réafficher et le rééditer
       if (p.B.zones && p.B.zones[p.k]) { p.B.zones[p.k].tts = meta; await SMP.padsSave(p.B); }
       if (hote && hote.apres) hote.apres();
-      UI.toast('PAD ' + p.nom + ' ← « ' + nom + ' » FIGÉ · ' + (meta.nat ? 'VOIX NATURELLE ' + meta.v : 'VOIX DU MOTEUR') + ' · JOUEZ-LE AUX PADS OU AU CLAVIER');
+      UI.toast('MOT ' + p.nom + ' ← « ' + nom + ' » FIGÉ · ' + (meta.nat ? 'VOIX NATURELLE ' + meta.v : 'VOIX DU MOTEUR') + ' · TOUCHEZ-LE DANS LA MATRICE TTS POUR LE JOUER ET LE POSER SUR UN PAS');
     } catch (e) { UI.toast('PHRASE IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
   }
 
@@ -584,7 +584,7 @@ const PAROLE = (() => {
     reglerPiste(i);
     const lp = dernierPad();
     const st = { banque: lp.banque, k: lp.k, B: null };
-    const banksOf = () => (typeof PADS !== 'undefined' && PADS && PADS.banks) ? PADS.banks : [];
+    const banksOf = () => (typeof PADS !== 'undefined' && PADS && PADS.ttsBanks) ? PADS.ttsBanks : [];
     const nomPad = () => PAD_BK[st.banque] + (st.k + 1);
     const root = h('div', { class: 'tts-sons' });
     const colPads = h('div', { class: 'tts-sons-pads' });
@@ -592,7 +592,7 @@ const PAROLE = (() => {
     const bankRow = h('div', { class: 'tts-sons-bank' });
     const grid = h('div', { class: 'tts-pads' });
     const info = h('div', { class: 'tts-pad-info' });
-    colPads.append(h('div', { class: 'pop-s' }, 'PADS · PHRASES FIGÉES'), bankRow, grid, info);
+    colPads.append(h('div', { class: 'pop-s' }, 'MOTS · PHRASES FIGÉES'), bankRow, grid, info);
     root.append(colPads, colEdit);
 
     // hôte de la vue : l'enregistrement vise le pad choisi tant que le panneau SONS est ouvert
@@ -612,16 +612,16 @@ const PAROLE = (() => {
 
     function dessiner() {
       bankRow.textContent = '';
-      bankRow.append(UI.seg([0, 1, 2, 3].map((b) => ({ n: 'BANQUE ' + PAD_BK[b], v: b })), st.banque, (v) => {
+      bankRow.append(UI.seg([0, 1, 2, 3].map((b) => ({ n: 'MOTS ' + PAD_BK[b], v: b })), st.banque, (v) => {
         st.banque = v; const bb = banksOf(); st.B = bb[v] || null; draw();
       }));
       grid.textContent = '';
       const Bk = st.B;
-      if (!Bk) { grid.append(h('div', { class: 'tts-pad-vide' }, 'PADS EN CHARGEMENT…')); info.textContent = ''; return; }
+      if (!Bk) { grid.append(h('div', { class: 'tts-pad-vide' }, 'MOTS EN CHARGEMENT…')); info.textContent = ''; return; }
       const zs = Bk.zones || [];
       for (let k = 0; k < 16; k++) {
         const z = zs[k], m = z && z.tts, full = z && (z.smp | 0) >= 0;
-        const b = h('button', { class: 'pd-pad tts-pad' + (full ? ' full' : '') + (k === st.k ? ' sel' : ''), 'aria-label': 'Pad ' + PAD_BK[st.banque] + (k + 1) });
+        const b = h('button', { class: 'pd-pad tts-pad' + (full ? ' full' : '') + (k === st.k ? ' sel' : ''), 'aria-label': 'Mot ' + PAD_BK[st.banque] + (k + 1) });
         b.style.setProperty('--c', PAD_COL[k >> 1] || '#F28C28');
         b.append(h('b', {}, String(k + 1)), h('span', {}, full ? (m && m.t ? String(m.t) : z.n) : ''));
         if (m) b.append(h('i', { class: 'tts-lang' }, NV[Number(m.l) | 0] || 'FR'));
@@ -650,8 +650,8 @@ const PAROLE = (() => {
     const bb0 = banksOf(); st.B = bb0[st.banque] || bb0.find(Boolean) || null;
     draw();
     try {
-      if (typeof PADS !== 'undefined' && PADS && PADS.ensure) {
-        PADS.ensure().then(() => {
+      if (typeof PADS !== 'undefined' && PADS && PADS.ensureTts) {
+        PADS.ensureTts().then(() => {
           const banks = banksOf(); st.B = banks[st.banque] || banks.find(Boolean) || null;
           draw();
         }).catch(() => {});

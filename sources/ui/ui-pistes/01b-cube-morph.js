@@ -27,9 +27,9 @@
       const np = matPadsCount(), page = matPadPage(np);
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv || kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1) return;
-      if (typeof PADS === 'undefined' || !PADS.banks) return;
-      const bi = (page * np) >> 4, B = PADS.banks[bi]; if (!B) return;
-      if (ST.ech && typeof ST.ech === 'object') ST.ech.bank = bi;
+      const banksP = padBanksOf(i); if (!banksP) return;
+      const bi = (page * np) >> 4, B = banksP[bi]; if (!B) return;
+      if (banksP === PADS.banks && ST.ech && typeof ST.ech === 'object') ST.ech.bank = bi;
       if (kv.p.bank !== B.id) { TB.setParam(i, 'bank', B.id); TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit'); }
     }
     // [PADS PAR PAGE] barre de sélection au-dessus de la matrice sample : 8, 16 ou 64 pads par page,
@@ -66,10 +66,21 @@
     let sliceArm = null;
     // [PAD → MOTIF] pad choisi sur la matrice des pads/TTS, « en main » jusqu'à sa pose sur un pas du motif : { i, k }.
     let padArm = null;
-    // nom lisible d'un pad (mot TTS figé s'il existe, sinon nom de l'échantillon)
-    function padWord(k) {
-      if (typeof PADS === 'undefined' || !PADS.banks) return '';
-      const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones && B.zones[p];
+    // [MOTS ≠ ÉCHANTILLONS] une piste TEXT TO SPEECH, ou une piste ÉCHANTILLONS qui joue une banque MOTS (mot déjà posé sur un pas),
+    // lit les banques MOTS A à D ; toutes les autres pistes lisent les banques PADS A à D. Les deux matrices ne partagent aucun pad.
+    function padsMotsDe(i) {
+      if (typeof PADS === 'undefined' || !PADS.ttsBanks) return false;
+      const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
+      return !!kv && (kv.type === 'tts' || (kv.type === 'sample' && !!PADS.isTtsBank && PADS.isTtsBank(kv.p.bank)));
+    }
+    function padBanksOf(i) {
+      if (typeof PADS === 'undefined' || !PADS.banks) return null;
+      return padsMotsDe(i) ? PADS.ttsBanks : PADS.banks;
+    }
+    // nom lisible d'un pad de la piste i (mot TTS figé pour une banque MOTS, sinon nom de l'échantillon)
+    function padWord(k, i) {
+      const banksP = padBanksOf(i == null ? ST.sel : i); if (!banksP) return '';
+      const b = k >> 4, p = k & 15, B = banksP[b], z = B && B.zones && B.zones[p];
       return z ? String((z.tts && z.tts.t) || z.n || '').toUpperCase() : '';
     }
     function sliceGraphState() {
@@ -110,25 +121,25 @@
       if (!CUBE.flat && !(CUBE.f > 0.01)) return null;
       const i = ST.sel, kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       if (!kv) return null;
-      // [PISTE TTS] une piste TEXT TO SPEECH montre la même matrice de pads que les ÉCHANTILLONS,
-      // pour choisir un mot figé et le poser dans le motif (la piste passe alors en ÉCHANTILLONS/PADS).
-      const estTts = kv.type === 'tts';
+      // [PISTE TTS] une piste TEXT TO SPEECH (ou ÉCHANTILLONS jouant une banque MOTS) montre la matrice des MOTS A–D,
+      // à part de celle des pads d'échantillons : choisir un mot figé et le poser dans le motif (la piste passe alors en ÉCHANTILLONS/MOTS).
+      const estTts = padsMotsDe(i);
       if (!estTts && (kv.type !== 'sample' || (kv.p.tranches | 0) === 1 || (kv.p.map | 0) !== 1)) return null;
       if (typeof PADS === 'undefined' || !PADS.banks) return null;
-      const banks = PADS.banks; if (!banks.some(Boolean)) { try { if (PADS.ensure) PADS.ensure(); } catch (e) { /* rien */ } return null; }
+      const banks = estTts ? PADS.ttsBanks : PADS.banks;
+      if (!banks.some(Boolean)) { try { if (estTts ? PADS.ensureTts : PADS.ensure) (estTts ? PADS.ensureTts : PADS.ensure)(); } catch (e) { /* rien */ } return null; }
       const full = new Uint8Array(64); let n = 0;
-      let anyTts = false;
       for (let b = 0; b < 4; b++) {
         const X = banks[b]; if (!X || !X.zones) continue;
         for (let k = 0; k < Math.min(16, X.zones.length); k++) {
-          const z = X.zones[k]; if (z && z.tts) anyTts = true;
+          const z = X.zones[k];
           if (z && (z.smp >= 0 || z.mo)) { full[b * 16 + k] = 1; n++; }
         }
       }
       const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : {};
-      const sel = Math.max(0, Math.min(63, (e.bank | 0) * 16 + (e.sel & 15)));
-      const ttsFlag = estTts || anyTts;
-      return { i, full, count: n, sel, tts: ttsFlag, label: (ttsFlag ? 'PADS TTS A–D · ' : 'PADS A–D · ') + n + (ttsFlag ? ' MOT' : ' SON') + (n > 1 ? 'S' : '') };
+      const sel = estTts ? Math.max(0, Math.min(63, motSel | 0)) : Math.max(0, Math.min(63, (e.bank | 0) * 16 + (e.sel & 15)));
+      const ttsFlag = estTts;
+      return { i, full, count: n, sel, tts: ttsFlag, label: (ttsFlag ? 'MOTS TTS A–D · ' : 'PADS A–D · ') + n + (ttsFlag ? ' MOT' : ' SON') + (n > 1 ? 'S' : '') };
     }
     // [TRANCHE · PROPRIÉTÉS] lignes affichées dans la zone PARAMÈTRES quand une case de la matrice
     // des tranches est touchée : numéro, note, début, fin, durée, mode de découpe, échantillon et piste.
@@ -286,16 +297,19 @@
     // [PADS · MATRICE] toucher une case de la matrice des pads choisit ce pad, relie la piste à sa banque
     // (A à D) et le joue ; la case reste ensuite la sélection du sampler. Renvoie la note tenue.
     function padMatrixHit(i, k, vel) {
-      if (typeof PADS === 'undefined' || !PADS.banks || k < 0 || k > 63) return null;
-      const b = k >> 4, p = k & 15, B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null; if (!z || (!(z.smp >= 0) && !z.mo)) return null;
-      if (ST.ech && typeof ST.ech === 'object') { ST.ech.bank = b; ST.ech.sel = k; if (i >= 4) ST.ech.track = i; }
+      const banksP = padBanksOf(i); if (!banksP || k < 0 || k > 63) return null;
+      const mots = banksP === PADS.ttsBanks;
+      const b = k >> 4, p = k & 15, B = banksP[b], z = B && B.zones ? B.zones[p] : null; if (!z || (!(z.smp >= 0) && !z.mo)) return null;
+      // la sélection du sampler (ST.ech) ne bouge que pour les pads d'échantillons ; les mots ont la leur (motSel)
+      if (mots) motSel = k | 0;
+      else if (ST.ech && typeof ST.ech === 'object') { ST.ech.bank = b; ST.ech.sel = k; if (i >= 4) ST.ech.track = i; }
       const kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null;
       const etaitTts = !!(kv && kv.type === 'tts');
       if (kv && (kv.type !== 'sample' || kv.p.bank !== B.id || (kv.p.map | 0) !== 1)) {
         if (kv.type !== 'sample') TB.setType(i, 'sample');
         TB.setParam(i, 'bank', B.id); TB.setParam(i, 'map', 1); TB.setParam(i, 'mode', 0); TB.setParam(i, 'poly', 16); TB.setParam(i, 'smp', p);
         TB.commit(); TB.save(); UI.kitRev++; CTRL.emit('state', 'kit');
-        if (etaitTts) toast('T' + (i + 1) + ' · TEXT TO SPEECH → ÉCHANTILLONS (PADS) · LES MOTS SONT SÉQUENÇABLES');
+        if (etaitTts) toast('T' + (i + 1) + ' · TEXT TO SPEECH → ÉCHANTILLONS (BANQUE MOTS) · LES MOTS SONT SÉQUENÇABLES');
       }
       padArm = { i, k: k | 0 };   // [PAD → MOTIF] ce pad reste « en main » jusqu'à sa pose sur un pas
       sliceArm = null;

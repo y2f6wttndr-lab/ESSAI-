@@ -701,7 +701,7 @@ const SMP = (() => {
   load();
   // ================= [PADS] façon Koala : banques « kit » de 16 pads (notes 36 à 51), réglages par pad =================
   const PADN = 36;
-  const padZone = (k) => ({ n: 'PAD ' + (k + 1), md: 1, smp: -1, root: PADN + k, lo: PADN + k, hi: PADN + k, vlo: 0, vhi: 127, tune: 0, loop: null, s0: 0, e0: 0, gain: 1, pan: 0, a: 0, b: 1, rev: 0, lp: 0, atk: 0.001, rel: 0.05, cut: 1, grp: 0, pp: 0, xf: 0, thru: 0, dk: 0, mo: 0 });
+  const padZone = (k) => ({ n: 'PAD ' + (k + 1), md: 1, smp: -1, root: PADN + k, lo: PADN + k, hi: PADN + k, vlo: 0, vhi: 127, tune: 0, loop: null, s0: 0, e0: 0, gain: 1, pan: 0, a: 0, b: 1, rev: 0, lp: 0, atk: 0.001, rel: 0.05, cut: 1, grp: 0, pp: 0, xf: 0, thru: 0, dk: 0, mo: 0, tts: null });   // tts : null = pad sans mot figé (remet à zéro un ancien mot sur padSet / padClear / padSlice)
   async function padsNew(name) { return add({ name, kind: 'kit', pads: 1, samples: [], zones: Array.from({ length: 16 }, (_, k) => padZone(k)) }); }
   // enregistre la banque (les échantillons qui ne servent plus sont retirés)
   async function padsSave(B) {

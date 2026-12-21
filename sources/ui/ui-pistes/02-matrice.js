@@ -70,13 +70,15 @@
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
       return true;
     }
-    // [PAD → MOTIF] pose le pad « en main » (mot TTS figé ou son échantillon) sur le pas k de la piste i.
-    // Une piste TTS devient ÉCHANTILLONS/PADS pour que le pas joue le mot ; le pas garde la note du pad.
+    // [PAD → MOTIF] pose le pad « en main » (mot TTS figé d'une banque MOTS, ou son échantillon d'une banque PADS) sur le pas k de la piste i.
+    // Une piste TTS devient ÉCHANTILLONS (banque MOTS) pour que le pas joue le mot ; le pas garde la note du pad.
     function placePadOnStep(i, k, arm) {
-      if (typeof PADS === 'undefined' || !PADS.banks || !arm || k < 0 || k > 63) return false;
+      const banksP = padBanksOf(i);
+      if (!banksP || !arm || k < 0 || k > 63) return false;
+      const mots = banksP === PADS.ttsBanks;
       const kk = arm.k | 0, b = kk >> 4, p = kk & 15;
       if (kk < 0 || kk > 63) return false;
-      const B = PADS.banks[b], z = B && B.zones ? B.zones[p] : null;
+      const B = banksP[b], z = B && B.zones ? B.zones[p] : null;
       if (!B || !z || (!(z.smp >= 0) && !z.mo)) return false;
       let kv = ETAT.kit && ETAT.kit.v ? ETAT.kit.v[i] : null; if (!kv) return false;
       if (kv.type !== 'sample') { if (!TB.setType(i, 'sample')) return false; kv = ETAT.kit.v[i]; }
@@ -94,7 +96,7 @@
       if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, true);
       patSig = '';
       if (!TB.playing) MODES.auditionStep(i, k);
-      toast('T' + (i + 1) + ' · PAS ' + (k + 1) + ' ← PAD ' + 'ABCD'[b] + (p + 1));
+      toast('T' + (i + 1) + ' · PAS ' + (k + 1) + (mots ? ' ← MOT ' : ' ← PAD ') + 'ABCD'[b] + (p + 1));
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
       return true;
     }

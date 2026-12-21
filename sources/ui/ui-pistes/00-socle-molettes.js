@@ -69,3 +69,4 @@ const PISTES = (() => {
     cell.info = () => (cell._id ? { l: lab.textContent, v: val.textContent, x: CTRL.get01(cell._id) } : null);
     return cell;
   }
+    let motSel = 0;   // [MOTS ≠ ÉCHANTILLONS] pad (0–63) choisi dans la matrice MOTS : indépendant de la sélection du sampler (ST.ech) ; déclaré ici pour précéder tous les fragments qui le lisent

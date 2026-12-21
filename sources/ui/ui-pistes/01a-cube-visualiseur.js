@@ -52,8 +52,8 @@
           // [TRANCHE → MOTIF] la tranche choisie passe « en main » : un toucher sur un pas du motif la pose (voir 02-matrice)
           if (!pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) toast('TRANCHE ' + (k + 1) + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
           if (pad && (ST.edGrid | 0) === 0 && (ST.edLay | 0) === 0) {
-            const mot = padWord(k);
-            toast('PAD ' + 'ABCD'[k >> 4] + ((k & 15) + 1) + (mot ? ' · ' + mot : '') + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
+            const mot = padWord(k, i);
+            toast((padsMotsDe(i) ? 'MOT ' : 'PAD ') + 'ABCD'[k >> 4] + ((k & 15) + 1) + (mot ? ' · ' + mot : '') + ' EN MAIN · TOUCHEZ UN PAS DU MOTIF');
           }
           // [PROPRIÉTÉS DE LA TRANCHE] toucher une case de la matrice des tranches affiche, à droite
           // dans la zone PARAMÈTRES, les propriétés de la tranche choisie (numéro, note, début, fin, durée…).
@@ -129,7 +129,9 @@
         // montre le son de ce pad (ST.ech.sel, la case touchée), pas la zone p.smp de la piste.
         const e = ST.ech && typeof ST.ech === 'object' ? ST.ech : null;
         if ((p.map | 0) === 1 && (p.tranches | 0) !== 1 && e && typeof PADS !== 'undefined' && PADS.banks) {
-          const PB = PADS.banks[(e.sel | 0) >> 4], k = (e.sel | 0) & 15;
+          // pad du graphe : sélection du sampler (ST.ech) pour les pads d'échantillons, sélection MOTS (motSel) pour une banque MOTS
+          const mots = padsMotsDe(i), gsel = (mots ? motSel : (e.sel | 0)) | 0;
+          const PB = (mots ? PADS.ttsBanks : PADS.banks)[gsel >> 4], k = gsel & 15;
           if (PB && PB.id === p.bank && PB.zones && PB.zones[k] && PB.zones[k].smp >= 0) { B = PB; zi = k; padSel = true; }
         }
         if (!B || !B.zones || !B.zones.length) return null;

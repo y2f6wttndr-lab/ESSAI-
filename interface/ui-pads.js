@@ -11,6 +11,8 @@ const PADS = (() => {
   const { h, key, press, seg, pop, pbtn, toast, clamp } = UI;
   const BK = 'ABCD', COLS = ['#E8343B', '#F28C28', '#F5D03B', '#46C35A', '#33C8D8', '#3F7CF0', '#9B5CF0', '#E85CB4'];
   let bank = 0, sel = 0, track = 7, banks = [null, null, null, null], ready = null, recMax = 8, recSrc = 'live';
+  // [MOTS ≠ ÉCHANTILLONS] les phrases TTS figées vivent dans 4 banques à part (MOTS A à D), pas dans PADS A à D
+  let ttsBanks = [null, null, null, null], readyTts = null;
 
   // les 4 banques de pads, créées au premier passage
   function ensure() {
@@ -24,6 +26,33 @@ const PADS = (() => {
     })();
     return ready;
   }
+  // les 4 banques de mots (MOTS A à D) ; reprend au passage les phrases figées autrefois dans PADS A à D :
+  // l'échantillon est copié dans la banque MOTS (même case), puis l'étiquette TTS est retirée de PADS
+  function ensureTts() {
+    if (readyTts) return readyTts;
+    readyTts = (async () => {
+      await ensure();
+      for (let b = 0; b < 4; b++) {
+        const nm = 'MOTS ' + BK[b];
+        ttsBanks[b] = SMP.list().find((x) => x.pads && x.name === nm) || await SMP.padsNew(nm);
+      }
+      for (let b = 0; b < 4; b++) {
+        const src = banks[b], dst = ttsBanks[b]; if (!src || !dst) continue;
+        let touched = false;
+        for (let k = 0; k < src.zones.length; k++) {
+          const z = src.zones[k], S = z && z.tts && z.smp >= 0 && src.samples ? src.samples[z.smp] : null;
+          if (!z || !z.tts) continue;
+          if (S && S.buf && !(dst.zones[k] && dst.zones[k].smp >= 0)) {
+            try { await SMP.padSet(dst, k, S.buf, z.n); dst.zones[k].tts = z.tts; await SMP.padsSave(dst); } catch (e) { continue; }
+          }
+          z.tts = null; touched = true;
+        }
+        if (touched) { try { await SMP.padsSave(src); } catch (e) { /* rien */ } }
+      }
+    })();
+    return readyTts;
+  }
+  const isTtsBank = (id) => ttsBanks.some((x) => x && x.id === id);
   const B = () => banks[bank];
   const Z = () => (B() ? B().zones[sel] : null);
   const linked = () => { const kv = ETAT.kit.v[track]; return kv.type === 'sample' && B() && kv.p.bank === B().id; };
@@ -123,10 +152,8 @@ const PADS = (() => {
       if (tr == null) { toast('AUCUNE PISTE TEXT TO SPEECH (T5 À T8)'); return; }
       try { await TB.init(); const o = await TB.preview(tr, { sec: 4, sr: Math.max(22050, TB.ctx.sampleRate) });
         const d = o && (o.d || o.data || o); if (!d || !d.length) throw new Error('rendu vide');
-        const meta = (typeof PAROLE !== 'undefined' && PAROLE.metaDePiste) ? PAROLE.metaDePiste(tr) : null;
+        // ici le pad reste un échantillon ordinaire : les phrases réécoutables/rééditables se figent dans les banques MOTS (écran TTS)
         await SMP.padSet(B(), sel, trim({ ch: [Float32Array.from(d)], sr: o.sr || TB.ctx.sampleRate }), 'PHRASE T' + (tr + 1));
-        // garde la phrase, la langue et la voix avec l'échantillon figé (même lecture dans le panneau SONS du TTS)
-        if (meta && B().zones && B().zones[sel]) { B().zones[sel].tts = meta; await SMP.padsSave(B()); }
         sig = '';
         toast('PAD ' + (sel + 1) + ' ← PHRASE DE T' + (tr + 1) + ' · JOUEZ-LA AU CLAVIER SUR T' + (track + 1) + ' (CLAVIER › CHROMATIQUE)'); }
       catch (e) { toast('PHRASE IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
@@ -185,5 +212,5 @@ const PADS = (() => {
       }
     };
   }
-  return { build, ensure, get banks() { return banks; } };
+  return { build, ensure, ensureTts, isTtsBank, get banks() { return banks; }, get ttsBanks() { return ttsBanks; } };
 })();
