@@ -228,6 +228,14 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
   assert.strictEqual(T.djXfGain(0), 1); assert.strictEqual(T.djXfGain(1), 1);
 }
 
+// L. ordre de session de l'état qui marchait : la page prévient WebKit (djSess) AVANT tcStart, puis tcNat gèle la catégorie
+{
+ const src = lire('sources/moteur/26-module-dj.js');
+ const ordre = src.indexOf('djSess(1);if(voieNative)DJ.tcNat=1;');
+ assert.ok(ordre > 0, 'djOpen doit appeler djSess(1) avant de poser tcNat');
+ assert.ok(src.indexOf('DJ.nat.start(', ordre) > ordre, 'tcStart doit venir après la bascule WebKit');
+}
+
 console.log('✓ DVS : position + correction tb-deck, direct avant verrouillage, tlag, session native, gains');
 // le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
 process.exit(0);

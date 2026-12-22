@@ -768,6 +768,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
             spkFail = false
+            // [DVS · SORTIE] un rebranchement doit refaire l'essai de sortie iPad : sinon un refus acquis restait
+            // définitif (sortieIpadRefusee ne retombait qu'à tcStop) et le son restait sur la platine après rebranchement.
+            sortieIpadForcee = false; sortieIpadEssai = false; sortieIpadRefusee = false
             DispatchQueue.main.async { self.notifyListeners("usb", data: ["on": self.usbPresent()]) }
             scheduleRoute()
             // [TAMPON] on ne redemande le tampon qu'à l'arrivée ou au départ d'un appareil. Un changement de catégorie
@@ -850,8 +853,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         let av = AVAudioSession.sharedInstance()
         if micActif { _ = appliquerMicro(); return }   // [FREDONNE] l'entrée verrouillée est prioritaire, pas de haut-parleur forcé
         if tcWanted {
-            // [VINYLE · SORTIE IPAD] même si WebKit a reposé une autre catégorie : on réaffirme playAndRecord/measurement
-            // AVEC defaultToSpeaker et l'entrée USB (voir configurerVinyle) avant tout autre test de catégorie.
+            // [VINYLE · SORTIE IPAD] on laisse la catégorie posée par WebKit (play-and-record) et on règle seulement
+            // l'entrée USB / la sortie (voir configurerVinyle), sans reposer setCategory(.measurement) par-dessus.
             _ = configurerVinyle(av)
             return
         }
@@ -886,14 +889,14 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // [VINYLE · SORTIE IPAD] Le timecode impose playAndRecord + measurement, mais WebKit repose playAndRecord SANS
-    // defaultToSpeaker quand il reprend son moteur (ctx.resume(), changement de catégorie). Sans cette option, iOS
-    // route vers le récepteur : sur iPad le son ne sort plus par le casque / les haut-parleurs intégrés. On réaffirme
-    // donc la catégorie COMPLÈTE à chaque réévaluation de route, puis l'entrée USB du timecode. La sortie reste sur la
-    // route par défaut d'iOS (override none) : casque branché sur l'iPad s'il y en a un, sinon haut-parleur intégré.
+    // [VINYLE · SORTIE IPAD] La page a posé « play-and-record » via navigator.audioSession avant tcStart. On ne repose
+    // donc pas setCategory(.measurement) à chaque réévaluation de route : c'est ce setCategory par-dessus la session
+    // WebKit qui rendait le contexte muet. On ne répare la catégorie que si WebKit ne l'a pas laissée en playAndRecord.
+    // La sortie reste sur la route par défaut d'iOS (override none) : casque branché sur l'iPad s'il y en a un, sinon
+    // haut-parleur intégré ; l'override .speaker n'est tenté que si iOS a choisi la sortie de la platine USB.
     private func configurerVinyle(_ av: AVAudioSession) -> Bool {
         let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
-        if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
+        if av.category != .playAndRecord || av.mode == .voiceChat || av.mode == .videoChat {
             do { try av.setCategory(.playAndRecord, mode: .measurement, options: options) } catch { return false }
             try? av.setActive(true)
         }
@@ -1248,11 +1251,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
-        // [DVS · SESSION] pendant le vinyle, la page ne touche plus à navigator.audioSession : le natif est la SEULE autorité
-        // de catégorie. On ne repose la catégorie que si elle n'est pas déjà la bonne (sinon chaque setCategory relance WebKit
-        // et AVAudioEngineConfigurationChange → boucle de reconfiguration).
-        // Le timecode exige « measurement » (sans traitement de voix) et defaultToSpeaker.
-        if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
+        // [DVS · SESSION] RETOUR À L'ÉTAT QUI MARCHAIT (archive « TAMBOUR vinyle natif », 5 déc.) : la page vient de poser
+        // navigator.audioSession.type = « play-and-record » juste avant tcStart. Si la catégorie est déjà playAndRecord,
+        // on ne la repose PAS en .measurement : ce setCategory par-dessus la session WebKit interrompt son contexte audio
+        // et plus aucun son ne sort de l'iPad (le timecode continue d'arriver). On ne corrige que si elle n'est pas posée.
+        if av.category != .playAndRecord || av.mode == .voiceChat || av.mode == .videoChat {
             try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
         }
         // [DVS · TAMPON] le tampon du vinyle vient du réglage 5 / 10 / 20 ms (défaut 10) : plus de 5 ms forcés pour toute la session.

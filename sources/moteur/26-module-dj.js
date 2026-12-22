@@ -419,8 +419,8 @@ async function djDevices(){try{const L=await navigator.mediaDevices.enumerateDev
 // app iPad : un appareil USB branché (platine) prend aussi la sortie ; en « play-and-record », le module natif peut la ramener sur le haut-parleur
 function djSessType(rec){return rec||DJ.usbOut?'play-and-record':'playback';}
 function djSess(rec){if(!DJ_ON)return;
- // [DVS · SESSION] pendant le vinyle natif, le module natif est la SEULE autorité de catégorie : la page ne touche plus à
- // navigator.audioSession (sinon setCategory / changements de catégorie en boucle et contexte Web Audio interrompu).
+ // [DVS · SESSION] la bascule initiale en « play-and-record » est faite par djOpen AVANT tcNat (état qui marchait : c'est
+ // WebKit qui garde le contexte audio vivant). Ensuite tcNat gèle la catégorie : les événements usb ne la reposent plus.
  if(DJ.tcNat)return;
  try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return;}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type=djSessType(rec);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
 function djUsbOut(on){if(!DJ_ON)return;on=on?1:0;if(DJ.usbOut===on)return;DJ.usbOut=on;djSess(!!(DJ.natOn||DJ.stream||DJ.opening));}
@@ -457,10 +457,12 @@ async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;DJ.tcNat=0;try{DJ.nat
  if(dev===false||dev==null){DJ.dev='';DJ.tcNat=0;djSess(0);emit({type:'dj'});return{ok:true,off:1};}
  await init();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return{ok:false,err:'Entrée audio indisponible ici'};
  if(!DJ.dcOn){DJ.dcOn=1;try{navigator.mediaDevices.addEventListener('devicechange',djPlug);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
- // [DVS · SESSION] voie native (module iPad) : la page ne pose PAS la catégorie — le natif est seul à la poser (tcOpen).
- // La page ne touche donc plus à navigator.audioSession tant que le vinyle natif est ouvert (DJ.tcNat).
+ // [DVS · SESSION] RETOUR À L'ÉTAT QUI MARCHAIT (archive « TAMBOUR vinyle natif », 5 déc.) : la page met d'abord
+ // WebKit en « play-and-record » (navigator.audioSession.type), PUIS appelle tcStart. Ce passage par WebKit garde le
+ // contexte Web Audio vivant ; quand le natif posait seul .measurement (#49), le timecode arrivait mais le son se coupait.
+ // tcNat empêche ensuite les événements de route (usb, sessionLecture) de reposer la catégorie en boucle.
  const voieNative=!!(DJ.nat&&(dev==='auto'||dev===''));
- if(voieNative){DJ.tcNat=1;}else djSess(1);
+ djSess(1);if(voieNative)DJ.tcNat=1;
  // [VINYLE · REPRISE] iOS coupe/réveille le moteur WebKit quand la session passe en playAndRecord ou change de route.
  // Ce guetteur était installé APRÈS le retour de la voie native : le timecode USB arrivait, le morceau « jouait »,
  // mais le contexte Web Audio restait suspended/interrupted et aucun son ne sortait. Il vaut pour les deux voies.
