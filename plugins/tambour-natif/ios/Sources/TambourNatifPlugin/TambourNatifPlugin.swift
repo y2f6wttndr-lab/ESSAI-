@@ -810,6 +810,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "entreeUsbActive": av.currentRoute.inputs.contains { $0.portType == .usbAudio },
             "preferredInput": av.preferredInput?.portName ?? "",
             "preferredInputType": av.preferredInput?.portType.rawValue ?? "",
+            "casqueBranche": casqueBranche(),
             "speakerRefused": spkFail,
             "sortieIpadForcee": sortieIpadForcee,
             "sortieIpadRefusee": sortieIpadRefusee,
@@ -835,6 +836,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // sortie de la platine : iOS l'annonce en « USB », ou en « casque » / « sortie ligne » quand la carte son de la platine
     // se déclare ainsi. On ne retient QUE le port dont le nom correspond à celui de l'entrée USB : un casque filaire
     // de l'utilisateur n'est pas la platine (sinon on forçait le haut-parleur pendant qu'il écoute son casque).
+    // [DVS · CASQUE OBLIGATOIRE] Casque filaire branché sur l'iPad : c'est la seule sortie autorisée en mode timecode.
+    // Le haut-parleur intégré, la sortie USB de la platine ou le Bluetooth ne sont pas considérés comme un casque.
+    private func casqueBranche() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .headphones }
+    }
+
     private func deckOut() -> Bool {
         let av = AVAudioSession.sharedInstance()
         guard let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return false }
@@ -1271,6 +1278,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             throw NSError(domain: "TAMBOUR", code: 1, userInfo: [NSLocalizedDescriptionKey: "PLATINE USB NON TROUVÉE"])
         }
         try? av.overrideOutputAudioPort(.none)   // haut-parleur forcé = micro de l'iPad en entrée : on le lâche d'abord
+        // [DVS · CASQUE OBLIGATOIRE] pas de moteur timecode sans casque : sinon iOS joue sur le haut-parleur intégré.
+        guard casqueBranche() else {
+            throw NSError(domain: "TAMBOUR", code: 3, userInfo: [NSLocalizedDescriptionKey: "CASQUE OBLIGATOIRE : BRANCHEZ UN CASQUE SUR L’IPAD — SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE"])
+        }
         try av.setPreferredInput(usb)
         try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
         let eng = AVAudioEngine()
@@ -1326,6 +1337,14 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         w.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(250), leeway: .milliseconds(30))
         w.setEventHandler { [weak self] in
             guard let self = self, self.tcWanted, self.tcEngine === eng else { return }
+            // [DVS · CASQUE OBLIGATOIRE] casque débranché en cours de lecture : couper le moteur timecode tout de suite
+            // pour que le son ne bascule pas sur le haut-parleur intégré.
+            if !self.casqueBranche() {
+                self.tcWanted = false
+                self.tcClose()
+                self.notifyListeners("tcerr", data: ["err": "CASQUE DÉBRANCHÉ — BRANCHEZ UN CASQUE SUR L’IPAD (SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE)"])
+                return
+            }
             _ = self.reaffirmerEntreeUSB()
         }
         w.resume()

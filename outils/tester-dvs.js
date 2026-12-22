@@ -245,6 +245,8 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(corps.length > 0 && !corps.includes('overrideOutputAudioPort(.speaker)'), 'configurerVinyle ne doit pas forcer .speaker (micro intégré)');
  assert.ok(corps.includes('reaffirmerEntreeUSB()'), 'configurerVinyle doit réaffirmer l’entrée USB');
  assert.ok(sw.includes('tcUsbTimer') && sw.includes('private func reaffirmerEntreeUSB'), 'la veille d’entrée USB doit exister');
+ assert.ok(sw.includes('private func casqueBranche()') && sw.includes('CASQUE OBLIGATOIRE'), 'le mode timecode doit exiger un casque');
+ assert.ok(sw.includes('if !self.casqueBranche()'), 'le casque débranché doit couper le moteur timecode');
 }
 
 console.log('✓ DVS : position + correction tb-deck, direct avant verrouillage, tlag, session native, gains');

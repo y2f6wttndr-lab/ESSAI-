@@ -33,7 +33,15 @@ const DJUI = (() => {
     if (!TB.dj.on || !NP || !NP.tcStart || !NP.addListener || !TB.dj.useNative) return;   // [MODULE DJ] coupé : ni timecode ni platine USB
     try { NP.addListener('tc', (e) => TB.dj.ext(e)); NP.addListener('tcerr', (e) => TB.dj.extErr(e)); } catch (e) { return; }
     // [DVS · SORTIE] état de routage natif : entrée USB → sortie iPad ou SORTIE SUR LA PLATINE (relu à chaque changement)
-    try { if (NP.audioRoute && NP.addListener) NP.addListener('audioRoute', (e) => routePrendre(e)); } catch (e) { /* rien */ }
+    // [DVS · CASQUE] le casque vient d'être branché et une platine attend le timecode : rouvrir l'entrée native.
+    const routeAudio = (e) => {
+      routePrendre(e);
+      if (e && e.casqueBranche && !TB.dj.inputOn && !TB.dj.inputOpening) {
+        const attend = [0, 1].some((k) => { const s = TB.dj.deck(k).src; return s === 1 || s === 2 || s === 4; });
+        if (attend) Promise.resolve(TB.dj.autoInput()).catch(() => {});
+      }
+    };
+    try { if (NP.audioRoute && NP.addListener) NP.addListener('audioRoute', routeAudio); } catch (e) { /* rien */ }
     // platine branchée : la page passe en « play-and-record » pour que le module natif ramène le son sur le haut-parleur
     if (NP.usbState) { try { NP.addListener('usb', (e) => { TB.dj.setUsbOut(!!(e && e.on)); routeLire(); }); } catch (e) { /* rien */ }
       NP.usbState().then((r) => TB.dj.setUsbOut(!!(r && r.on)), () => {}); }
@@ -538,7 +546,8 @@ const DJUI = (() => {
         routePrendre(r);
         const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieSurPlatine ? ' · SORTIE SUR LA PLATINE : iOS N’ENVOIE PAS LE SON À L’IPAD — BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD : BRANCHEZ DES ENCEINTES SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
         const nonUsb = r.entreeUsbActive === false && TB.dj.inputNative ? ' · ENTRÉE TIMECODE NON USB (' + nm2(r.inputs) + ') : LE MICRO NE DOIT PAS PILOTER LE VINYLE' : '';
-        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so + nonUsb
+        const sansCasque = r.casqueBranche === false ? ' · CASQUE NON BRANCHÉ : SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE' : '';
+        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so + sansCasque + nonUsb
           + (r.tamponMs != null ? ' · TAMPON ACCORDÉ ' + (+r.tamponMs).toFixed(1).replace('.', ',') + ' MS @ ' + Math.round(r.frequence || 0) + ' HZ' : ''); } catch (e) { /* module natif absent */ } };
       const draw = async () => {
         body.textContent = '';
