@@ -1,6 +1,6 @@
 # TAMBOUR BATTERIE — Versioning et journal de correction
 
-Dernière mise à jour : **2026-12-22** (Indian/Mauritius)
+Dernière mise à jour : **2026-12-23** (Indian/Mauritius)
 
 - Dépôt : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT>
 - CI GitHub Actions : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/actions>
@@ -2961,3 +2961,89 @@ gravent et sélectionnent les clips de la même façon ; les clips choisis doive
 Limite : seules les sorties de tranche `out`/`fx` sont déviées vers le bus A ; le départ d’envoi (`envoi` → BBD/réverb
 globale) reste branché sur le bus principal. En TAMBOUR VINYLE le chemin complet `master.mk → anneau → tb-deck` reste
 inchangé.
+
+## 63. TAMBOUR VINYLE · SCRATCH TEMPS RÉEL — DISQUE VIRTUEL D’UNE MESURE, RELANCE, DÉRIVE, SLIP (2026-12-23)
+
+### 63.1 Cause trouvée
+
+L’ancien TAMBOUR VINYLE relisait l’anneau du direct avec `ref = TW + j − tlag` (avance 120 ms par défaut). La main
+posée sur le disque arrêtait la tête mais pas cette cible : dès qu’un maintien dépassait 0,12 s, la tête sautait au
+présent, et une poussée vers l’avant ne pouvait jamais dépasser 120 ms. La lecture était aussi pilotée par
+l’intégrale de la vitesse lissée (`tc`), pas par la position cumulée du sillon : les huit baby scratches de l’étude
+initiale dérivaient d’environ 75 ms, et le son restait en retard de 120 ms même à vitesse normale.
+
+### 63.2 Disque virtuel et lecture
+
+- **`sources/worklet/13a-disque-magique.js`** : nouveau `TBDisqueMagique`, deux boucles `Float32Array` de
+  **96 000 échantillons** (une mesure de 4 temps à 120 BPM = 2 s à 48 kHz). `cur` est le curseur de capture,
+  `r` la tête de lecture (échantillons, non modulo), `ancre` le décalage de raccord, `avance = r − tw`.
+- **Capture** : à chaque tranche, le mix TAMBOUR (entrée 1 du `tb-deck`) est recopié à `TW % 96000` **avant** d’être
+  relu. On n’écrit que si le mix est audible (crête > 1e-4, relâchement sous 2,5e-5) et qu’aucune main n’est
+  détectée : le silence du séquenceur ne remplace jamais la mesure ; le disque garde la dernière mesure intacte.
+  La capture s’arrête aussi pendant un scratch (`main = 1`) pour ne pas écraser le point tenu.
+- **Lecture à la position exacte du timecode** : `r = pw + ancre`, où `pw` est la position cumulée du décodeur
+  (native `position` + `hostTime`, ou intégrale du pas brut du décodeur interne). À vitesse 1, `r` et l’écriture
+  sont au même échantillon : le disque **colle au direct sans les 120 ms de tlag**. Reculer, tenir, pousser à ×2,
+  revenir : la position est celle du sillon, donc un aller-retour revient exactement au même échantillon. `xpos`
+  n’est plus une cible à rattraper par `tcorr` ; un saut de position ou une nouvelle époque réancre le disque.
+- **Arrêt / relance** : le lissage de vitesse du mode TAMBOUR passe à 2 ms (au lieu de 12 ms) et la vitesse est
+  amorcée à la première position valide. Le gain de sortie suit `min(1, |tc| × 40)` : fondu au silence quand la
+  vitesse tombe à 0, sans toucher à `pw` : la relance repart exactement où le sillon s’est arrêté.
+- **Main / raccrochage** : `main` passe à 1 quand `tc` s’écarte de 1 de plus de 16 % (ou de plus de 4,5 % avec
+  plus de 8 % d’écart à la vitesse lente `vlent`), seulement après avoir vu le disque tourner normalement (`pret`).
+  Il reste verrouillé (hystérésis) et ne retombe qu’après **10 ms consécutives** à moins de 6 % de la vitesse
+  normale : un baby scratch qui traverse la vitesse 1 ne provoque pas de retour au temps prématuré.
+  `verrou` vaut 0 pendant la main, 1 après le relâchement (ou après le fondu de retour au temps).
+- **SLIP (retour au temps)** : option `slip` du `set`, ou message `{y:'slip', on:1}`. À la libération d’une main,
+  `ancre` est recalculée pour replacer la tête sur le direct (`TW + j`, temps du séquenceur) ; un fondu croisé de
+  **12 ms** (cosinus lissé) passe de l’ancienne tête à la nouvelle. Sans SLIP, l’ancre reste : le décalage
+  physique du sillon est conservé (par exemple −600 ms après 600 ms de maintien).
+- **API / interface** : `DJ.slip` (défaut 0), `TB.dj.slip` et `TB.dj.setSlip(bool)` ; le réglage est envoyé aux deux
+  `tb-deck` (message `slip` et `slip` dans le `set` initial). Interrupteur **SLIP · RETOUR AU TEMPS** dans la bulle
+  ENTRÉE · VINYLE TIMECODE, préférence `slip` conservée. `tlag` reste exposé et réglable pour **VINYLE (morceau)** ;
+  TAMBOUR VINYLE n’a plus de cible « direct » à tlag (le texte de l’interface le précise).
+- **Diagnostic** : `D.disque` expose `L, dL, dR, cur, r, rVieux, ancre, avance, main, vlent, pret, verrou, gw,
+  fondu, fondu0, actif, ecrit`. `status.toff` devient l’écart de la tête au direct (`avance` à un échantillon près),
+  affiché « ÉCART ».
+
+### 63.3 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/worklet/13a-disque-magique.js` | **nouveau** `TBDisqueMagique` (état du disque virtuel d’une mesure) |
+| `sources/worklet/14-platine.js` | `disque/slip/dRecal`, capture filtrée par présence de signal et par `main`, lecture `pw + ancre`, lissage 2 ms, fondu croisé SLIP, `tcReset`/saut de position réancrent, plus d’allocation de l’ancien anneau de 2^19 échantillons |
+| `sources/assemblage.json` | ajout de `13a-disque-magique.js` avant `14-platine.js` (engine/worklet et synthe-worklet) |
+| `sources/moteur/26-module-dj.js` | `DJ.slip`, `djSlip`, message `slip`, `slip` dans le `set` initial des deux platines |
+| `sources/moteur/33-api-publique.js` | `TB.dj.slip` et `TB.dj.setSlip` |
+| `interface/ui-dj.js` | interrupteur SLIP dans les réglages d’entrée, préférence, textes TAMBOUR VINYLE / disque virtuel |
+| `outils/tester-disque.js` | **nouvelle suite** : A à I, timecode natif simulé à 93,75 Hz, source périodique sur une mesure |
+| `outils/tester-dvs.js` | harnais horodaté recalé sur le contexte courant ; suivi de position cumulée, SLIP, `setSlip` ; tlag vérifié pour compatibilité |
+| `outils/tester.js` | ajout de la suite « disque virtuel (scratch temps réel) » (15 suites) |
+| `moteur/engine/worklet.js`, `moteur/synthe-worklet.js`, `moteur/moteur.js` | reconstruits par `node outils/assembler.js` |
+| `tambour-batterie.html` | reconstruit par `python outils/fichier-unique.py` (ignoré par Git) |
+
+### 63.4 Vérification faite ici (Windows, sans iPad ni platine)
+
+- `node outils/tester-disque.js --mesurer` : **23 vérifications, 0 échec**.
+- `node outils/tester.js` : **15 suites de tests réussies** ; `node outils/assembler.js --check` : 8 sorties
+  conformes ; `node outils/verifier.js` : app complète, 86 scripts JS valides.
+
+| Mesure (timecode simulé) | Résultat |
+|---|---|
+| A · vitesse normale, écart maximal avec le direct | **3,0e-8** (bruit d’arrondi Float32 ; plus de retard 120 ms) |
+| B · disque tenu 1 s : silence (RMS) | **1,2e-8** |
+| B · relance après 1 s : erreur de position | **0,000000 ms** ; le son relu est le sillon attendu (1,5e-8) |
+| C · poussée ×2 : erreur de position / ressemblance RMS au sillon ×2 | **0,000000 ms** / **4,8e-9** ; +106,667 ms conservés |
+| D · baby scratch ×8 (vitesse 1,5 puis −1,5, tenues) : dérive du même point | **0,000000 ms** ; son figé pendant les tenues : RMS max **8,7e-8** |
+| E · réaction à l’arrêt (vitesse 0 → sortie sous −54 dBFS) | **17,40 ms** |
+| F · SLIP : écart avec le séquenceur 0,901 s après la libération | **0,000000 ms**, `verrou = 1`, le son réentendu est le direct (1,5e-8) |
+| F2 · SLIP pendant 8 baby scratches (±1,5×) | **0** relâchement prématuré de la main au passage par la vitesse 1 ; retour au temps à **0,000000 ms**, `verrou = 1` |
+| G · sans SLIP : décalage conservé (maintien de 600 ms) | **−600,000000 ms** ; le direct retardé de 600 ms est retrouvé (2,9e-8) |
+| H · séquenceur arrêté : le disque garde le son | RMS **0,207** ; mesure intacte (3,0e-8), `actif = 0`, tête toujours pilotée |
+| I · copie stéréo du mix dans le disque | **0** échantillon manquant, **0** faux |
+
+Ce que ces essais valident : le principe et les chiffres du scratch sur **timecode simulé** (messages `ext` horodatés
+comme le décodeur natif). Le timecode réel, le travail sur la latence d’entrée/sortie de l’iPad et un éventuel
+portage du disque en Swift n’ont pas été testés ici : la suite logique reste la mesure sur iPad avec la platine USB.
+Le disque est dimensionné pour une mesure de 4 temps à 120 BPM (2 s) ; un tempo de séquenceur différent demanderait
+d’ajuster sa longueur.

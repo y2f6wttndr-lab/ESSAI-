@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * TAMBOUR BATTERIE — tests DVS (timecode natif) : position + boucle de correction (tb-deck) et règles du moteur DJ.
+ * TAMBOUR BATTERIE — tests DVS (timecode natif) : disque virtuel TAMBOUR VINYLE (tb-deck) et règles du moteur DJ.
  *
  * Ce que ces tests vérifient (sans iPad ni platine, dans un contexte VM) :
- *  - tb-deck suit la POSITION cumulée du décodeur (et pas seulement la vitesse) : à vitesse 1 stable, la tête reste
- *    calée sur le direct décalé de tlag ; une perte de messages de 400 ms ne dérive plus (extrapolation horodatée) ;
- *    quand la position annoncée diffère de l'intégrale de la vitesse, la petite boucle de correction agit (±8 %) ;
- *  - retour arrière (vitesse négative) : la tête recule, puis se raccroche au direct ;
- *  - tlag réglable (60 / 120 / 200 ms → échantillons) ;
+ *  - tb-deck (TAMBOUR VINYLE) lit son disque virtuel d'une mesure à la POSITION cumulée du décodeur : à vitesse 1 stable,
+ *    le disque colle au direct sans les 120 ms de l'ancien tampon ; une perte de messages de 400 ms est extrapolée ;
+ *    quand la position annoncée diffère de l'intégrale de la vitesse, la tête suit la position cumulée (pas tcorr) ;
+ *  - retour arrière (vitesse négative) : la tête recule, puis SLIP la ramène au direct (sans SLIP, le décalage reste) ;
+ *  - tlag reste exposé et réglable (60 / 120 / 200 ms → échantillons), pour VINYLE (morceau) ;
  *  - moteur : le direct reste audible en source 4 tant que tcLock = 0, il est coupé dès tcLock = 1, un reset d'entrée
  *    ou de source remet tcLock à 0 ; djExt transmet position / hostTime / sr / epoch ;
- *  - session : pendant le vinyle natif (tcNat), la page ne touche plus à navigator.audioSession ; tlag/xfGain exposés.
+ *  - session : pendant le vinyle natif (tcNat), la page ne touche plus à navigator.audioSession ; tlag/xfGain/slip exposés.
+ *  - les mesures détaillées du scratch temps réel (relance, dérive, réaction, SLIP, disque tenu) sont dans outils/tester-disque.js.
  *
  * Usage : node outils/tester-dvs.js
  */
@@ -48,8 +49,8 @@ function scenario(opt = {}) {
   const D = new TBDeck();
   const st = [];
   D.port.postMessage = (m) => st.push(m);
-  D.port.onmessage({ data: { y: 'set', o: { src: 1, tam: 1, f0: 1000, dir: 1, corr: 1, ist: 1, istp: 1, stretch: 0 } } });
-  let t = 0, pos = 0, nextMsg = 0, sample = 0;
+  D.port.onmessage({ data: { y: 'set', o: { src: 1, tam: 1, f0: 1000, dir: 1, corr: 1, ist: 1, istp: 1, stretch: 0, slip: opt.slip ? 1 : 0 } } });
+  let t = 0, pos = 0, sample = 0;
   const dtb = N / SR, total = opt.total || 6, host = opt.host == null ? 1000 : opt.host;
   const inL = new Float32Array(N), inR = new Float32Array(N);
   const outL = new Float32Array(N), outR = new Float32Array(N);
@@ -58,15 +59,13 @@ function scenario(opt = {}) {
   for (let blk = 0; t < total; blk++) {
     const v = opt.vitesse ? opt.vitesse(t) : 1;
     const pv = opt.posVitesse ? opt.posVitesse(t) : v;
-    while (nextMsg <= t + 1e-12) {
-      if (!(opt.drop && opt.drop(nextMsg))) {
-        D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (nextMsg + host) * 1000, sr: SR, epoch: 1 } });
-      }
-      nextMsg += 0.01;
+    // [DISQUE MAGIQUE] messages natifs ~94 Hz, horodatés à l'heure du contexte où la position est mesurée.
+    wctx.currentTime = t;
+    if (blk % 4 === 0 && !(opt.drop && opt.drop(t))) {
+      D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (t + host) * 1000, sr: SR, epoch: 1 } });
     }
     if (opt.tlagMs && !tlagChange && t >= 1) { D.port.onmessage({ data: { y: 'set', o: { tlagMs: opt.tlagMs } } }); tlagChange = true; }
     for (let j = 0; j < N; j++) { inL[j] = 0.5 * Math.sin(2 * Math.PI * 440 * (sample + j) / SR); inR[j] = inL[j]; }
-    wctx.currentTime = t;
     D.process([null, [inL, inR]], [[outL, outR]]);
     if (blk % Math.round(0.25 / dtb) === Math.round(0.25 / dtb) - 1) {
       log.push({ t: +t.toFixed(2), v, toff: D.trp - (D.tw - 1 - D.tlag), trp: D.trp, pw: D.pw, tcorr: D.tcorr, tc: D.tc, out: outL[64], tclip: D.tclip });
@@ -99,23 +98,23 @@ const at = (log, t) => log.find((x) => Math.abs(x.t - t) < 0.02);
   assert.ok(Math.abs(fin.toff) < 64, 'après la perte : toujours calé');
   assert.ok(at(log, 2.25).tc > 0.9, 'la vitesse est maintenue pendant la perte (extrapolation), le disque n’est pas « arrêté »');
 }
-// C. la boucle de correction agit quand la position annoncée diverge de l'intégrale de la vitesse (±8 %)
+// C. [DISQUE MAGIQUE] la tête suit la POSITION cumulée du sillon (1,10×), pas l'intégrale de la vitesse annoncée (1,06×)
 {
-  const { log } = scenario({ total: 1.5, vitesse: () => 1.06, posVitesse: () => 1.10 });
-  const maxC = Math.max(...log.map((x) => x.tcorr));
-  assert.ok(maxC > 0.01, 'la correction de position doit accélérer la tête (tcorr=' + maxC + ')');
-  assert.ok(maxC <= 0.08001, 'la correction reste bornée à ±8 %');
-  assert.ok(log.some((x) => x.tcorr > 0.01), 'tcorr positif quand le sillon avance plus vite que la vitesse annoncée');
+  const { D, log } = scenario({ total: 1.5, vitesse: () => 1.06, posVitesse: () => 1.10 });
+  const rapport = D.disque.r / D.tw;
+  assert.ok(Math.abs(rapport - 1.10) < 0.005, 'la tête suit la position cumulée à 1,10× (rapport=' + rapport + ')');
+  assert.ok(D.disque.r - D.tw > 4000, 'la position cumulée prend de l’avance sur le direct, sans correction tcorr');
+  assert.ok(log.every((x) => x.tcorr === 0), 'le disque virtuel n’a pas besoin de l’ancienne boucle tcorr');
 }
-// D. retour arrière puis retour à 1 : la tête recule, puis se raccroche au direct
+// D. retour arrière, puis retour à 1 avec SLIP : la tête recule, puis se raccroche au temps du séquenceur
 {
-  const { log } = scenario({ total: 5, vitesse: (t) => (t >= 1 && t < 1.8 ? -1 : 1) });
+  const { log } = scenario({ total: 5, slip: 1, vitesse: (t) => (t >= 1 && t < 1.8 ? -1 : 1) });
   const a = at(log, 1), b = at(log, 1.5), c = last(log);
   assert.ok(b.trp < a.trp, 'vitesse négative : la tête de lecture recule');
   assert.ok(Math.abs(c.toff) < 64, 'retour à vitesse 1 : la tête se raccroche au direct (toff=' + c.toff + ')');
   assert.ok(Math.abs(c.out) > 0.01, 'le son revient après le retour arrière');
 }
-// E. tlag réglable : 200 ms → 9600 échantillons, et la tête s'y recale
+// E. tlag reste exposé (compatibilité) : 200 ms → 9600 échantillons ; le disque virtuel n'a plus de cible « direct » à tlag
 {
   const { D, log } = scenario({ total: 5, tlagMs: 200 });
   assert.strictEqual(D.tlag, Math.round(SR * 0.2), 'tlag 200 ms = 9600 échantillons');
@@ -248,7 +247,19 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(sw.includes('private func casqueBranche()') && sw.includes('CASQUE OBLIGATOIRE'), 'le mode timecode doit exiger un casque');
  assert.ok(sw.includes('if !self.casqueBranche()'), 'le casque débranché doit couper le moteur timecode');
 }
+// N. [DISQUE MAGIQUE · SLIP] interrupteur global TAMBOUR VINYLE : API, message worklet et état par défaut
+{
+  const recu = [];
+  D0.node = { port: { postMessage: (m) => recu.push(m) } };
+  assert.strictEqual(TB.dj.slip, false, 'SLIP est coupé par défaut');
+  assert.strictEqual(TB.dj.setSlip(true), true);
+  assert.strictEqual(TB.dj.slip, true);
+  assert.ok(recu.some((m) => m.y === 'slip' && m.on === 1), 'setSlip(true) envoie {y:slip,on:1} au tb-deck');
+  assert.strictEqual(TB.dj.setSlip(false), false);
+  assert.ok(recu.some((m) => m.y === 'slip' && m.on === 0), 'setSlip(false) envoie {y:slip,on:0} au tb-deck');
+  D0.node = null;
+}
 
-console.log('✓ DVS : position + correction tb-deck, direct avant verrouillage, tlag, session native, gains');
+console.log('✓ DVS : disque virtuel (position, scratch, SLIP), direct avant verrouillage, tlag, session native, gains');
 // le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
 process.exit(0);

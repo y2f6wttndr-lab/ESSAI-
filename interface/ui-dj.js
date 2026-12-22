@@ -5,7 +5,7 @@
  *   SYNC (la platine suit TAMBOUR), volume, et 8 pads : HOT CUE (toucher = poser, puis sauter ; appui long = effacer), BOUCLE (1/8 → 16 temps),
  *   ROLL (boucle tant que le pad est tenu, puis la lecture reprend comme si de rien n'était).
  *   Sources : MORCEAU, VINYLE (timecode d'un morceau chargé), THRU, TAMBOUR (graphe du live seul) et TAMBOUR VINYLE
- *   (le même mix TAMBOUR est capturé en continu dans un anneau et rejoué à la vitesse, au sens et aux arrêts du vinyle).
+ *   (le mix TAMBOUR est recopié dans un disque virtuel d'une mesure, lu à la position cumulée du timecode ; SLIP le ramène au temps).
  * Centre : TAMBOUR SUIT A / B (le séquenceur prend le tempo et les temps de la platine), écarts de tempo et de phase, crossfader
  *   (courbe réglable en continu, de DOUCE à SCRATCH, et inversion HAMSTER : les deux sont apprenables au MIDI ; le Mixfader s'y
  *   branche par LEARN), ENTRÉE (choix de l'entrée audio, calibrage du timecode).
@@ -353,7 +353,7 @@ const DJUI = (() => {
             const xg = typeof TB.dj.xfGain === 'function' ? TB.dj.xfGain(k) : 1;
             if (!d.tcLock) st = 'TAMBOUR SUR VINYLE · EN ATTENTE DU TIMECODE · SON DIRECT CONSERVÉ' + (TB.dj.inputOn ? ' · POSITIONNEZ L’AIGUILLE SUR LE TIMECODE' : (TB.dj.inputOpening ? ' · OUVERTURE DE L’ENTRÉE USB…' : ' · ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
             else if (xg < 0.002) st = 'TAMBOUR SUR VINYLE · CROSSFADER DE L’AUTRE CÔTÉ : SON COUPÉ · RAMENEZ LE CROSSFADER DE CE CÔTÉ';
-            else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS · PADS = LES 16 PATTERNS';
+            else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · DISQUE VIRTUEL' + (TB.dj.slip ? ' · SLIP' : '') + ' · PADS = LES 16 PATTERNS';
           }
         }
         else if (isM) st = 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC';
@@ -577,14 +577,17 @@ const DJUI = (() => {
           // [DVS · TLAG] avance du direct sur la tête de lecture : marge pour pousser le disque en avant (réglable, 120 ms par défaut)
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'AVANCE DIRECT (TLAG)'),
             seg([60, 120, 200].map((n) => ({ n: n + ' MS', v: n })), [60, 120, 200].includes(+prefs.tlagMs) ? +prefs.tlagMs : 120, (v) => { prefs.tlagMs = v; savePrefs(); TB.dj.setTlag(v); draw(); })),
-          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = MARGE DU DIRECT POUR POUSSER LE DISQUE EN AVANT. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
+          // [DISQUE MAGIQUE · SLIP] OUI : après un scratch, la tête revient au temps du séquenceur (fondu 12 ms) ; NON : elle garde le décalage du sillon.
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'SLIP · RETOUR AU TEMPS'),
+            seg(['NON', 'OUI'], TB.dj.slip ? 1 : 0, (v) => { prefs.slip = v ? 1 : 0; savePrefs(); TB.dj.setSlip(!!v); draw(); })),
+          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = MARGE DU DIRECT DE VINYLE (MORCEAU). TAMBOUR VINYLE LIT UN DISQUE VIRTUEL D’UNE MESURE À LA POSITION DU TIMECODE : SLIP LE RAMÈNE AU TEMPS APRÈS UN SCRATCH. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
           h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
       };
       draw();
       const Q = ['PAS DE TIMECODE', 'MONO : VITESSE SEULEMENT, PAS DE MARCHE ARRIÈRE', 'STÉRÉO : AVANT ET ARRIÈRE'];
       const tick = () => { if (!p.isConnected) return;
         const kk = (TB.dj.deck(0).src !== 1 && TB.dj.deck(0).src !== 4 && (TB.dj.deck(1).src === 1 || TB.dj.deck(1).src === 4)) ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
-        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? ' · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS' + (d.toff != null ? ' · ÉCART ' + ((d.toff / ((TB.ctx && TB.ctx.sampleRate) || 48000)) * 1000).toFixed(1).replace('.', ',') + ' MS' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
+        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? (d.src === 4 ? ' · DISQUE VIRTUEL' + (TB.dj.slip ? ' · SLIP' : '') : ' · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS') + (d.toff != null ? ' · ÉCART ' + ((d.toff / ((TB.ctx && TB.ctx.sampleRate) || 48000)) * 1000).toFixed(1).replace('.', ',') + ' MS' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
         const now = performance.now(); if (now - rT > 1500) { rT = now; route(); }
         setTimeout(tick, 120); };
       setTimeout(tick, 0);   // la bulle n'est dans la page qu'après sa construction
@@ -604,6 +607,7 @@ const DJUI = (() => {
     if (prefs.instp != null) TB.dj.setInstantStop(!!prefs.instp);
     // [DVS] réglages du vinyle : tampon 5 / 10 / 20 ms (défaut 10 ms) respecté aussi en vinyle, et avance direct tlag (défaut 120 ms)
     if (prefs.tlagMs) TB.dj.setTlag(prefs.tlagMs);
+    if (prefs.slip) TB.dj.setSlip(true);                    // [DISQUE MAGIQUE · SLIP] préférence conservée d'une séance à l'autre
     { const NP = NPnative(); if (NP && NP.tcBuffer) { try { NP.tcBuffer({ ms: [5, 10, 20].includes(+prefs.dvsMs) ? +prefs.dvsMs : 10 }).catch(() => {}); } catch (e) { /* rien */ } } }
     const routeAvis = h('div', { class: 'dj-sub', style: 'color:#FFB13D;line-height:1.25;margin-top:4px' }, '');
     const wv = waves(), A = deck(0), B = deck(1);

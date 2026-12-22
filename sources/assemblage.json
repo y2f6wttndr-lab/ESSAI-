@@ -92,6 +92,7 @@
         "sources/worklet/11-insert-piste.js",
         "sources/commun/effets-jeu.js",
         "sources/worklet/13-mastering.js",
+        "sources/worklet/13a-disque-magique.js",
         "sources/worklet/14-platine.js",
         "sources/worklet/15-enregistreur.js",
         "sources/worklet/16-sonde-fermeture.js"
@@ -134,6 +135,7 @@
         "sources/worklet/11-insert-piste.js",
         "sources/commun/effets-jeu.js",
         "sources/worklet/13-mastering.js",
+        "sources/worklet/13a-disque-magique.js",
         "sources/worklet/14-platine.js",
         "sources/worklet/15-enregistreur.js",
         "sources/synthe-worklet/14-sonde-fermeture.js"

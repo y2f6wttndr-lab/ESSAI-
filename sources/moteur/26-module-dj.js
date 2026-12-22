@@ -23,7 +23,8 @@ const djNew=()=>({node:null,vg:null,xg:null,name:'',sr:48000,n:0,dur:0,bpm:0,b0:
 const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-1,inp:null,stream:null,ch:0,f0:1000,dir:1,timer:null,cal:null,lastBpm:0,clk:null,dirLock:0,run:0,clkT:0,
  // [DVS] tlagMs = avance du direct sur la tête de lecture (marge pour pousser le disque en avant), réglable.
  // tcNat = le module natif est l'unique autorité de session audio (catégorie) pendant le vinyle : la page n'y touche plus.
- tlagMs:120,tcNat:0};
+ // [DISQUE MAGIQUE · SLIP] slip global : après un scratch, la tête revient au temps du séquenceur (1) ou garde son décalage (0).
+ tlagMs:120,tcNat:0,slip:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -90,7 +91,7 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
    if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;D.tclip=!!m.tclip;}
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
-  nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs}});
+  nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
  djGridSend(k);djSyncSend(k);postClkDj();
   if(DJ.inp)djWire(k);if(D.src===4)djTamIn(k);djXf();
  if(!DJ.timer)DJ.timer=setInterval(djTick,25);
@@ -445,6 +446,9 @@ function djExt(e){if(!DJ.natOn||!e)return;
  DJ.d.forEach(D=>{if(D.node&&(D.src===1||D.src===4))D.node.port.postMessage(m);});}
 // [DVS] tlag : avance du direct sur la tête de lecture, en ms (120 par défaut). C'est la marge pour pousser le disque en avant.
 function djTlag(ms){ms=Math.round(clamp(+ms||120,40,1000));DJ.tlagMs=ms;for(let k=0;k<2;k++)if(DJ.d[k].node)DJ.d[k].node.port.postMessage({y:'set',o:{tlagMs:ms}});emit({type:'dj'});return ms;}
+// [DISQUE MAGIQUE · SLIP] on/off global : à la libération d'un scratch, la tête revient au direct (temps du séquenceur).
+// Sans SLIP, le décalage physique du sillon est conservé (voir le worklet 13a-disque-magique.js / tb-deck).
+function djSlip(on){const v=on==null?!DJ.slip:(on?1:0);if(v===!!DJ.slip)return !!v;DJ.slip=v;for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'slip',on:v});}emit({type:'dj'});return !!v;}
 // [DVS · SORTIE] état de routage natif : l'interface affiche « SORTIE SUR LA PLATINE » quand iOS y laisse le son.
 function djExtErr(e){if(!DJ.natOn)return;DJ.natOn=false;DJ.tcNat=0;DJ.label='';DJ.ch=0;djExtSend({y:'ext',on:0});DJ.d.forEach(D=>{D.tcLock=0;});djSess(0);djXf();emit({type:'dj',err:(e&&e.err)||'ENTRÉE PERDUE'});djPlug();}
 function djNatSet(){if(DJ.natOn&&DJ.nat&&DJ.nat.set)try{DJ.nat.set({f0:DJ.f0,dir:DJ.dir});}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}

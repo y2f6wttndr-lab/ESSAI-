@@ -737,6 +737,50 @@ registerProcessor('tb-mst',TBMst);
 // ±8 % au plus) tant que la source est stable (platine qui tourne, vinyle à main levée) et que la boucle est un nombre entier de temps.
 // Messages : grid {bpm, b0, mult} (grille du morceau), clk {run, bpm, t0} (horloge du transport TAMBOUR), sync {on} ; seek, shift et
 // tcreset remettent la correction à zéro. st renvoie dq (écart de phase, en temps) et phc (correction courante) pour l'affichage.
+/* [DISQUE MAGIQUE] Disque virtuel d'une mesure pour TAMBOUR VINYLE.
+ *
+ * L'ancien mode TAMBOUR VINYLE relisait l'anneau du direct avec une avance de
+ * tlag (120 ms) : dès que la main retenait le disque, la cible « direct »
+ * continuait d'avancer et la tête sautait au présent. Ici, le mix TAMBOUR est
+ * recopié dans une boucle d'une mesure (2 s à 120 BPM, 96 000 éch. à 48 kHz).
+ * La tête de lecture n'est plus une position relative au direct : c'est la
+ * position cumulée du timecode, modulo la mesure. Reculer, tenir, pousser
+ * plusieurs fois est donc possible sans jamais « rattraper » le direct.
+ *
+ *   r      position de lecture dans le disque (échantillons, non modulo)
+ *   cur    curseur de capture (écriture) dans la boucle
+ *   ancre  r - position du timecode (pw), pour le diagnostic
+ *   avance r - position du direct (tw) : 0 = collé au direct, < 0 = en retard
+ *
+ * La capture s'arrête pendant qu'une main tient le disque (main = 1) et
+ * lorsqu'il n'y a plus de signal TAMBOUR à copier : le disque conserve alors
+ * sa dernière mesure, ce qui permet de continuer à scratcher séquenceur
+ * arrêté. En lecture normale, on écrit le bloc courant avant de le relire :
+ * le disque colle au direct sans les 120 ms de l'ancien tampon.
+ */
+class TBDisqueMagique{
+ constructor(sr){
+  this.sr=sr;
+  this.L=Math.max(2048,Math.round(sr*2));           // une mesure de 4 temps à 120 BPM
+  this.dL=new Float32Array(this.L);
+  this.dR=new Float32Array(this.L);
+  this.cur=0;                                       // curseur de capture (mod L)
+  this.r=null;                                      // tête de lecture, en échantillons
+  this.rVieux=0;                                    // tête sortante pendant un retour au temps
+  this.ancre=0;                                     // r - pw
+  this.avance=0;                                    // r - tw (négatif = en retard sur le direct)
+  this.main=0;                                      // main détectée sur le disque
+  this.vlent=1;                                     // vitesse lissée lentement (référence de main)
+  this.repos=0;                                     // échantillons consécutifs à vitesse normale (anti-rebond de main)
+  this.pret=0;                                      // on a déjà vu le disque tourner normalement
+  this.verrou=1;                                    // 1 = aiguille relâchée, calée sur le timecode
+  this.gw=1;                                        // gain de sortie (fondu quand la vitesse tombe à 0)
+  this.fondu=0;                                     // échantillons restants du retour au temps
+  this.fondu0=0;
+  this.actif=0;                                     // une source TAMBOUR audible est présente
+  this.ecrit=0;                                     // on recopie le bloc courant dans le disque
+ }
+}
 class TBDeck extends AudioWorkletProcessor{
  constructor(){super();this.L=null;this.R=null;this.n=0;this.sr=SR;this.pos=0;this.mot=0;this.rate=1;this.play=0;this.src=0;this.corr=1;this.lp=null;this.vol=1;
   this.f0=1000;this.dir=1;this.k=0;this.end=0;this.ist=1;this.istp=1;this.lr=1;this.tcReset();
@@ -752,6 +796,8 @@ class TBDeck extends AudioWorkletProcessor{
   // pw = position cumulée du sillon (échantillons du contexte), tpa = ancre (point de lecture − position) posée à chaque raccrochage
   // au direct ; xpos/xv/hostTime viennent du décodeur natif (vitesse ET position, horodatées).
   this.tlagMs=120;this.pw=0;this.tpa=null;this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=48000;this.xepoch=0;this.xlock=0;this.xhead=0;this.tcorr=0;
+  // [DISQUE MAGIQUE] disque virtuel d'une mesure, slip (retour au temps), recalage demandé par le décodeur natif.
+  this.disque=null;this.slip=0;this.dRecal=0;
   this.port.onmessage=(e)=>{const m=e.data;
    if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
@@ -760,6 +806,7 @@ class TBDeck extends AudioWorkletProcessor{
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
+   else if(m.y==='slip')this.slip=m.on?1:0;                                     // retour au temps après un scratch (SLIP)
    else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;this.gReset(this.pos);}
    else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
    else if(m.y==='loop'){this.lp=m.a==null?null:{a:m.a,b:m.b};this.gReset(this.pos);}
@@ -770,8 +817,8 @@ class TBDeck extends AudioWorkletProcessor{
    else if(m.y==='ext'){this.ext=m.on?1:0;
     if(m.on){this.xv=+m.v||0;this.xhz=+m.hz||0;this.xlev=+m.lev||0;this.xq=m.q|0;this.xt=currentTime;
      if(m.position!=null){const p=+m.position||0,ep=m.epoch==null?this.xepoch:(m.epoch|0);
-      if(ep!==this.xepoch){this.xepoch=ep;this.tpa=null;}                    // moteur natif relancé : nouvelle époque, on réancre
-      if(this.xhead&&Math.abs(p-(this.xpos+this.xv*Math.max(0,currentTime-this.xarr)))>.08)this.tpa=null;   // saut de position (décrochage), en secondes
+      if(ep!==this.xepoch){this.xepoch=ep;this.tpa=null;this.dRecal=1;}     // moteur natif relancé : nouvelle époque, on réancre
+      if(this.xhead&&Math.abs(p-(this.xpos+this.xv*Math.max(0,currentTime-this.xarr)))>.08){this.tpa=null;this.dRecal=1;}   // saut de position (décrochage), en secondes
       this.xpos=p;this.xsr=+m.sr||SR;this.xlock=this.xq>0?1:0;this.xhead=1;
       // horloge : hostTime (ms, mach_absolute_time) → temps du contexte audio. Le décalage suit le minimum observé
       // (message le moins retardé) et dérive lentement ; il sert à extrapoler la position entre deux messages.
@@ -779,12 +826,13 @@ class TBDeck extends AudioWorkletProcessor{
       if(hs>0){const o=currentTime-hs;if(this.xoff==null||o<this.xoff)this.xoff=o;else this.xoff=Math.min(o,this.xoff+dt*1e-4);this.xhs=hs;}else{this.xoff=null;this.xhs=0;}
      }else{this.xlock=0;this.xhead=0;}
      this.xarr=currentTime;
-    }else{this.tc=0;this.xlock=0;this.xhead=0;this.xoff=null;this.tpa=null;}
+    }else{this.tc=0;this.xlock=0;this.xhead=0;this.xoff=null;this.tpa=null;if(this.disque){this.disque.r=null;this.disque.rVieux=null;this.disque.fondu=0;}}
    }};}
  // décodeur remis à zéro (entrée branchée, débranchée ou changée) ; ~40 ms sans décoder, le temps que le signal se pose
  tcReset(){this.ph=0;this.tc=0;this.hz=0;this.hl=0;this.hr=0;this.el=1e-6;this.er=1e-6;this.xc=0;this.qs=.5;this.ref=1e-6;this.lev=0;this.q=0;
   this.ix=0;this.zs=0;this.zt=0;this.zp=0;this.arm=0;this.mv=0;this.hold=Math.round(SR*.04);this.ext=0;this.xv=0;this.xt=0;
   this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=SR;this.xepoch=0;this.xlock=0;this.xhead=0;this.pw=0;this.tpa=null;this.tcorr=0;
+  if(this.disque){this.disque.r=null;this.disque.rVieux=null;this.disque.fondu=0;this.disque.verrou=1;this.disque.main=0;this.disque.pret=0;}
   this.bo=0;this.obs=0;this.bm=0;this.bc=0;this.still=SR;this.sbo=0;this.sf=0;this.sf0=1;this.pm=0;}
   // [TIME STRETCH] remet les grains sur la position de lecture (saut, boucle, changement de mode)
   gReset(p){const G=this.gN;this.g0.c=0;this.g0.r=p||0;this.g1.c=G>>1;this.g1.r=p||0;}
@@ -793,10 +841,10 @@ class TBDeck extends AudioWorkletProcessor{
    if(q<0||q>n-2)return 0;const i0=q|0,f=q-i0;return X[i0]+(X[i0+1<n?i0+1:i0]-X[i0])*f;}
   // aligne le départ d'un grain sur la phase du grain sortant (WSOLA simplifié, ±128 échantillons)
   gAlign(X,q,ref,lp,n){let best=q,bv=-1e30;for(let d=-128;d<=128;d++){const c=q+d;let s=0;for(let k=0;k<64;k++)s+=this.gRead(X,c+k,lp,n)*this.gRead(X,ref+k,lp,n);if(s>bv){bv=s;best=c;}}return best;}
-  // [TAMBOUR VINYLE] anneau stéréo (2 × 2^19 échantillons ≈ 11 s à 48 kHz) écrit avec le mix TAMBOUR, relu par la tête du vinyle.
-  // tlag = avance du direct sur la tête de lecture : c'est la marge pour pousser le disque vers l'avant sans dépasser le présent.
-  tInit(){if(!this.tL){this.tN=1<<19;this.tL=new Float32Array(this.tN);this.tR=new Float32Array(this.tN);}this.tw=0;this.trp=0;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;this.tlag=Math.max(64,Math.round(SR*(this.tlagMs||120)/1000));this.tpa=null;this.pw=0;}
-  tRead(X,p){const i=Math.floor(p),f=p-i,M=this.tN-1,a=X[i&M],b=X[(i+1)&M];return a+(b-a)*f;}
+  // [DISQUE MAGIQUE] (13a-disque-magique.js) le disque virtuel d'une mesure remplace l'ancien anneau du direct.
+  // tlag/trp/tN restent des diagnostics de compatibilité ; l'anneau de 2^19 échantillons n'est plus alloué.
+  tInit(){this.tN=1<<19;this.tw=0;this.trp=0;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;this.tlag=Math.max(64,Math.round(SR*(this.tlagMs||120)/1000));this.tpa=null;this.pw=0;
+   this.disque=new TBDisqueMagique(SR);this.dRecal=0;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
  // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
  // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
@@ -820,14 +868,20 @@ class TBDeck extends AudioWorkletProcessor{
   if(this.ist&&this.still>SR*.15&&m>0)this.obs=Math.round(SR*.015);
   this.still=0;if(a>.85&&a<1.2)this.lr+=2e-5*(a-this.lr);return m;}
  process(ins,outs){const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
-  // [TAMBOUR VINYLE] entrée 1 = mix TAMBOUR en direct : on l'écrit dans l'anneau AVANT de relire (le direct reste la référence).
+  // [TAMBOUR VINYLE] entrée 1 = mix TAMBOUR en direct. [DISQUE MAGIQUE] il est recopié dans une boucle d'une mesure ;
+  // on n'écrit que si le mix TAMBOUR est audible et qu'aucune main ne retient le disque (la dernière mesure est gardée).
   const IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]);let TW=0;
-  if(this.tam){if(!this.tL)this.tInit();TW=this.tw;if(TW===0)this.trp=-this.tlag;const TM=this.tN-1;for(let j=0;j<N;j++){const q=(TW+j)&TM;this.tL[q]=at?at[j]:0;this.tR[q]=bt?bt[j]:0;}this.tw=TW+N;}
-  const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL,kx=1-Math.exp(-1/(SR*.012));
+  if(this.tam){if(!this.disque)this.tInit();const D=this.disque,Lg=D.L;TW=this.tw;
+   let pk=0;for(let j=0;j<N;j++){const a=at?at[j]:0,b=bt?bt[j]:0,aa=a<0?-a:a,bb=b<0?-b:b;if(aa>pk)pk=aa;if(bb>pk)pk=bb;}
+   if(pk>1e-4)D.actif=1;else if(pk<2.5e-5)D.actif=0;        // hystérésis : le silence ne remplace pas la mesure
+   D.ecrit=D.actif&&!D.main;
+   if(D.ecrit){let c=TW%Lg;if(c<0)c+=Lg;for(let j=0;j<N;j++){D.dL[c]=at?at[j]:0;D.dR[c]=bt?bt[j]:0;if(++c===Lg)c=0;}}
+   D.cur=(TW+N)%Lg;this.tw=TW+N;}
+  const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL,kx=1-Math.exp(-1/(SR*(this.tam?.002:.012)));
   // [DVS] avec la position horodatée, on sait extrapoler le disque bien plus longtemps qu'avant (0,5 s au lieu de 0,2 s) :
   // un fil principal occupé (analyse, interface) ne fait plus « arrêter » le vinyle au bout de 200 ms.
   const xg=(currentTime-this.xt)<(this.xoff!=null?.5:.2)?this.xv:0;
-  const ka=1-Math.exp(-1/(SR*(this.play?.12:.22))),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),rs=this.sr/SR,w=2*Math.PI*this.f0/SR;
+  const ka=1-Math.exp(-1/(SR*(this.play?.12:.22))),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),kv=1-Math.exp(-1/(SR*.25)),rs=this.sr/SR,w=2*Math.PI*this.f0/SR;
   // [PLL] recalage de phase sans sauter la position : la vitesse est assouplie (±8 %). Tout est calculé UNE fois par bloc (aucun exp
   // par échantillon) ; this.phC > 0 accélère, < 0 ralentit. dq = écart de phase du bloc (en temps), 0 quand la correction est gelée.
   const dtb=N/SR,kp=1-Math.exp(-dtb/.08);let gel=1;                                  // lissage 80 ms de la correction
@@ -851,7 +905,7 @@ class TBDeck extends AudioWorkletProcessor{
   // [DVS·POSITION] position du sillon à l'instant courant (échantillons du contexte audio) et son pas par échantillon.
   // Ext : position cumulée du décodeur natif (secondes) extrapolée à l'heure du contexte avec hostTime ; sinon pws = v (décodeur interne).
   let xpStep=0,xpOk=false;
-  if(vext){const xx=this.xoff==null?1:currentTime-(this.xhs+this.xoff);if(this.xoff!=null&&xx>=0&&xx<.5){this.pw=(this.xpos+this.xv*xx)*SR;xpStep=this.xv*SR/this.xsr;xpOk=this.xlock===1;}else{this.pw=this.xpos*SR;xpOk=false;}}
+  if(vext){const xx=this.xoff==null?1:currentTime-(this.xhs+this.xoff);if(this.xoff!=null&&xx>=-1e-4&&xx<.5){this.pw=(this.xpos+this.xv*xx)*SR;xpStep=this.xv*SR/this.xsr;xpOk=this.xlock===1;}else{this.pw=this.xpos*SR;xpOk=false;}}
   else if(vin)xpOk=true;
   for(let j=0;j<N;j++){let sp,pws=0;
    // vitesse externe lissée sur ~12 ms (les valeurs arrivent toutes les 10 ms) ; plus rien depuis 200 ms : arrêt
@@ -881,37 +935,45 @@ class TBDeck extends AudioWorkletProcessor{
    if(this.tam)sp=this.tc*this.corr;
    // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
    sp*=pMul;
-    // [TAMBOUR VINYLE] lecture de l'anneau à la vitesse sp du vinyle ; ref = « direct » décalé de tlag, cible de verrouillage.
-    if(this.tam&&this.tL){const N0=this.tN,Lg=this.tlag,ref=TW+j-Lg,cap=TW+N-2,oldest=TW-N0+2;
-     // plateau arrêté : silence ; après un arrêt un peu long, le prochain mouvement repart directement sur le direct
-     if(Math.abs(sp)<.02){this.tstill++;this.tlock=0;}else this.tstill=0;
-     if(this.tstill>SR*.12)this.twait=1;
-     if(this.twait&&Math.abs(sp)>.05){this.twait=0;this.tlock=0;this.tfade=0;this.tclip=0;this.trp=ref;this.tpa=null;}
-     // le disque ralentit après une poussée à fond : on quitte le verrou du direct
-     if(this.tclip&&sp<1.01){this.tclip=0;this.tlock=0;this.tfade=0;this.trp=ref;this.tpa=null;}   // le disque est relâché : le verrou du direct se libère (+ réancre la position)
-     // vitesse normale et stable : on raccroche le direct par un fondu court (après un scratch, un freinage, une poussée)
-     if(Math.abs(sp-1)<.045)this.tlock++;else{this.tlock=0;if(Math.abs(sp-1)>.09)this.tfade=0;}
-     // [DVS·POSITION] petite boucle de correction : la cible vient de la POSITION cumulée du décodeur (et non de la seule
-     // vitesse, qui dérive dès qu'un message est retardé ou perdu). Ancre = point de lecture − position, posée à chaque
-     // raccrochage au direct ; l'écart (échantillons) est corrigé par une légère modulation de vitesse (±8 %, lissage 80 ms).
-     if(this.tpa==null&&xpOk)this.tpa=this.trp-this.pw;
-     const pval=vext?this.xq>0:this.q>0;
-     if(this.tpa!=null&&xpOk&&pval&&!this.tclip&&this.tfade<=0)this.tcorr+=(clamp((this.tpa+this.pw-this.trp)/(SR*.25),-.08,.08)-this.tcorr)*Math.min(1,dtb/.08);
-     else this.tcorr-=this.tcorr*Math.min(1,dtb/.08);
-     sp*=1+this.tcorr;
-     let old=this.trp;if(old>cap)old=cap;if(old<oldest)old=oldest;
-     // poussée vers l'avant : on ne peut pas dépasser le direct -> dès que la tête l'atteint, on la verrouille sur le direct
-     if(!this.tclip&&sp>1&&old>=cap-1){this.tclip=1;if(this.tfade<=0)this.tfade0=this.tfade=Math.max(32,Math.round(SR*.012));old=cap;}
-     let y0,y1;
-     if(this.tclip){const w=this.tfade>0?this.tfade/this.tfade0:0;y0=this.tRead(this.tL,old)*w+this.tRead(this.tL,ref)*(1-w);y1=this.tRead(this.tR,old)*w+this.tRead(this.tR,ref)*(1-w);if(this.tfade>0)this.tfade--;this.trp=ref;}
-     else if(this.tfade>0||(this.tlock>SR*.10&&Math.abs(old-ref)>24)){
-      if(this.tfade<=0){this.tfade0=this.tfade=Math.max(32,Math.round(SR*.012));this.tlock=0;}
-      const w=this.tfade/this.tfade0;y0=this.tRead(this.tL,old)*w+this.tRead(this.tL,ref)*(1-w);y1=this.tRead(this.tR,old)*w+this.tRead(this.tR,ref)*(1-w);
-      this.tfade--;if(this.tfade<=0){this.trp=ref+1;this.tpa=null;}else this.trp=old+sp;}
-     else{y0=this.tRead(this.tL,old);y1=this.tRead(this.tR,old);this.trp=old+sp;}
-     const ag=Math.min(1,Math.abs(sp)*40);   // vitesse nulle (plateau arrêté) : silence, fondu rapide autour de zéro (aucun maintien continu)
-     this.pw+=pws;
-     this.sp=sp;oL[j]=y0*this.vol*ag;oR[j]=y1*this.vol*ag;continue;}
+    // [DISQUE MAGIQUE] la tête lit le disque à la POSITION CUMULÉE du timecode (pw), pas à la vitesse lissée : il n'y a
+    // aucune cible « direct » à rattraper, et une position qui revient au même endroit retrouve exactement le même échantillon.
+    if(this.tam&&this.disque){
+     const D=this.disque,DL=D.L;
+     if(this.dRecal){this.dRecal=0;D.r=null;D.rVieux=null;D.fondu=0;D.verrou=1;D.main=0;}
+     const okVit=vext?xpOk:(vin&&this.q>0);
+     if(D.r==null&&okVit){D.ancre=(TW+j)-this.pw;D.r=TW+j;D.rVieux=null;D.fondu=0;D.verrou=1;this.tc=pws;}   // amorce le lissage à la vitesse réelle
+     if(D.r==null||!okVit){D.gw=0;if(D.r!=null)D.avance=D.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
+     D.r=this.pw+D.ancre;                               // position exacte du sillon (échantillons du contexte)
+     // main sur le disque : écart de vitesse à la référence (lent) ou au repos ; le seuil bas évite de réagir au bruit du décodeur.
+     D.vlent+=(this.tc-D.vlent)*kv;
+     if(!D.pret&&Math.abs(this.tc-1)<.06)D.pret=1;
+     let mnt=D.main;
+     if(!mnt){if(D.pret&&(Math.abs(this.tc-1)>.16||(Math.abs(this.tc-1)>.045&&Math.abs(this.tc-D.vlent)>.08))){mnt=1;D.repos=0;}}
+     else if(Math.abs(this.tc-1)<.06){if(++D.repos>=Math.round(SR*.010)){mnt=0;D.repos=0;}}   // 10 ms à vitesse normale avant de relâcher la main
+     else D.repos=0;
+     if(mnt!==D.main){const avant=D.main;D.main=mnt;
+      if(mnt){D.verrou=0;D.fondu=0;D.rVieux=null;}
+      else if(avant){
+       // [SLIP] la main libère : on revient au temps du séquenceur (direct), avec un fondu de 12 ms entre l'ancienne et la nouvelle tête.
+       if(this.slip){D.rVieux=D.r;D.ancre=(TW+j)-this.pw;D.r=TW+j;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;}
+       else D.verrou=1;
+      }
+     }
+     let x=this.pw+D.ancre,i=Math.floor(x),f=x-i,a=i%DL;if(a<0)a+=DL;let b=a+1;if(b>=DL)b=0;
+     let y0=D.dL[a]+(D.dL[b]-D.dL[a])*f,y1=D.dR[a]+(D.dR[b]-D.dR[a])*f;
+     if(D.fondu>0){
+      let u=D.fondu/D.fondu0;const wo=u*u*(3-2*u),x2=D.rVieux,iv=Math.floor(x2),fv=x2-iv,av=iv%DL;let bv=av+1;if(bv>=DL)bv=0;
+      const z0=D.dL[av]+(D.dL[bv]-D.dL[av])*fv,z1=D.dR[av]+(D.dR[bv]-D.dR[av])*fv;
+      y0=y0*(1-wo)+z0*wo;y1=y1*(1-wo)+z1*wo;
+      D.rVieux+=pws;if(--D.fondu<=0){D.fondu=0;D.rVieux=null;D.verrou=1;}
+     }
+     const gw=Math.min(1,Math.abs(this.tc)*40);D.gw=gw;y0*=gw;y1*=gw;
+     this.pw+=pws;D.r=this.pw+D.ancre;D.avance=D.r-this.tw;
+     // champs de compatibilité (statut/anciens tests) : trp est la tête relative au même repère que l'ancien anneau.
+     this.trp=D.r-this.tlag;this.tclip=0;this.sp=sp;
+     oL[j]=y0*this.vol;oR[j]=y1*this.vol;
+     continue;
+    }
     let y0=0,y1=0;
     if(L&&n>3){let p=this.pos;
      // boucle : la tête revient au début (en avant) ou à la fin (en arrière)
@@ -932,7 +994,8 @@ class TBDeck extends AudioWorkletProcessor{
       let xm=L[a0],x0=L[i],x1=L[a2],x2=L[a3],c=(x1-xm)*.5,v=x0-x1,ww=c+v,a=ww+v+(x2-x0)*.5,b=ww+a;y0=(((a*f-b)*f+c)*f+x0)*g;
       xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
      this.pos=p+sp*rs;}
-   oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
+    oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
+   if(this.tam&&this.disque&&this.disque.r!=null){const D=this.disque;D.ancre=D.r-this.pw;D.avance=D.r-this.tw;this.trp=D.r-this.tlag;}
    if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:this.tam,tclip:this.tclip?1:0,toff:this.tam?this.trp-(this.tw-1-this.tlag):0});}
   return true;}}
 registerProcessor('tb-deck',TBDeck);
