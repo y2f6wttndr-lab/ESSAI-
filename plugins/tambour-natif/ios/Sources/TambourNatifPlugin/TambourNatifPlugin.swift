@@ -15,6 +15,7 @@ import Capacitor
 import GameController
 import LinkKit
 import MixfaderPont
+import TBNoyauAtomique
 
 @objc(TambourNatifPlugin)
 public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -35,6 +36,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "tcStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tcBuffer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "usbState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "djSession", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sessionPlayback", returnType: CAPPluginReturnPromise),
@@ -95,6 +97,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var pcmLu = 0
     private var tcLastStart = Date.distantPast
     private var wantedBuffer: Double = 0   // [TAMPON] secondes, demandé par la page (RÉGLAGES › AUDIO › LATENCE) ; 0 = laisser iOS
+    // [DVS · TAMPON] tampon du moteur vinyle : choix 5 / 10 / 20 ms, 10 ms par défaut, respecté AUSSI pendant le vinyle
+    // (avant, tcOpen() forçait 5 ms pour toute la session et applyBuffer() ignorait le réglage tant que tcEngine existait).
+    private var dvsBuffer: Double = 0.010
+    // [DVS · MINUTERIE] file dédiée .userInteractive : la minuterie du timecode ne dépend plus de la file principale
+    // (occupée par l'interface). Seul le notifyListeners final repasse par la file principale (Capacitor).
+    private let tcQueue = DispatchQueue(label: "tambour.vinyle.timecode", qos: .userInteractive)
     private let tcDec = TCDecoder()
     // [MANETTES] essai : manettes dont nous avons allumé les capteurs de mouvement (éteints à l'arrêt)
     private var manCapteurs = Set<ObjectIdentifier>()
@@ -201,14 +209,46 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
                 // [LATENCE] Safari n'expose ctx.outputLatency qu'à partir d'iOS 18.4 : la page utilise cette
                 // estimation native quand il manque. La route permet aussi d'avertir en Bluetooth, où l'écart
                 // entre la valeur annoncée par iOS et le retard réel des AirPods reste important.
+                // [DVS · TAMPON] on journalise la valeur RÉELLEMENT accordée (ioBufferDuration) et la fréquence, pas seulement la demande.
+                self.journaliserTampon(self.tcEngine != nil ? "vinyle" : "sortie")
                 call.resolve([
                     "tamponMs": av.ioBufferDuration * 1000,
                     "frequence": av.sampleRate,
+                    "demandeMs": self.wantedBuffer * 1000,
+                    "dvsMs": self.dvsBuffer * 1000,
+                    "vinyle": self.tcEngine != nil,
                     "latenceSortieMs": av.outputLatency * 1000,
                     "bluetooth": self.sortieBluetooth(av)
                 ])
             }
         }
+    }
+
+    // [DVS · TAMPON] choix 5 / 10 / 20 ms (défaut 10 ms) : le tampon du moteur vinyle est réglable et respecté pendant le vinyle.
+    @objc func tcBuffer(_ call: CAPPluginCall) {
+        let ms = call.getDouble("ms") ?? 10
+        DispatchQueue.main.async {
+            self.dvsBuffer = max(0.005, min(0.020, ms / 1000))
+            self.applyBuffer()
+            self.journaliserTampon("vinyle")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                let av = AVAudioSession.sharedInstance()
+                self.journaliserTampon("vinyle")
+                call.resolve([
+                    "demandeMs": self.dvsBuffer * 1000,
+                    "tamponMs": av.ioBufferDuration * 1000,
+                    "frequence": av.sampleRate,
+                    "vinyle": self.tcEngine != nil
+                ])
+            }
+        }
+    }
+
+    // [DVS · TAMPON] journal : demande et valeur réellement accordée par iOS (ioBufferDuration), avec la fréquence d'échantillonnage.
+    private func journaliserTampon(_ quoi: String) {
+        let av = AVAudioSession.sharedInstance()
+        let demande = (tcEngine != nil ? dvsBuffer : wantedBuffer) * 1000
+        NSLog("[TAMBOUR] tampon %@ : demandé %.1f ms · obtenu %.2f ms (ioBufferDuration) · %.0f Hz", quoi, demande, av.ioBufferDuration * 1000, av.sampleRate)
     }
 
     private func sortieBluetooth(_ av: AVAudioSession) -> Bool {
@@ -223,8 +263,16 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // l'ouverture du contexte : 128 échantillons). On désactive puis réactive la session : l'E/S repart et prend la dernière
     // préférence posée (ordre d'Apple, QA1631 : préférence posée session inactive, puis activation, puis VÉRIFIER la valeur).
     private func applyBuffer(force: Bool = false) {
-        guard wantedBuffer > 0, tcEngine == nil else { return }   // le vinyle garde son tampon court tant qu'il tourne
         let av = AVAudioSession.sharedInstance()
+        // [DVS · TAMPON] pendant le vinyle, le tampon est CELUI DU VINYLE (5 / 10 / 20 ms, défaut 10), et on ne coupe
+        // jamais le moteur natif : setActive(false) déclencherait AVAudioEngineConfigurationChange et une relance en boucle.
+        // applyBuffer() ne doit plus ignorer le réglage tant que tcEngine existe.
+        if tcEngine != nil {
+            if micActif { return }
+            try? av.setPreferredIOBufferDuration(dvsBuffer)
+            return
+        }
+        guard wantedBuffer > 0 else { return }
         if micActif {   // [FREDONNE] ne jamais désactiver la session pendant une prise : cela remet l'entrée à zéro
             if wantedBuffer > 0 { try? av.setPreferredIOBufferDuration(wantedBuffer) }
             return
@@ -259,7 +307,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func poserSessionLecture() {
         let av = AVAudioSession.sharedInstance()
-        guard tcEngine == nil, !micActif else { return }
+        // [DVS · SESSION] pendant le vinyle (tcWanted, même entre deux ouvertures du moteur), le natif est seul maître de la catégorie.
+        guard tcEngine == nil, !tcWanted, !micActif else { return }
         if av.category != .playback {
             try? av.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         }
@@ -728,15 +777,39 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         } else if reason == .categoryChange {
             scheduleRoute()
         }
-        // [LATENCE] la sortie a changé (AirPods, casque, haut-parleur) : la page rafraîchit la latence de
-        // sortie et l'avertissement Bluetooth sans attendre le prochain démarrage du moteur.
+        // [LATENCE · DVS · SORTIE] la sortie a changé : la page rafraîchit la latence, le Bluetooth, et l'état
+        // « SORTIE SUR LA PLATINE » (entrée USB + sortie restée sur la platine alors que l'iPad la refuserait).
         DispatchQueue.main.async {
-            let av = AVAudioSession.sharedInstance()
-            self.notifyListeners("audioRoute", data: [
-                "latenceSortieMs": av.outputLatency * 1000,
-                "bluetooth": self.sortieBluetooth(av)
-            ])
+            self.notifyListeners("audioRoute", data: self.etatRoute())
         }
+    }
+
+    // [DVS · SORTIE] état de routage lisible par la page : d'où vient l'entrée, où part la sortie, tampon accordé.
+    // « sortieSurPlatine » = le son de TAMBOUR est envoyé à la platine / carte USB (pas au haut-parleur de l'iPad) :
+    // l'interface doit l'afficher clairement (SORTIE SUR LA PLATINE) au lieu de rester muette.
+    private func etatRoute() -> [String: Any] {
+        let av = AVAudioSession.sharedInstance()
+        func ports(_ list: [AVAudioSessionPortDescription]) -> [[String: String]] {
+            return list.map { p in ["type": p.portType.rawValue, "name": p.portName] }
+        }
+        return [
+            "category": av.category.rawValue,
+            "mode": av.mode.rawValue,
+            "options": av.categoryOptions.rawValue,
+            "inputs": ports(av.currentRoute.inputs),
+            "outputs": ports(av.currentRoute.outputs),
+            "available": ports(av.availableInputs ?? []),
+            "speakerRefused": spkFail,
+            "sortieIpadForcee": sortieIpadForcee,
+            "sortieIpadRefusee": sortieIpadRefusee,
+            "sortieSurPlatine": deckOut(),
+            "tamponMs": av.ioBufferDuration * 1000,
+            "frequence": av.sampleRate,
+            "dvsBufferMs": dvsBuffer * 1000,
+            "wantedBufferMs": wantedBuffer * 1000,
+            "latenceSortieMs": av.outputLatency * 1000,
+            "bluetooth": sortieBluetooth(av)
+        ]
     }
 
     // regroupé et appliqué un peu après : WebKit règle d'abord sa propre session (ouverture de l'entrée), on passe derrière lui
@@ -856,23 +929,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { call.resolve(["on": self.usbPresent(), "speakerRefused": self.spkFail]) }
     }
 
-    // route audio du moment, pour la fenêtre ENTRÉE (diagnostic platine USB)
+    // route audio du moment, pour la fenêtre ENTRÉE (diagnostic platine USB) et le bandeau SORTIE SUR LA PLATINE
     @objc func audioRoute(_ call: CAPPluginCall) {
-        let av = AVAudioSession.sharedInstance()
-        func ports(_ list: [AVAudioSessionPortDescription]) -> [[String: String]] {
-            return list.map { p in ["type": p.portType.rawValue, "name": p.portName] }
-        }
-        call.resolve([
-            "category": av.category.rawValue,
-            "inputs": ports(av.currentRoute.inputs),
-            "outputs": ports(av.currentRoute.outputs),
-            "available": ports(av.availableInputs ?? []),
-            "speakerRefused": spkFail,
-            "mode": av.mode.rawValue,
-            "options": av.categoryOptions.rawValue,
-            "sortieIpadForcee": sortieIpadForcee,
-            "sortieIpadRefusee": sortieIpadRefusee
-        ])
+        call.resolve(etatRoute())
     }
 
     private func ensure() -> ABLLinkRef {
@@ -1177,7 +1236,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         tcTimer?.cancel(); tcTimer = nil
         if let e = tcEngine { e.stop() }
         tcEngine = nil
-        applyBuffer()   // [TAMPON] le vinyle avait demandé 5 ms : on rend le tampon voulu par la page
+        applyBuffer()   // [DVS · TAMPON] le vinyle avait le sien (5/10/20 ms) : on rend le tampon demandé par la page pour le moteur web
     }
 
     private func tcOpen() throws -> [String: Any] {
@@ -1189,13 +1248,16 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
-        // la page (WebKit) est déjà passée en « play-and-record » : on n'y touche que s'il le faut (chaque changement relance WebKit).
-        // Le timecode exige « measurement » (sans traitement de voix) : si WebKit a posé play-and-record en mode « default », on repasse.
+        // [DVS · SESSION] pendant le vinyle, la page ne touche plus à navigator.audioSession : le natif est la SEULE autorité
+        // de catégorie. On ne repose la catégorie que si elle n'est pas déjà la bonne (sinon chaque setCategory relance WebKit
+        // et AVAudioEngineConfigurationChange → boucle de reconfiguration).
+        // Le timecode exige « measurement » (sans traitement de voix) et defaultToSpeaker.
         if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
             try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
         }
+        // [DVS · TAMPON] le tampon du vinyle vient du réglage 5 / 10 / 20 ms (défaut 10) : plus de 5 ms forcés pour toute la session.
         try? av.setPreferredSampleRate(48000)
-        try? av.setPreferredIOBufferDuration(0.005)
+        try? av.setPreferredIOBufferDuration(dvsBuffer)
         try av.setActive(true)
         guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else {
             throw NSError(domain: "TAMBOUR", code: 1, userInfo: [NSLocalizedDescriptionKey: "PLATINE USB NON TROUVÉE"])
@@ -1231,15 +1293,29 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         eng.connect(input, to: sink, format: fmt)
         try eng.start()
         tcEngine = eng
+        journaliserTampon("vinyle (démarrage)")
         scheduleRoute()   // sortie ramenée sur le haut-parleur si iOS le permet (voir applyRoute)
-        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
-        t.schedule(deadline: .now() + .milliseconds(10), repeating: .milliseconds(10))
+        // [DVS · MINUTERIE] file dédiée .userInteractive : la cadence de 10 ms ne dépend plus de la file principale.
+        // SetEventHandler lit un instantané atomique (seqlock) : aucun verrou, le fil audio n'attend jamais la minuterie.
+        // notifyListeners repasse par la file principale dans Capacitor (seule partie encore à mesurer).
+        let t = DispatchSource.makeTimerSource(queue: tcQueue)
+        t.schedule(deadline: .now() + .milliseconds(10), repeating: .milliseconds(10), leeway: .milliseconds(1))
         t.setEventHandler { [weak self] in
-            self?.notifyListeners("tc", data: ["v": dec.v, "q": dec.q, "hz": dec.hz, "lev": dec.lev])
+            guard let self = self, let s = dec.instantane() else { return }
+            self.notifyListeners("tc", data: [
+                "v": s.v, "q": s.q, "hz": s.hz, "lev": s.lev,
+                "position": s.position,      // position cumulée du sillon (secondes, vitesse nominale)
+                "hostTime": s.hostTime,      // mach_absolute_time() en ms, pour extrapoler entre deux messages
+                "sr": s.sr, "epoch": s.epoch
+            ])
         }
         t.resume()
         tcTimer = t
-        return ["input": usb.portName, "channels": Int(fmt.channelCount), "sr": fmt.sampleRate]
+        return [
+            "input": usb.portName, "channels": Int(fmt.channelCount), "sr": fmt.sampleRate,
+            "tamponMs": av.ioBufferDuration * 1000, "frequence": av.sampleRate,
+            "demandeMs": dvsBuffer * 1000
+        ]
     }
 
     // la page change la session (WebKit), la platine est débranchée ou rebranchée : le moteur s'arrête ; on le relance
@@ -1259,17 +1335,64 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 // décodeur du timecode, même méthode que le worklet tb-deck (www/moteur/synthe-worklet.js) :
-// stéréo en quadrature (avant, arrière) ; sinon mono, vitesse par la période de la porteuse. Valeurs lues par la minuterie.
+// stéréo en quadrature (avant, arrière) ; sinon mono, vitesse par la période de la porteuse.
+// [DVS · POSITION] il cumule aussi la phase du sillon (position en secondes à vitesse nominale) et l'horodate
+// (mach_absolute_time en ms). La minuterie lit un instantané atomique sans verrou (seqlock) : plus de données en course.
+struct TCInstantane {
+    var position: Double = 0, v: Double = 0, hz: Double = 0, lev: Double = 0
+    var sr: Double = 48000, hostTime: Double = 0
+    var q: Int = 0, epoch: Int = 0
+}
+
 final class TCDecoder {
     var sr: Double = 48000, f0: Double = 1000, dir: Double = 1
     var v: Double = 0, hz: Double = 0, lev: Double = 0, q: Int = 0
     private var ph = 0.0, hl = 0.0, hr = 0.0, el = 1e-6, er = 1e-6, xc = 0.0, qs = 0.5, ref = 1e-6, tc = 0.0, fh = 0.0
     private var ix = 0.0, zs = 0.0, zt = 0.0, zp = 0.0, arm = false, mv = 0.0, hold = 2048
+    // [DVS · POSITION] phase cumulée (échantillons à sr) et époque (incrémentée à chaque reset = moteur relancé)
+    private var pos = 0.0
+    private var epoch = 0
+
+    // ---- instantané publié par le fil audio, lu par la minuterie : seqlock, échange atomique SANS VERROU ----
+    private let seq: UnsafeMutablePointer<UInt64> = {
+        let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
+        p.initialize(to: 0)
+        return p
+    }()
+    private var pPosition = 0.0, pV = 0.0, pHz = 0.0, pLev = 0.0, pSr = 48000.0, pHost = 0.0
+    private var pQ = 0, pEpoch = 0
+    private var tb = mach_timebase_info_data_t()
+
+    deinit { seq.deallocate() }
+
+    // écriture (fil audio) : compteur impair → champs → compteur pair. Aucun verrou, aucune attente, aucune allocation.
+    private func publier() {
+        let s = tb_atomic_load_u64(seq)
+        tb_atomic_store_u64(seq, s &+ 1)
+        pPosition = pos / sr; pV = tc; pHz = fh; pLev = el + er; pQ = q; pSr = sr; pEpoch = epoch
+        if tb.denom == 0 { _ = mach_timebase_info(&tb) }
+        if tb.denom != 0 { pHost = Double(mach_absolute_time()) * Double(tb.numer) / Double(tb.denom) / 1_000_000.0 }
+        tb_atomic_store_u64(seq, s &+ 2)
+    }
+
+    // lecture (minuterie) : réessaie tant que le compteur a bougé ; nil si une écriture dure anormalement longtemps.
+    func instantane() -> TCInstantane? {
+        for _ in 0..<8 {
+            let a = tb_atomic_load_u64(seq)
+            if (a & 1) == 1 { continue }
+            var r = TCInstantane()
+            r.position = pPosition; r.v = pV; r.hz = pHz; r.lev = pLev; r.sr = pSr; r.hostTime = pHost; r.q = pQ; r.epoch = pEpoch
+            if tb_atomic_load_u64(seq) == a { return r }
+        }
+        return nil
+    }
 
     func reset() {
         ph = 0; hl = 0; hr = 0; el = 1e-6; er = 1e-6; xc = 0; qs = 0.5; ref = 1e-6; tc = 0; fh = 0
         ix = 0; zs = 0; zt = 0; zp = 0; arm = false; mv = 0; hold = Int(sr * 0.04)
         v = 0; hz = 0; lev = 0; q = 0
+        pos = 0; epoch += 1
+        publier()   // la minuterie voit tout de suite la remise à zéro (époque suivante)
     }
 
     func process(_ pl: UnsafePointer<Float>, _ pr: UnsafePointer<Float>, _ n: Int, _ st: Int) {
@@ -1277,6 +1400,7 @@ final class TCDecoder {
         let kt = 1 - exp(-1 / (SR * 0.003)), kh = 1 - exp(-2 * Double.pi * 40 / SR)
         let ke = 1 - exp(-1 / (SR * 0.01)), kr = 1 - exp(-1 / (SR * 4)), w = 2 * Double.pi * f0 / SR
         var qq = 0
+        var pp = pos
         for j in 0..<n {
             var l = Double(pl[j * st]), r = Double(pr[j * st])
             hl += kh * (l - hl); hr += kh * (r - hr); l -= hl; r -= hr
@@ -1310,8 +1434,13 @@ final class TCDecoder {
             tc += kt * ((on ? vv : 0) - tc)
             fh += ke * ((on ? ff : 0) - fh)
             qq = on ? (stereo ? 2 : (mv != 0 ? 1 : 0)) : 0
+            // [DVS · POSITION] cumul de la phase : chaque échantillon décode fait avancer le sillon de vv échantillon
+            // (un tour en arrière diminue la position, une main posée ne la change pas).
+            if on { pp += vv }
         }
+        pos = pp
         v = tc; hz = fh; lev = el + er; q = qq
+        publier()
     }
 }
 

@@ -1402,7 +1402,7 @@ const DJ_LOOPS=[1/8,1/4,1/2,1,2,4,8,16],DJ_ROLLS=[1/32,1/16,1/8,1/4,1/2,1,2,4]; 
 const DJ_QUANTS=[0,1,4,8,16];                             // quantisation (en temps) : NON, 1 temps, 1 mesure, 2 mesures, 4 mesures
 const DJ_QN=['NON','1 TEMPS','1 MESURE','2 MESURES','4 MESURES'];
 const djNew=()=>({node:null,vg:null,xg:null,name:'',sr:48000,n:0,dur:0,bpm:0,b0:0,b0a:0,bpa:0,bara:0,confa:0,bar:0,barConf:0,
- conf:0,alt:null,wf:null,pos:0,sp:0,tc:0,hz:0,lev:0,ref:0,t:0,
+ conf:0,alt:null,wf:null,pos:0,sp:0,tc:0,hz:0,lev:0,ref:0,t:0,tcLock:0,
  src:0,thru:null,fx:0,dry:null,fxs:null,play:0,pitch:0,vl:1,sync:0,syncM:1,quant:1,cue:0,cueP:0,cues:Array(8).fill(null),pm:0,loop:null,roll:null,corr:1,ss:0,rate:1,dq:null,phc:0,arm:0,
  stretch:0,scratch:0,scratchV:0,scratchPlay:0,fxHold:Array(16).fill(null),
  // [FREEZE] graveur des motifs TAMBOUR VINYLE : sel = pistes à graver, arm = FREEZE armé, rec = capture en cours,
@@ -1410,7 +1410,10 @@ const djNew=()=>({node:null,vg:null,xg:null,name:'',sr:48000,n:0,dur:0,bpm:0,b0:
  fz:{sel:0,arm:0,rec:0,clips:Array(8).fill(null),pick:0,players:Array(8).fill(null),recs:Array(8).fill(null),steps:[],ns:[],pending:0,t0:0,mask:0}});
 // follow : LE MAÎTRE (−1 = TAMBOUR, 0 = platine A, 1 = platine B) ; run : état du maître au dernier tour ; arm : platine
 // esclave qui attend le départ du maître ; clkT : dernier envoi d'horloge quand le maître est une platine.
-const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-1,inp:null,stream:null,ch:0,f0:1000,dir:1,timer:null,cal:null,lastBpm:0,clk:null,dirLock:0,run:0,clkT:0};
+const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-1,inp:null,stream:null,ch:0,f0:1000,dir:1,timer:null,cal:null,lastBpm:0,clk:null,dirLock:0,run:0,clkT:0,
+ // [DVS] tlagMs = avance du direct sur la tête de lecture (marge pour pousser le disque en avant), réglable.
+ // tcNat = le module natif est l'unique autorité de session audio (catégorie) pendant le vinyle : la page n'y touche plus.
+ tlagMs:120,tcNat:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -1470,10 +1473,14 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
  // [TAMBOUR VINYLE] entrée 0 = entrée audio (timecode), entrée 1 = le mix TAMBOUR en direct (djTamIn)
  const nd=new AudioWorkletNode(c,'tb-deck',{numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'discrete'});
  const vg=c.createGain(),xg=c.createGain(),th=c.createGain();th.gain.value=0;nd.connect(vg);th.connect(vg);vg.connect(xg);const dry=c.createGain(),fxs=c.createGain();fxs.gain.value=0;xg.connect(dry);dry.connect(LIVE.djb||LIVE.sum);xg.connect(fxs);if(LIVE.djfxIn)fxs.connect(LIVE.djfxIn);D.thru=th;D.dry=dry;D.fxs=fxs;
- nd.port.onmessage=e=>{const m=e.data;if(m.y==='st'){D.pos=m.pos;D.sp=m.sp;D.tc=m.tc;D.hz=m.hz;D.lev=m.lev;D.ref=m.ref;D.q=m.q|0;D.t=m.t;if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;D.tclip=!!m.tclip;}
+ nd.port.onmessage=e=>{const m=e.data;if(m.y==='st'){D.pos=m.pos;D.sp=m.sp;D.tc=m.tc;D.hz=m.hz;D.lev=m.lev;D.ref=m.ref;D.q=m.q|0;D.t=m.t;
+   // [DVS] premier timecode valide reçu en source 4 : le direct est alors coupé (le vinyle pilote le son) ;
+   // tant qu'aucun q > 0 n'est arrivé, le direct reste audible (évite le silence total sans timecode).
+   if(D.src===4&&D.q>0&&!D.tcLock){D.tcLock=1;djXf();}
+   if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;D.tclip=!!m.tclip;}
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
-  nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0}});
+  nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs}});
  djGridSend(k);djSyncSend(k);postClkDj();
   if(DJ.inp)djWire(k);if(D.src===4)djTamIn(k);djXf();
  if(!DJ.timer)DJ.timer=setInterval(djTick,25);
@@ -1524,11 +1531,20 @@ async function djAnalyse(buf,sauteur){const sr=buf.sampleRate,L=buf.getChannelDa
 // son niveau ne dépend ni du crossfader ni du volume de la platine ; la platine n'affiche que sa forme d'onde. Ses deux gains
 // (vg = volume, xg = crossfader) sont donc fermés pour cette source : rien n'est réacheminé, rien n'est atténué.
 const djW=()=>.03+.97*(1-DJ.cut)*(1-DJ.cut);   // largeur de la coupure : 0,03 (SCRATCH, cut 1) à 1 (cut proche de 0)
+// gain du crossfader pour la platine k (0 = à fond à gauche, 1 = à fond à droite) : sert aussi à expliquer un silence (UI).
+function djXfGain(k){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf);return DJ.curve?clamp((k===0?(1-x):x)/djW()):(k===0?Math.cos(x*Math.PI/2):Math.sin(x*Math.PI/2));}
+// [DVS] gain du DIRECT TAMBOUR (master) selon les sources et le verrou de timecode :
+//  · source 3 (TAMBOUR EN DIRECT) : le crossfader coupe/mixe le direct du côté de cette platine ;
+//  · source 4 (TAMBOUR VINYLE) : le direct est coupé (0) dès que le timecode a piloté (tcLock = 1) ; tant qu'AUCUN timecode
+//    valide (q > 0) n'a été reçu, on garde le direct audible (1) — sinon sp = tc = 0 et c'est le silence total au branchement ;
+//  · sinon TAMBOUR reste à plein (1).
+// Un changement d'entrée / de source remet tcLock à 0 (djTcReset, djSrc).
+function djTamGain(){const g=[djXfGain(0),djXfGain(1)];for(let k=0;k<2;k++){const D=DJ.d[k],s=D.src;if(s===3)return g[k];if(s===4)return D.tcLock?0:1;}return 1;}
 function djXf(){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf),g=DJ.curve?[clamp((1-x)/djW()),clamp(x/djW())]:[Math.cos(x*Math.PI/2),Math.sin(x*Math.PI/2)],tc=DJ.curve?.0015:.01;
  // [TAMBOUR] source 3 = direct : le crossfader coupe/mixe le TAMBOUR du côté de cette platine ; sinon TAMBOUR reste à plein.
- // Source 4 = TAMBOUR VINYLE : le direct est coupé (dj.tam = 0) mais continue d'être capturé sur master.mk ; c'est la sortie
- // de la platine (xg) que le crossfader coupe/mixe, comme pour un morceau chargé.
- let tg=1;for(let k=0;k<2;k++){const s=DJ.d[k].src;if(s===3){tg=g[k];break;}if(s===4)tg=0;}
+ // Source 4 = TAMBOUR VINYLE : le direct est coupé (dj.tam = 0) tant que le timecode pilote, mais continue d'être capturé sur master.mk ;
+ // c'est la sortie de la platine (xg) que le crossfader coupe/mixe, comme pour un morceau chargé.
+ const tg=djTamGain();
  if(G&&G.tam&&G.tam.regler)G.tam.regler('gain',tg,ctx?ctx.currentTime:undefined);
  // [FREEZE] en source TAMBOUR (3), les clips sélectionnés arrivent sur la platine A par le bus FREEZE → vg puis xg.
  // La sortie du tb-deck d'une platine en source 3 est muette : ouvrir son xg dans ce seul cas ne change pas le TAMBOUR direct.
@@ -1579,6 +1595,8 @@ function djCueSet(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;D.cue=clamp(djNow(
 // si elle tournait — c'est le geste qui relance un morceau sans perdre la synchro.
 function djHome(k){const D=DJ.d[k];if(D.src>=3){play();emit({type:'dj',k});return;}if(!D.n||D.src>=2)return;djSeek(k,djSlave(k)&&djMasterRun()?djAlign(k,0):0,0);emit({type:'dj',k});}
 function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;if(s>=3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src>=3){if(E.src>=3)djFzStop(j,true);E.src=0;E.arm=0;E.play=0;E.fx=0;if(E.node)djSend(j,{src:0,tam:0,play:0,rate:1,corr:1});}});if(was>=3&&s!==was)djFzStop(k,true);D.src=s;D.arm=0;if(D.src)D.play=0;
+ // [DVS] changement de source : le verrou de timecode est oublié (nouvelle source 4 : le direct reste audible tant que q = 0)
+ if(s!==was)D.tcLock=0;
  // [TAMBOUR] source 3 (EN DIRECT) ou 4 (SUR LE VINYLE) : la platine n'est jamais le maître de platine ; c'est TAMBOUR qui
  // commande le départ et l'arrêt par son transport, et elle ne peut pas être esclave.
  // En source 3, le live reste sur son chemin master (djXf) ; en source 4, le même mix est capturé par master.mk dans
@@ -1790,13 +1808,18 @@ async function djDevices(){try{const L=await navigator.mediaDevices.enumerateDev
 // Le temps que l'entrée sert, on passe en « play-and-record », puis on revient en « playback ».
 // app iPad : un appareil USB branché (platine) prend aussi la sortie ; en « play-and-record », le module natif peut la ramener sur le haut-parleur
 function djSessType(rec){return rec||DJ.usbOut?'play-and-record':'playback';}
-function djSess(rec){if(!DJ_ON)return;try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return;}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type=djSessType(rec);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
+function djSess(rec){if(!DJ_ON)return;
+ // [DVS · SESSION] pendant le vinyle natif, le module natif est la SEULE autorité de catégorie : la page ne touche plus à
+ // navigator.audioSession (sinon setCategory / changements de catégorie en boucle et contexte Web Audio interrompu).
+ if(DJ.tcNat)return;
+ try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return;}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type=djSessType(rec);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
 function djUsbOut(on){if(!DJ_ON)return;on=on?1:0;if(DJ.usbOut===on)return;DJ.usbOut=on;djSess(!!(DJ.natOn||DJ.stream||DJ.opening));}
 // [VINYLE] choix automatique : la platine USB (ou la carte son) plutôt que le micro de l'iPad
 const DJMIC=/micro|built-in|intégr|ipad|iphone|headset|casque/i;
 async function djPick(){const L=await djDevices();const u=L.find(d=>/usb|codec|turntable|platine/i.test(d.label))||L.find(d=>d.label&&d.label!=='Entrée audio'&&!DJMIC.test(d.label)&&d.id!=='default'&&d.id!=='communications');return u?u.id:'';}
 // décodeurs timecode remis à zéro quand l'entrée change : sans cela, le morceau chargé saute au rebranchement
-function djTcReset(){DJ.d.forEach(D=>{if(D.node)D.node.port.postMessage({y:'tcreset'});});}
+// [DVS] et le verrou de timecode est oublié : le direct redevient audible tant qu'aucun q > 0 n'est revenu.
+function djTcReset(){DJ.d.forEach(D=>{D.tcLock=0;if(D.node)D.node.port.postMessage({y:'tcreset'});});djXf();}
 // [VINYLE] app iPad : le module natif lit la platine USB lui-même (getUserMedia de WebKit : traitement de la voix, mono, micro gardé).
 // Fournisseur : {start({f0,dir}) → Promise<{ok,label,ch,err,fallback}>, stop(), set({f0,dir})} ; la vitesse arrive par djExt (~100 Hz).
 // démarrage instantané du vinyle (voir istep, tb-deck) : allumé par défaut
@@ -1805,19 +1828,29 @@ function djInstant(on){DJ.inst=on?1:0;for(let k=0;k<2;k++)djSend(k,{ist:DJ.inst}
 function djInstantStop(on){DJ.istp=on?1:0;for(let k=0;k<2;k++)djSend(k,{istp:DJ.istp});emit({type:'dj'});}
 function djNative(pv){DJ.nat=pv||null;}
 function djExtSend(m){DJ.d.forEach(D=>{if(D.node)D.node.port.postMessage(m);});}
-function djExt(e){if(!DJ.natOn||!e)return;const m={y:'ext',on:1,v:+e.v||0,q:e.q|0,hz:+e.hz||0,lev:+e.lev||0};DJ.d.forEach(D=>{if(D.node&&(D.src===1||D.src===4))D.node.port.postMessage(m);});}
-function djExtErr(e){if(!DJ.natOn)return;DJ.natOn=false;DJ.label='';DJ.ch=0;djExtSend({y:'ext',on:0});djSess(0);emit({type:'dj',err:(e&&e.err)||'ENTRÉE PERDUE'});djPlug();}
+function djExt(e){if(!DJ.natOn||!e)return;
+ // [DVS] en plus de la vitesse : position cumulée du sillon (s), horodatage (ms), fréquence du décodeur et époque.
+ const m={y:'ext',on:1,v:+e.v||0,q:e.q|0,hz:+e.hz||0,lev:+e.lev||0};
+ if(e.position!=null){m.position=+e.position||0;m.hostTime=+e.hostTime||0;m.sr=+e.sr||48000;m.epoch=e.epoch|0;}
+ DJ.d.forEach(D=>{if(D.node&&(D.src===1||D.src===4))D.node.port.postMessage(m);});}
+// [DVS] tlag : avance du direct sur la tête de lecture, en ms (120 par défaut). C'est la marge pour pousser le disque en avant.
+function djTlag(ms){ms=Math.round(clamp(+ms||120,40,1000));DJ.tlagMs=ms;for(let k=0;k<2;k++)if(DJ.d[k].node)DJ.d[k].node.port.postMessage({y:'set',o:{tlagMs:ms}});emit({type:'dj'});return ms;}
+// [DVS · SORTIE] état de routage natif : l'interface affiche « SORTIE SUR LA PLATINE » quand iOS y laisse le son.
+function djExtErr(e){if(!DJ.natOn)return;DJ.natOn=false;DJ.tcNat=0;DJ.label='';DJ.ch=0;djExtSend({y:'ext',on:0});DJ.d.forEach(D=>{D.tcLock=0;});djSess(0);djXf();emit({type:'dj',err:(e&&e.err)||'ENTRÉE PERDUE'});djPlug();}
 function djNatSet(){if(DJ.natOn&&DJ.nat&&DJ.nat.set)try{DJ.nat.set({f0:DJ.f0,dir:DJ.dir});}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
 function djNeed(){return DJ.d.some(E=>E.src===1||E.src===2||E.src===4);}
 // une platine passe en VINYLE ou THRU : l'entrée s'ouvre seule ; plus aucune n'en a besoin : elle se ferme (le son revient en « playback »)
 function djAuto(){if(!DJ_ON)return;if(djNeed()){if(!DJ.inp&&!DJ.natOn)return DJ.opening||djInput(DJ.dev||'auto');return Promise.resolve({ok:true,ch:DJ.ch,label:DJ.label||''});}
  if(DJ.stream||DJ.natOn)djInput(false);return Promise.resolve({ok:true,off:1});}
 function djInput(dev){if(!DJ_ON)return Promise.resolve({ok:false,err:'MODULE DJ COUPÉ'});const tok=DJ.inTok=(DJ.inTok||0)+1;const pr=djOpen(dev,tok);if(dev!==false&&dev!=null){DJ.opening=pr;pr.then(()=>{if(DJ.opening===pr)DJ.opening=null;});}return pr;}
-async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;try{DJ.nat.stop();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }djExtSend({y:'ext',on:0});}if(DJ.stream){DJ.stream.getTracks().forEach(t=>{t.onended=null;t.stop();});DJ.stream=null;}if(DJ.inp){try{DJ.inp.disconnect();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }DJ.inp=null;}DJ.ch=0;DJ.label='';djTcReset();
- if(dev===false||dev==null){DJ.dev='';djSess(0);emit({type:'dj'});return{ok:true,off:1};}
+async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;DJ.tcNat=0;try{DJ.nat.stop();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }djExtSend({y:'ext',on:0});}if(DJ.stream){DJ.stream.getTracks().forEach(t=>{t.onended=null;t.stop();});DJ.stream=null;}if(DJ.inp){try{DJ.inp.disconnect();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }DJ.inp=null;}DJ.ch=0;DJ.label='';djTcReset();DJ.tcNat=0;
+ if(dev===false||dev==null){DJ.dev='';DJ.tcNat=0;djSess(0);emit({type:'dj'});return{ok:true,off:1};}
  await init();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return{ok:false,err:'Entrée audio indisponible ici'};
  if(!DJ.dcOn){DJ.dcOn=1;try{navigator.mediaDevices.addEventListener('devicechange',djPlug);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
- djSess(1);
+ // [DVS · SESSION] voie native (module iPad) : la page ne pose PAS la catégorie — le natif est seul à la poser (tcOpen).
+ // La page ne touche donc plus à navigator.audioSession tant que le vinyle natif est ouvert (DJ.tcNat).
+ const voieNative=!!(DJ.nat&&(dev==='auto'||dev===''));
+ if(voieNative){DJ.tcNat=1;}else djSess(1);
  // [VINYLE · REPRISE] iOS coupe/réveille le moteur WebKit quand la session passe en playAndRecord ou change de route.
  // Ce guetteur était installé APRÈS le retour de la voie native : le timecode USB arrivait, le morceau « jouait »,
  // mais le contexte Web Audio restait suspended/interrupted et aucun son ne sortait. Il vaut pour les deux voies.
@@ -1833,7 +1866,9 @@ async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;try{DJ.nat.stop();}ca
    emit({type:'dj'});return{ok:true,ch:DJ.ch,label:DJ.label,natif:1};}
   // [VOIX] l'entrée n'a pas pu s'ouvrir : la session repart TOUJOURS en lecture seule, même si une platine attend encore
   // (sinon « play-and-record » + micro intégré + haut-parleur = traitement de voix sur la sortie, son dégradé) ; djPlug retentera.
-  if(!(r&&r.fallback)){djSess(0);return{ok:false,err:(r&&r.err)||'PLATINE USB NON TROUVÉE'};}}
+  if(!(r&&r.fallback)){DJ.tcNat=0;djSess(0);return{ok:false,err:(r&&r.err)||'PLATINE USB NON TROUVÉE'};}}
+ // [DVS · SESSION] repli sur l'entrée de la page (ancienne app) : la page redevient maîtresse de la session.
+ if(voieNative){DJ.tcNat=0;djSess(1);}
  const base={channelCount:{ideal:2},echoCancellation:false,noiseSuppression:false,autoGainControl:false};
  const get=async(id)=>navigator.mediaDevices.getUserMedia({audio:id?Object.assign({deviceId:{exact:id}},base):base});
  let st=null,err=null,auto=dev==='auto'||dev==='';
@@ -2219,6 +2254,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   armed:k=>!!DJ.d[k].arm,align:djAlign,home:djHome,cueSet:djCueSet,live:djLive,
   get xf(){return DJ.xf},setXf:x=>{DJ.xf=clamp(x);djXf();},get curve(){return DJ.curve},setCurve:c=>{DJ.curve=c?1:0;DJ.cut=c?(DJ.cut||1):0;djXf();},get cut(){return DJ.cut},setCut:k=>{DJ.cut=Math.max(0,Math.min(1,+k||0));DJ.curve=DJ.cut>0?1:0;djXf();},get range(){return DJ.range},setRange:r=>{DJ.range=r;},
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
+  // [DVS] tlag réglable (ms) · gain de crossfader par platine (explications du silence dans l'interface) · session native (autorité)
+  get tlag(){return DJ.tlagMs||120},setTlag:djTlag,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
   freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},
   calibrate:djCalibrate,get calibrating(){return !!DJ.cal},carrier:djCarrier,get f0(){return DJ.f0},get dir(){return DJ.dir}},
  couches:{W:LAY_W,all:()=>layFix(),get:(i,k)=>layFix()[i][k],has:layHas,toggle:layToggle,set:laySet,step:layStep,clear:layClear,fill:on=>{LAYS.fill=on?1:0;emit({type:'lay'});},get filling(){return LAYS.fill}},

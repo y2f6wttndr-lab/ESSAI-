@@ -23,13 +23,20 @@ let package = Package(
             publicHeadersPath: "include",
             linkerSettings: [.linkedFramework("CoreBluetooth")]
         ),
+        // [DVS] primitives atomiques C11 (seqlock) : échange sans verrou entre le fil audio et la minuterie du timecode
+        .target(
+            name: "TBNoyauAtomique",
+            path: "ios/Sources/TBNoyauAtomique",
+            publicHeadersPath: "include"
+        ),
         .target(
             name: "TambourNatifPlugin",
             dependencies: [
                 .product(name: "Capacitor", package: "capacitor-swift-pm"),
                 .product(name: "Cordova", package: "capacitor-swift-pm"),
                 "LinkKit",
-                "MixfaderPont"
+                "MixfaderPont",
+                "TBNoyauAtomique"
             ],
             path: "ios/Sources/TambourNatifPlugin",
             linkerSettings: [

@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * TAMBOUR BATTERIE — tests DVS (timecode natif) : position + boucle de correction (tb-deck) et règles du moteur DJ.
+ *
+ * Ce que ces tests vérifient (sans iPad ni platine, dans un contexte VM) :
+ *  - tb-deck suit la POSITION cumulée du décodeur (et pas seulement la vitesse) : à vitesse 1 stable, la tête reste
+ *    calée sur le direct décalé de tlag ; une perte de messages de 400 ms ne dérive plus (extrapolation horodatée) ;
+ *    quand la position annoncée diffère de l'intégrale de la vitesse, la petite boucle de correction agit (±8 %) ;
+ *  - retour arrière (vitesse négative) : la tête recule, puis se raccroche au direct ;
+ *  - tlag réglable (60 / 120 / 200 ms → échantillons) ;
+ *  - moteur : le direct reste audible en source 4 tant que tcLock = 0, il est coupé dès tcLock = 1, un reset d'entrée
+ *    ou de source remet tcLock à 0 ; djExt transmet position / hostTime / sr / epoch ;
+ *  - session : pendant le vinyle natif (tcNat), la page ne touche plus à navigator.audioSession ; tlag/xfGain exposés.
+ *
+ * Usage : node outils/tester-dvs.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const lire = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const SR = 48000, N = 128;
+
+/* ============================ 1. tb-deck (worklet assemblé) ============================ */
+const procs = {};
+const wctx = vm.createContext({
+  console, Math, Date, sampleRate: SR, currentTime: 0, performance: { now: () => Date.now() },
+  AudioWorkletProcessor: class { constructor() { this.port = { postMessage: () => {}, onmessage: null }; } },
+  registerProcessor: (n, c) => { procs[n] = c; },
+  setTimeout, clearTimeout
+});
+wctx.globalThis = wctx;
+vm.runInContext(lire('moteur/engine/worklet.js'), wctx, { filename: 'moteur/engine/worklet.js' });
+const TBDeck = procs['tb-deck'];
+assert.strictEqual(typeof TBDeck, 'function', 'tb-deck doit être enregistré par le worklet assemblé');
+
+/**
+ * Fait tourner tb-deck en TAMBOUR VINYLE (src 1 + tam 1) avec un timecode natif simulé.
+ * opt.vitesse(t) : vitesse annoncée par le décodeur (1 = nominale) ; opt.posVitesse(t) : déplacement réel du sillon (dérive).
+ * opt.drop(t) : true = message perdu à cet instant. opt.host : décalage d'horloge (s) entre hostTime et currentTime.
+ * opt.tlagMs : tlag demandé après un démarrage à 120 ms.
+ * Renvoie { D, log } : log = relevés toutes les 250 ms.
+ */
+function scenario(opt = {}) {
+  const D = new TBDeck();
+  const st = [];
+  D.port.postMessage = (m) => st.push(m);
+  D.port.onmessage({ data: { y: 'set', o: { src: 1, tam: 1, f0: 1000, dir: 1, corr: 1, ist: 1, istp: 1, stretch: 0 } } });
+  let t = 0, pos = 0, nextMsg = 0, sample = 0;
+  const dtb = N / SR, total = opt.total || 6, host = opt.host == null ? 1000 : opt.host;
+  const inL = new Float32Array(N), inR = new Float32Array(N);
+  const outL = new Float32Array(N), outR = new Float32Array(N);
+  const log = [];
+  let tlagChange = false;
+  for (let blk = 0; t < total; blk++) {
+    const v = opt.vitesse ? opt.vitesse(t) : 1;
+    const pv = opt.posVitesse ? opt.posVitesse(t) : v;
+    while (nextMsg <= t + 1e-12) {
+      if (!(opt.drop && opt.drop(nextMsg))) {
+        D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (nextMsg + host) * 1000, sr: SR, epoch: 1 } });
+      }
+      nextMsg += 0.01;
+    }
+    if (opt.tlagMs && !tlagChange && t >= 1) { D.port.onmessage({ data: { y: 'set', o: { tlagMs: opt.tlagMs } } }); tlagChange = true; }
+    for (let j = 0; j < N; j++) { inL[j] = 0.5 * Math.sin(2 * Math.PI * 440 * (sample + j) / SR); inR[j] = inL[j]; }
+    wctx.currentTime = t;
+    D.process([null, [inL, inR]], [[outL, outR]]);
+    if (blk % Math.round(0.25 / dtb) === Math.round(0.25 / dtb) - 1) {
+      log.push({ t: +t.toFixed(2), v, toff: D.trp - (D.tw - 1 - D.tlag), trp: D.trp, pw: D.pw, tcorr: D.tcorr, tc: D.tc, out: outL[64], tclip: D.tclip });
+    }
+    sample += N; pos += pv * dtb; t += dtb;
+  }
+  return { D, log };
+}
+const last = (log) => log[log.length - 1];
+const at = (log, t) => log.find((x) => Math.abs(x.t - t) < 0.02);
+
+// A. vitesse 1 stable : la tête reste sur le direct décalé de tlag, le son sort (pas de silence)
+{
+  const { D, log } = scenario({ total: 3 });
+  const L = last(log);
+  assert.ok(Math.abs(L.toff) < 64, 'vitesse 1 stable : toff doit rester proche de 0 (got ' + L.toff + ')');
+  // la boucle module la vitesse de quelques dixièmes de pour cent autour de 1 (bruit de quantification des messages) :
+  // elle reste une PETITE correction, jamais un à-coup.
+  const maxC = Math.max(...log.map((x) => Math.abs(x.tcorr)));
+  assert.ok(maxC < 0.02, 'vitesse 1 stable : correction de position quasi nulle (max ' + maxC + ')');
+  assert.ok(Math.abs(L.out) > 0.01, 'le mix TAMBOUR doit être relu dans l’anneau');
+  assert.strictEqual(D.tlag, Math.round(SR * 0.12), 'tlag par défaut = 120 ms');
+  assert.strictEqual(D.tN, 1 << 19, 'anneau = 2^19 échantillons');
+}
+// B. messages perdus 400 ms : l'horodatage + la position permettent d'extrapoler, pas de dérive ni d'arrêt
+{
+  const { log } = scenario({ total: 5, drop: (tm) => tm > 2 && tm < 2.4 });
+  const avant = at(log, 1.75), apres = at(log, 2.5), fin = last(log);
+  assert.ok(Math.abs(avant.toff) < 64 && Math.abs(apres.toff) < 64, 'perte de 400 ms : toff reste calé (' + avant.toff + ' → ' + apres.toff + ')');
+  assert.ok(Math.abs(fin.toff) < 64, 'après la perte : toujours calé');
+  assert.ok(at(log, 2.25).tc > 0.9, 'la vitesse est maintenue pendant la perte (extrapolation), le disque n’est pas « arrêté »');
+}
+// C. la boucle de correction agit quand la position annoncée diverge de l'intégrale de la vitesse (±8 %)
+{
+  const { log } = scenario({ total: 1.5, vitesse: () => 1.06, posVitesse: () => 1.10 });
+  const maxC = Math.max(...log.map((x) => x.tcorr));
+  assert.ok(maxC > 0.01, 'la correction de position doit accélérer la tête (tcorr=' + maxC + ')');
+  assert.ok(maxC <= 0.08001, 'la correction reste bornée à ±8 %');
+  assert.ok(log.some((x) => x.tcorr > 0.01), 'tcorr positif quand le sillon avance plus vite que la vitesse annoncée');
+}
+// D. retour arrière puis retour à 1 : la tête recule, puis se raccroche au direct
+{
+  const { log } = scenario({ total: 5, vitesse: (t) => (t >= 1 && t < 1.8 ? -1 : 1) });
+  const a = at(log, 1), b = at(log, 1.5), c = last(log);
+  assert.ok(b.trp < a.trp, 'vitesse négative : la tête de lecture recule');
+  assert.ok(Math.abs(c.toff) < 64, 'retour à vitesse 1 : la tête se raccroche au direct (toff=' + c.toff + ')');
+  assert.ok(Math.abs(c.out) > 0.01, 'le son revient après le retour arrière');
+}
+// E. tlag réglable : 200 ms → 9600 échantillons, et la tête s'y recale
+{
+  const { D, log } = scenario({ total: 5, tlagMs: 200 });
+  assert.strictEqual(D.tlag, Math.round(SR * 0.2), 'tlag 200 ms = 9600 échantillons');
+  assert.ok(Math.abs(last(log).toff) < 64, 'la tête se recale sur le nouveau tlag');
+}
+// F. deux messages avec un grand retard de transport : la position (hostTime) reste la référence, pas l'heure d'arrivée
+{
+  const { log } = scenario({ total: 4, host: 1000 });
+  assert.ok(Math.abs(last(log).toff) < 64, 'horloge décalée : toujours calé');
+}
+
+/* ============================ 2. moteur DJ (moteur/moteur.js assemblé) ============================ */
+const warns = [];
+const fakeLS = new Map();
+const ectx = vm.createContext({
+  console: { log: console.log, error: console.error, warn: (...a) => warns.push(a.map(String).join(' ')) },
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  performance: { now: () => Date.now() },
+  navigator: { audioSession: { type: 'playback' } },
+  localStorage: {
+    getItem: (k) => (fakeLS.has(k) ? fakeLS.get(k) : null),
+    setItem: (k, v) => { fakeLS.set(k, String(v)); },
+    removeItem: (k) => { fakeLS.delete(k); }
+  },
+  UI: { h: () => ({}), pop: () => {}, pbtn: () => ({}), seg: () => ({}), toast: () => {}, clamp: (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x) }
+});
+ectx.window = ectx; ectx.self = ectx;
+ectx.AudioBuffer = class { constructor(o) { this.numberOfChannels = o.numberOfChannels; this.length = o.length; this.sampleRate = o.sampleRate; } };
+const ANCRE_API = 'return{get S(){return S}';
+for (const f of ['interface/journal.js', 'interface/store.js', 'interface/outils-communs.js', 'interface/etat.js',
+  'moteur/schema-params.js', 'moteur/anti-repetition.js', 'moteur/batterie.js', 'moteur/aleatoire.js', 'moteur/modules.js',
+  'moteur/modules/module-303.js', 'moteur/modules/module-bassline.js', 'moteur/modules/module-tts.js', 'moteur/moteur.js']) {
+  let source = lire(f);
+  if (f === 'moteur/moteur.js') {
+    assert.ok(source.includes(ANCRE_API), 'API du moteur inattendue : crochet de test DVS introuvable');
+    source = source.replace(ANCRE_API, 'self.__DVS_TEST__={DJ,djExt,djSess,djXf,djXfGain,djTamGain,djTcReset,djTlag};\n' + ANCRE_API);
+  }
+  vm.runInContext(source, ectx, { filename: f });
+}
+const TB = vm.runInContext('TB', ectx);
+const T = vm.runInContext('__DVS_TEST__', ectx);
+assert.ok(TB && TB.dj, 'TB.dj doit exister');
+const D0 = TB.dj.deck(0);
+assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
+
+// G. [DVS] direct conservé tant qu'aucun q > 0 n'est reçu, coupé après le premier verrouillage, réarmé au reset d'entrée
+{
+  T.DJ.natOn = true;   // pas d'ouverture d'entrée réelle (djAuto) : ce contexte VM n'a pas d'AudioContext
+  TB.dj.src(0, 4);
+  assert.strictEqual(D0.src, 4);
+  assert.strictEqual(T.djTamGain(), 1, 'source 4 sans timecode valide : le direct reste audible');
+  D0.tcLock = 1;
+  assert.strictEqual(T.djTamGain(), 0, 'après le premier verrouillage (tcLock=1) : le direct est coupé');
+  T.djTcReset();
+  assert.strictEqual(D0.tcLock, 0, 'un reset d’entrée oublie le verrou de timecode');
+  assert.strictEqual(T.djTamGain(), 1, 'après reset : le direct revient tant que q = 0');
+  TB.dj.src(0, 4); D0.tcLock = 1; T.DJ.natOn = false; TB.dj.src(0, 3);
+  assert.strictEqual(D0.tcLock, 0, 'un changement de source oublie le verrou de timecode');
+  assert.strictEqual(T.djTamGain(), T.djXfGain(0), 'source 3 : le crossfader contrôle le direct comme avant');
+  TB.dj.src(0, 0);
+}
+// H. djExt transmet position, hostTime, sr, epoch (en plus de la vitesse)
+{
+  const recu = [];
+  D0.node = { port: { postMessage: (m) => recu.push(m) } };
+  T.DJ.natOn = true; TB.dj.src(0, 4); D0.src = 4;
+  T.djExt({ v: 1.02, q: 2, hz: 1000, lev: 0.25, position: 12.345, hostTime: 54321, sr: 48000, epoch: 7 });
+  const m = recu[recu.length - 1];
+  assert.strictEqual(m.y, 'ext'); assert.strictEqual(m.position, 12.345); assert.strictEqual(m.hostTime, 54321);
+  assert.strictEqual(m.sr, 48000); assert.strictEqual(m.epoch, 7); assert.strictEqual(m.q, 2); assert.strictEqual(m.v, 1.02);
+  T.DJ.natOn = false;
+  const avant = recu.length;
+  T.djExt({ v: 1, q: 2, position: 1 });
+  assert.strictEqual(recu.length, avant, 'ext ne transmet rien si le mode natif est éteint');
+  D0.node = null;
+}
+// I. tlag réglable : API + message envoyé au worklet
+{
+  const recu = [];
+  D0.node = { port: { postMessage: (m) => recu.push(m) } };
+  assert.strictEqual(TB.dj.tlag, 120, 'tlag par défaut : 120 ms');
+  TB.dj.setTlag(200);
+  assert.strictEqual(TB.dj.tlag, 200);
+  assert.ok(recu.some((m) => m.y === 'set' && m.o && m.o.tlagMs === 200), 'tlagMs doit être envoyé au tb-deck');
+  TB.dj.setTlag(120);
+  D0.node = null;
+}
+// J. session : pendant le vinyle natif (tcNat), la page ne touche plus à navigator.audioSession
+{
+  const nav = ectx.navigator.audioSession;
+  T.DJ.tcNat = 1; nav.type = 'playback';
+  T.djSess(true);
+  assert.strictEqual(nav.type, 'playback', 'tcNat = 1 : djSess ne doit pas modifier navigator.audioSession');
+  T.DJ.tcNat = 0;
+  T.djSess(true);
+  assert.strictEqual(nav.type, 'play-and-record', 'hors vinyle natif : djSess pose play-and-record');
+  T.djSess(false);
+  assert.strictEqual(nav.type, 'playback');
+  assert.strictEqual(TB.dj.nativeSession, false);
+  T.DJ.tcNat = 1; assert.strictEqual(TB.dj.nativeSession, true); T.DJ.tcNat = 0;
+}
+// K. gains de crossfader : aux extrémités, un seul côté est audible (sert à expliquer le silence dans l'interface)
+{
+  TB.dj.setCut(1); TB.dj.setXf(0);
+  assert.strictEqual(T.djXfGain(0), 1, 'crossfader à gauche : platine A à plein');
+  assert.strictEqual(T.djXfGain(1), 0, 'crossfader à gauche : platine B coupée');
+  TB.dj.setXf(1);
+  assert.strictEqual(T.djXfGain(0), 0); assert.strictEqual(T.djXfGain(1), 1);
+  TB.dj.setXf(0.5); TB.dj.setCut(1);
+  assert.strictEqual(T.djXfGain(0), 1); assert.strictEqual(T.djXfGain(1), 1);
+}
+
+console.log('✓ DVS : position + correction tb-deck, direct avant verrouillage, tlag, session native, gains');
+// le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
+process.exit(0);

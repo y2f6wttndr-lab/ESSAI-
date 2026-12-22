@@ -15,6 +15,7 @@ const suites = [
   ['assemblage', ['outils/assembler.js', '--check']],
   ['socle', ['outils/tester-socle.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
+  ['DVS (position, tampon, session)', ['outils/tester-dvs.js']],
   ['midi', ['outils/tester-midi.js']],
   ['mapping SMC', ['outils/tester-smc-mapping.js']],
   ['mémoire', ['outils/tester-memoire.js']],

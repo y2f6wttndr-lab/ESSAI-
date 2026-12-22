@@ -32,13 +32,21 @@ const DJUI = (() => {
     const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
     if (!TB.dj.on || !NP || !NP.tcStart || !NP.addListener || !TB.dj.useNative) return;   // [MODULE DJ] coupé : ni timecode ni platine USB
     try { NP.addListener('tc', (e) => TB.dj.ext(e)); NP.addListener('tcerr', (e) => TB.dj.extErr(e)); } catch (e) { return; }
+    // [DVS · SORTIE] état de routage natif : entrée USB → sortie iPad ou SORTIE SUR LA PLATINE (relu à chaque changement)
+    try { if (NP.audioRoute && NP.addListener) NP.addListener('audioRoute', (e) => routePrendre(e)); } catch (e) { /* rien */ }
     // platine branchée : la page passe en « play-and-record » pour que le module natif ramène le son sur le haut-parleur
-    if (NP.usbState) { try { NP.addListener('usb', (e) => TB.dj.setUsbOut(!!(e && e.on))); } catch (e) { /* rien */ }
+    if (NP.usbState) { try { NP.addListener('usb', (e) => { TB.dj.setUsbOut(!!(e && e.on)); routeLire(); }); } catch (e) { /* rien */ }
       NP.usbState().then((r) => TB.dj.setUsbOut(!!(r && r.on)), () => {}); }
+    setTimeout(routeLire, 0);
     // ancienne app sans cette fonction : on retombe sur l'entrée de la page (fallback)
     const old = (e) => e && (e.code === 'UNIMPLEMENTED' || /not implemented|unimplemented|n.est pas implément/i.test(e.message || ''));
     TB.dj.useNative({
-      start: (o) => NP.tcStart(o).then((r) => ({ ok: true, label: r.input, ch: r.channels }), (e) => ({ ok: false, err: (e && e.message) || String(e), fallback: old(e) })),
+      start: (o) => NP.tcStart(o).then((r) => {
+        // [DVS · TAMPON] journalise la valeur réellement accordée (ioBufferDuration) et la fréquence — même en vinyle.
+        if (typeof DEV !== 'undefined' && DEV.note) { try { DEV.note('son', 'tampon vinyle demandé ' + (r.demandeMs != null ? (+r.demandeMs).toFixed(1) : '?') + ' ms · obtenu ' + (r.tamponMs != null ? (+r.tamponMs).toFixed(1) : '?') + ' ms (ioBufferDuration) · ' + Math.round(r.frequence || r.sr || 0) + ' Hz'); } catch (e) { /* rien */ } }
+        ROUTE.t = 0; setTimeout(routeLire, 50); setTimeout(routeLire, 600);
+        return { ok: true, label: r.input, ch: r.channels, tamponMs: r.tamponMs, frequence: r.frequence };
+      }, (e) => ({ ok: false, err: (e && e.message) || String(e), fallback: old(e) })),
       stop: () => NP.tcStop().catch(() => {}),
       set: (o) => NP.tcSet(o).catch(() => {}),
     });
@@ -48,6 +56,37 @@ const DJUI = (() => {
   const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
   const fr = (x, d) => x.toFixed(d).replace('.', ',');
   const lenTxt = (b) => (b < 1 ? '1/' + Math.round(1 / b) : String(b));
+
+  // ---------- [DVS · SORTIE] routage natif : entrée USB, sortie iPad ou platine ----------
+  // L'application ne doit JAMAIS rester muette sans explication : quand iOS laisse le son sur la platine, on affiche
+  // « SORTIE SUR LA PLATINE » (bandeau du milieu + sous-titre de la platine + fenêtre ENTRÉE). Les toast() étant sans effet,
+  // c'est ce texte persistant qui explique le silence.
+  const ROUTE = { surPlatine: false, refuse: false, forcee: false, tamponMs: null, frequence: null, t: 0, lu: false };
+  const NPnative = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
+  function routePrendre(r) {
+    if (!r) return;
+    ROUTE.surPlatine = !!r.sortieSurPlatine; ROUTE.refuse = !!r.sortieIpadRefusee; ROUTE.forcee = !!r.sortieIpadForcee;
+    if (r.tamponMs != null) ROUTE.tamponMs = +r.tamponMs; if (r.frequence != null) ROUTE.frequence = +r.frequence;
+    ROUTE.lu = true; ROUTE.t = performance.now();
+  }
+  async function routeLire() { const NP = NPnative(); if (!NP || !NP.audioRoute) return; try { routePrendre(await NP.audioRoute()); } catch (e) { /* pas de module natif */ } }
+  function routeTic() { const NP = NPnative(); if (!NP || !NP.audioRoute || !TB.dj.on) return; if (!ROUTE.t || performance.now() - ROUTE.t > 1200) { ROUTE.t = performance.now(); routeLire(); } }
+  // phrase affichée à côté de l'état de la platine : SORTIE SUR LA PLATINE est écrit en toutes lettres
+  function routeTexte() {
+    if (!ROUTE.lu) return '';
+    if (ROUTE.forcee) return ' · SORTIE IPAD FORCÉE';
+    if (ROUTE.surPlatine) return ' · SORTIE SUR LA PLATINE';
+    if (ROUTE.refuse) return ' · iOS REFUSE LA SORTIE IPAD';
+    return '';
+  }
+  // bandeau visible au milieu de l'écran DJ quand le son sort par la platine
+  function routeBandeau() {
+    if (!ROUTE.lu) return '';
+    if (ROUTE.surPlatine) return 'SORTIE SUR LA PLATINE · iOS ENVOIE LE SON À LA PLATINE, PAS À L’IPAD · BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB ENTRÉES + SORTIES)';
+    if (ROUTE.forcee) return 'SORTIE IPAD FORCÉE · ENTRÉE USB TIMECODE CONSERVÉE';
+    if (ROUTE.refuse) return 'SORTIE SUR LA PLATINE · BRANCHEZ DES ENCEINTES SUR SA SORTIE';
+    return '';
+  }
 
   // ---------- une platine : en-tête, source, transport, réglages, pads ----------
   // une molette : glisser = régler, MIDI learn quand le mode apprentissage est ouvert
@@ -300,13 +339,21 @@ const DJUI = (() => {
           if (d.pm === 7 && F) st = F.rec ? 'FREEZE · CAPTURE ARMÉE · DÉPART AU DÉBUT DU SONG · PISTES ' + [...Array(8)].map((_, j) => ((F.mask >> j) & 1 ? 'T' + (j + 1) : '')).filter(Boolean).join(' ')
             : F.arm ? 'FREEZE ARMÉ · COCHE LES PISTES SUR LES PADS HAUT · APPUIE SUR FREEZE POUR ENREGISTRER · SHIFT+SCRATCH POUR SORTIR'
             : 'SCRATCH · PADS HAUT = PISTES À GRAVER · PADS BAS = CLIPS WAV · SHIFT+SCRATCH = FREEZE';
-          else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · ' + (TB.dj.inputOn ? 'VITESSE ' + fr((d.ss || 0) * 100, 1) + ' %' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
+          else {
+            // [DVS] jamais de silence sans explication : avant le premier timecode valide le direct est conservé ;
+            // après verrouillage, un crossfader de l'autre côté coupe le vinyle → on le dit.
+            const xg = typeof TB.dj.xfGain === 'function' ? TB.dj.xfGain(k) : 1;
+            if (!d.tcLock) st = 'TAMBOUR SUR VINYLE · EN ATTENTE DU TIMECODE · SON DIRECT CONSERVÉ' + (TB.dj.inputOn ? ' · POSITIONNEZ L’AIGUILLE SUR LE TIMECODE' : (TB.dj.inputOpening ? ' · OUVERTURE DE L’ENTRÉE USB…' : ' · ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
+            else if (xg < 0.002) st = 'TAMBOUR SUR VINYLE · CROSSFADER DE L’AUTRE CÔTÉ : SON COUPÉ · RAMENEZ LE CROSSFADER DE CE CÔTÉ';
+            else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS · PADS = LES 16 PATTERNS';
+          }
         }
         else if (isM) st = 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC';
         else if (d.src === 2) st = TB.dj.inputOn ? 'ENTRÉE BRANCHÉE · VOLUME ET CROSSFADER ACTIFS' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB');
         else if (d.src === 1 && !TB.dj.inputOn) st = TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB';
         else if (I) st = (d.sync ? 'ESCLAVE DU MAÎTRE · ' : '') + fmtT(I.pos) + ' / ' + fmtT(I.dur) + ' · ' + (d.bpm ? fr(d.bpm, 2) + ' BPM' : 'TEMPO ?') + ' · ' + (d.src ? 'VIT. ' + fr(I.speed * 100, 1) + ' %' : 'PITCH ' + (d.pitch >= 0 ? '+' : '') + fr(d.pitch * 100, 1) + ' %');
         else st = 'CHARGER UN MORCEAU';
+        st += routeTexte();   // [DVS · SORTIE] SORTIE SUR LA PLATINE / SORTIE IPAD FORCÉE, en clair dans chaque platine
         if (sub.textContent !== st) sub.textContent = st;
         kp.sync(); kv.sync();
         { const bd = D(); const bt2 = bd.bpm ? bd.bpm.toFixed(2) : '—'; if (bv.textContent !== bt2) bv.textContent = bt2; const wv2 = bd.n && !bd.bpm ? '' : 'none'; if (bwarn.style.display !== wv2) bwarn.style.display = wv2; }
@@ -488,8 +535,10 @@ const DJUI = (() => {
       const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
       let rT = 0;
       const route = async () => { if (!NP || !NP.audioRoute) return; try { const r = await NP.audioRoute(), nm2 = (l) => (l && l.length ? l.map((x) => x.name + ' (' + String(x.type || '').replace(/^AVAudioSessionPort/, '') + ')').join(', ') : '—').toUpperCase();
-        const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD AVEC CETTE ENTRÉE USB : BRANCHEZ LE CASQUE SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
-        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so; } catch (e) { /* module natif absent */ } };
+        routePrendre(r);
+        const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieSurPlatine ? ' · SORTIE SUR LA PLATINE : iOS N’ENVOIE PAS LE SON À L’IPAD — BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD : BRANCHEZ DES ENCEINTES SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
+        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so
+          + (r.tamponMs != null ? ' · TAMPON ACCORDÉ ' + (+r.tamponMs).toFixed(1).replace('.', ',') + ' MS @ ' + Math.round(r.frequence || 0) + ' HZ' : ''); } catch (e) { /* module natif absent */ } };
       const draw = async () => {
         body.textContent = '';
         const devs = await TB.dj.devices();
@@ -507,13 +556,25 @@ const DJUI = (() => {
             seg(['OUI', 'NON'], TB.dj.instant ? 0 : 1, (v) => { TB.dj.setInstant(v === 0); prefs.inst = v === 0 ? 1 : 0; savePrefs(); })),
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'ARRÊT INSTANTANÉ'),
             seg(['OUI', 'NON'], TB.dj.instantStop ? 0 : 1, (v) => { TB.dj.setInstantStop(v === 0); prefs.instp = v === 0 ? 1 : 0; savePrefs(); })),
+          // [DVS · TAMPON] choix 5 / 10 / 20 ms, défaut 10 ms, respecté aussi en vinyle (tcBuffer → tampon du moteur natif)
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'TAMPON VINYLE'),
+            seg([5, 10, 20].map((n) => ({ n: n + ' MS', v: n })), [5, 10, 20].includes(+prefs.dvsMs) ? +prefs.dvsMs : 10, (v) => {
+              prefs.dvsMs = v; savePrefs();
+              if (NP && NP.tcBuffer) { try { NP.tcBuffer({ ms: v }).then((r) => { if (r && r.tamponMs != null) { ROUTE.tamponMs = +r.tamponMs; ROUTE.frequence = +r.frequence; } draw(); }, () => {}); } catch (e) { /* rien */ } }
+              else if (NP && NP.audioBuffer) { try { NP.audioBuffer({ ms: v }).catch(() => {}); } catch (e) { /* rien */ } }
+              draw();
+            })),
+          // [DVS · TLAG] avance du direct sur la tête de lecture : marge pour pousser le disque en avant (réglable, 120 ms par défaut)
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'AVANCE DIRECT (TLAG)'),
+            seg([60, 120, 200].map((n) => ({ n: n + ' MS', v: n })), [60, 120, 200].includes(+prefs.tlagMs) ? +prefs.tlagMs : 120, (v) => { prefs.tlagMs = v; savePrefs(); TB.dj.setTlag(v); draw(); })),
+          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = MARGE DU DIRECT POUR POUSSER LE DISQUE EN AVANT. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
           h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
       };
       draw();
       const Q = ['PAS DE TIMECODE', 'MONO : VITESSE SEULEMENT, PAS DE MARCHE ARRIÈRE', 'STÉRÉO : AVANT ET ARRIÈRE'];
       const tick = () => { if (!p.isConnected) return;
         const kk = (TB.dj.deck(0).src !== 1 && TB.dj.deck(0).src !== 4 && (TB.dj.deck(1).src === 1 || TB.dj.deck(1).src === 4)) ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
-        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
+        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? ' · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS' + (d.toff != null ? ' · ÉCART ' + ((d.toff / ((TB.ctx && TB.ctx.sampleRate) || 48000)) * 1000).toFixed(1).replace('.', ',') + ' MS' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
         const now = performance.now(); if (now - rT > 1500) { rT = now; route(); }
         setTimeout(tick, 120); };
       setTimeout(tick, 0);   // la bulle n'est dans la page qu'après sa construction
@@ -531,6 +592,10 @@ const DJUI = (() => {
     if (prefs.f0 || prefs.dir) TB.dj.carrier(prefs.f0 || 0, prefs.dir || 0);
     if (prefs.inst != null) TB.dj.setInstant(!!prefs.inst);
     if (prefs.instp != null) TB.dj.setInstantStop(!!prefs.instp);
+    // [DVS] réglages du vinyle : tampon 5 / 10 / 20 ms (défaut 10 ms) respecté aussi en vinyle, et avance direct tlag (défaut 120 ms)
+    if (prefs.tlagMs) TB.dj.setTlag(prefs.tlagMs);
+    { const NP = NPnative(); if (NP && NP.tcBuffer) { try { NP.tcBuffer({ ms: [5, 10, 20].includes(+prefs.dvsMs) ? +prefs.dvsMs : 10 }).catch(() => {}); } catch (e) { /* rien */ } } }
+    const routeAvis = h('div', { class: 'dj-sub', style: 'color:#FFB13D;line-height:1.25;margin-top:4px' }, '');
     const wv = waves(), A = deck(0), B = deck(1);
     const wbox = h('div', { class: 'kb-scr dj-wbox' }, wv.el, h('div', { class: 'rglass' }));
     // centre : MAÎTRE / SYNC, écarts, crossfader, entrée
@@ -598,12 +663,14 @@ const DJUI = (() => {
     press(inK, { tap: () => inputPop(inK) });
     const mid = h('div', { class: 'dj-mid kb-scr' }, h('div', { class: 'kb-t' }, 'MAÎTRE · SYNC'), folOwner, folBox,
       h('div', { class: 'kb-t' }, 'CROSSFADER'), xf, cv, h('div', { class: 'dj-xfk2' }, hamK, mfK),
-      h('div', { class: 'dj-lnrow' }, h('span', { class: 'kb-t' }, 'LANCEMENT'), lnBox), inK, h('div', { class: 'rglass' }));
+      h('div', { class: 'dj-lnrow' }, h('span', { class: 'kb-t' }, 'LANCEMENT'), lnBox), inK, routeAvis, h('div', { class: 'rglass' }));
     const el = h('section', { class: 'scr dj hidden' }, wbox, h('div', { class: 'dj-row' }, A.el, mid, B.el));
     let cSig = '';
     return {
       el,
       frame() {
+        routeTic();   // [DVS · SORTIE] relit le routage natif toutes les ~1,2 s (entrée USB → iPad ou platine)
+        { const a = routeBandeau(); if (routeAvis.textContent !== a) routeAvis.textContent = a; }
         wv.draw(); A.sync(); B.sync();
         const s = TB.dj.followed + '|' + TB.dj.inputOn + '|' + TB.dj.hamster + '|' + TB.dj.launch + '|' + (TB.sync ? TB.sync.owner : '') + '|' + TB.dj.masterRun() + '|' + TB.dj.deck(0).sync + '|' + TB.dj.deck(1).sync;
         if (s !== cSig) {

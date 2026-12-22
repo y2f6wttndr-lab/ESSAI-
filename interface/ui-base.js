@@ -557,7 +557,7 @@ const UI = (() => {
       // [SESSION] toujours « playback » avant de créer le contexte, même module DJ coupé : le WebView iOS pose
       // SoloAmbient au lancement (son coupé par le commutateur silencieux). L'entrée DJ ouvrira play-and-record plus tard.
       try { if (TB.sessionLecture) await TB.sessionLecture(); } catch (e) { /* rien */ }
-      if (navigator.audioSession) try { navigator.audioSession.type = TB.dj && TB.dj.sessionType ? TB.dj.sessionType() : 'playback'; } catch (e) { /* rien */ }
+      if (navigator.audioSession && !(TB.dj && TB.dj.nativeSession)) try { navigator.audioSession.type = TB.dj && TB.dj.sessionType ? TB.dj.sessionType() : 'playback'; } catch (e) { /* rien */ }   // [DVS · SESSION] pendant le vinyle natif, le natif est seul maître de la catégorie : la page n'y touche plus
       CINE.etat('DÉMARRAGE DU MOTEUR…');
       await TB.init();
       // [CINÉMATIQUE] le contexte reste parfois suspendu sans geste (règle des navigateurs) : on ne bloque pas le
@@ -607,7 +607,7 @@ const UI = (() => {
     try { micActif = typeof FREDONNE !== 'undefined' && !!FREDONNE.actif; } catch (e) { micActif = false; }
     if (micActif) return Promise.resolve(null);
     const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
-    if (!NP || !NP.audioRoute || !NP.djSession || !TB.dj.on || TB.dj.inputOn) return Promise.resolve(null);
+    if (!NP || !NP.audioRoute || !NP.djSession || !TB.dj.on || TB.dj.inputOn || TB.dj.nativeSession) return Promise.resolve(null);
     return NP.audioRoute().then((r) => {
       if (!r || !/PlayAndRecord/.test(String(r.category))) return null;
       const outs = (r.outputs || []).map((o) => String((o && o.type) || ''));
@@ -616,7 +616,7 @@ const UI = (() => {
       if (!recv) return null;
       if (typeof DEV !== 'undefined') DEV.note('son', 'session « ' + r.category + ' » sans entrée ni sortie : retour en lecture');
       return NP.djSession({ rec: false }).then(() => {
-        if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch (e) { /* rien */ }
+        if (navigator.audioSession && !TB.dj.nativeSession) try { navigator.audioSession.type = 'playback'; } catch (e) { /* rien */ }
         tampon();
       });
     }).catch(() => null);
