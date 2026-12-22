@@ -537,7 +537,8 @@ const DJUI = (() => {
       const route = async () => { if (!NP || !NP.audioRoute) return; try { const r = await NP.audioRoute(), nm2 = (l) => (l && l.length ? l.map((x) => x.name + ' (' + String(x.type || '').replace(/^AVAudioSessionPort/, '') + ')').join(', ') : '—').toUpperCase();
         routePrendre(r);
         const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieSurPlatine ? ' · SORTIE SUR LA PLATINE : iOS N’ENVOIE PAS LE SON À L’IPAD — BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD : BRANCHEZ DES ENCEINTES SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
-        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so
+        const nonUsb = r.entreeUsbActive === false && TB.dj.inputNative ? ' · ENTRÉE TIMECODE NON USB (' + nm2(r.inputs) + ') : LE MICRO NE DOIT PAS PILOTER LE VINYLE' : '';
+        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so + nonUsb
           + (r.tamponMs != null ? ' · TAMPON ACCORDÉ ' + (+r.tamponMs).toFixed(1).replace('.', ',') + ' MS @ ' + Math.round(r.frequence || 0) + ' HZ' : ''); } catch (e) { /* module natif absent */ } };
       const draw = async () => {
         body.textContent = '';

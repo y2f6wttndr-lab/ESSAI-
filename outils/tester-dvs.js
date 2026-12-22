@@ -236,6 +236,17 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(src.indexOf('DJ.nat.start(', ordre) > ordre, 'tcStart doit venir après la bascule WebKit');
 }
 
+// M. entrée USB : le mode timecode ne force plus le haut-parleur (qui impose le micro intégré) et réaffirme l'entrée USB
+{
+ const sw = lire('plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift');
+ const debut = sw.indexOf('private func configurerVinyle');
+ const fin = sw.indexOf('@objc func usbState', debut);
+ const corps = sw.slice(debut, fin);
+ assert.ok(corps.length > 0 && !corps.includes('overrideOutputAudioPort(.speaker)'), 'configurerVinyle ne doit pas forcer .speaker (micro intégré)');
+ assert.ok(corps.includes('reaffirmerEntreeUSB()'), 'configurerVinyle doit réaffirmer l’entrée USB');
+ assert.ok(sw.includes('tcUsbTimer') && sw.includes('private func reaffirmerEntreeUSB'), 'la veille d’entrée USB doit exister');
+}
+
 console.log('✓ DVS : position + correction tb-deck, direct avant verrouillage, tlag, session native, gains');
 // le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
 process.exit(0);

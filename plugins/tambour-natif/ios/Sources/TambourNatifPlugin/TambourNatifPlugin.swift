@@ -70,6 +70,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // [VINYLE] lecture native du timecode
     private var tcEngine: AVAudioEngine?
     private var tcTimer: DispatchSourceTimer?
+    // [DVS · ENTRÉE USB] veille de route : même sans notification, l'entrée USB est réaffirmée tant que le timecode sert.
+    private var tcUsbTimer: DispatchSourceTimer?
     private var mfx: TBMixfader?
     private var tcWanted = false
     private var micExterne = false   // [FREDONNE] prise au micro externe en cours : l'entrée reste sur l'appareil externe
@@ -780,6 +782,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         } else if reason == .categoryChange {
             scheduleRoute()
         }
+        // [DVS · ENTRÉE USB] toute raison de changement de route (override, catégorie, appareil, configuration) :
+        // on réaffirme l'entrée USB aussitôt que possible pendant le timecode (le routePending de scheduleRoute déduplique).
+        if tcWanted { scheduleRoute() }
         // [LATENCE · DVS · SORTIE] la sortie a changé : la page rafraîchit la latence, le Bluetooth, et l'état
         // « SORTIE SUR LA PLATINE » (entrée USB + sortie restée sur la platine alors que l'iPad la refuserait).
         DispatchQueue.main.async {
@@ -802,6 +807,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "inputs": ports(av.currentRoute.inputs),
             "outputs": ports(av.currentRoute.outputs),
             "available": ports(av.availableInputs ?? []),
+            "entreeUsbActive": av.currentRoute.inputs.contains { $0.portType == .usbAudio },
+            "preferredInput": av.preferredInput?.portName ?? "",
+            "preferredInputType": av.preferredInput?.portType.rawValue ?? "",
             "speakerRefused": spkFail,
             "sortieIpadForcee": sortieIpadForcee,
             "sortieIpadRefusee": sortieIpadRefusee,
@@ -892,40 +900,36 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // [VINYLE · SORTIE IPAD] La page a posé « play-and-record » via navigator.audioSession avant tcStart. On ne repose
     // donc pas setCategory(.measurement) à chaque réévaluation de route : c'est ce setCategory par-dessus la session
     // WebKit qui rendait le contexte muet. On ne répare la catégorie que si WebKit ne l'a pas laissée en playAndRecord.
-    // La sortie reste sur la route par défaut d'iOS (override none) : casque branché sur l'iPad s'il y en a un, sinon
-    // haut-parleur intégré ; l'override .speaker n'est tenté que si iOS a choisi la sortie de la platine USB.
+    //
+    // [DVS · ENTRÉE USB] On n'appelle PLUS overrideOutputAudioPort(.speaker) pendant le timecode : sur iPad, forcer le
+    // haut-parleur en playAndRecord impose le micro intégré, et c'est ce micro qui pilotait le vinyle au sifflement.
+    // On réaffirme seulement l'entrée USB après chaque changement de route. Si iOS garde la sortie sur la platine,
+    // l'interface l'affiche (SORTIE SUR LA PLATINE) : il faut alors des enceintes sur la platine, un casque ou une
+    // interface audio USB, pas un override du haut-parleur.
+    // [DVS · ENTRÉE USB] Réaffirme le port USB comme entrée et dit si la route RÉELLE est l'USB (pas seulement preferredInput).
+    @discardableResult
+    private func reaffirmerEntreeUSB() -> Bool {
+        let av = AVAudioSession.sharedInstance()
+        guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return false }
+        // [DVS · ENTRÉE USB] preferredInput peut déjà valoir USB alors que currentRoute est retombé sur le micro
+        // (override speaker). Dans ce cas setPreferredInput(usb) avec la même valeur ne change rien : on repart de nil.
+        let usbActif = av.currentRoute.inputs.contains { $0.uid == usb.uid }
+        if av.preferredInput?.uid != usb.uid {
+            try? av.setPreferredInput(usb)
+        } else if !usbActif {
+            try? av.setPreferredInput(nil)
+            try? av.setPreferredInput(usb)
+        }
+        return av.currentRoute.inputs.contains { $0.portType == .usbAudio }
+    }
+
     private func configurerVinyle(_ av: AVAudioSession) -> Bool {
         let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
         if av.category != .playAndRecord || av.mode == .voiceChat || av.mode == .videoChat {
             do { try av.setCategory(.playAndRecord, mode: .measurement, options: options) } catch { return false }
             try? av.setActive(true)
         }
-        // un changement de catégorie efface l'override : si l'on avait forcé la sortie iPad, il faut refaire l'essai.
-        if sortieIpadForcee && av.currentRoute.outputs.contains(where: { $0.portType == .usbAudio }) { sortieIpadForcee = false }
-        if !sortieIpadForcee && !sortieIpadEssai { try? av.overrideOutputAudioPort(.none) }
-        guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return true }
-        if av.preferredInput?.uid != usb.uid { try? av.setPreferredInput(usb) }
-        // Si iOS a choisi le périphérique USB comme SORTIE, aucun son ne sort de l'iPad. AVAudioSession n'a pas de
-        // setPreferredOutput : on tente la seule commande publique (override speaker), puis on VÉRIFIE la route.
-        // Si l'entrée USB n'est pas conservée (iOS prend le micro intégré), on rend la main à l'entrée USB sans forcer.
-        if !sortieIpadForcee && !sortieIpadEssai && !sortieIpadRefusee && deckOut() {
-            sortieIpadEssai = true
-            try? av.overrideOutputAudioPort(.speaker)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                self.sortieIpadEssai = false
-                guard self.tcWanted else { return }
-                let s = AVAudioSession.sharedInstance()
-                let entreeUsb = s.currentRoute.inputs.contains(where: { $0.portType == .usbAudio })
-                if entreeUsb && !self.deckOut() {
-                    self.sortieIpadForcee = true
-                } else {
-                    self.sortieIpadRefusee = true
-                    try? s.overrideOutputAudioPort(.none)
-                    if let u = s.availableInputs?.first(where: { $0.portType == .usbAudio }) { try? s.setPreferredInput(u) }
-                }
-            }
-        }
-        return true
+        return reaffirmerEntreeUSB()
     }
 
     @objc func usbState(_ call: CAPPluginCall) {
@@ -1237,6 +1241,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func tcClose() {
         tcTimer?.cancel(); tcTimer = nil
+        tcUsbTimer?.cancel(); tcUsbTimer = nil
         if let e = tcEngine { e.stop() }
         tcEngine = nil
         applyBuffer()   // [DVS · TAMPON] le vinyle avait le sien (5/10/20 ms) : on rend le tampon demandé par la page pour le moteur web
@@ -1297,7 +1302,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         try eng.start()
         tcEngine = eng
         journaliserTampon("vinyle (démarrage)")
-        scheduleRoute()   // sortie ramenée sur le haut-parleur si iOS le permet (voir applyRoute)
+        scheduleRoute()   // [DVS · ENTRÉE USB] réévalue la route : réaffirme l'entrée USB (jamais override speaker pendant le timecode)
         // [DVS · MINUTERIE] file dédiée .userInteractive : la cadence de 10 ms ne dépend plus de la file principale.
         // SetEventHandler lit un instantané atomique (seqlock) : aucun verrou, le fil audio n'attend jamais la minuterie.
         // notifyListeners repasse par la file principale dans Capacitor (seule partie encore à mesurer).
@@ -1314,8 +1319,20 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         t.resume()
         tcTimer = t
+        // [DVS · ENTRÉE USB] veille permanente : si iOS remettait le micro intégré, on réaffirme l'entrée USB toutes les 250 ms
+        // tant que ce moteur de timecode tourne. On ne force JAMAIS la sortie haut-parleur ici (c'est elle qui prenait le micro).
+        tcUsbTimer?.cancel()
+        let w = DispatchSource.makeTimerSource(queue: .main)
+        w.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(250), leeway: .milliseconds(30))
+        w.setEventHandler { [weak self] in
+            guard let self = self, self.tcWanted, self.tcEngine === eng else { return }
+            _ = self.reaffirmerEntreeUSB()
+        }
+        w.resume()
+        tcUsbTimer = w
         return [
-            "input": usb.portName, "channels": Int(fmt.channelCount), "sr": fmt.sampleRate,
+            "input": av.currentRoute.inputs.first?.portName ?? usb.portName, "channels": Int(fmt.channelCount), "sr": fmt.sampleRate,
+            "entreeUsb": av.currentRoute.inputs.contains { $0.portType == .usbAudio },
             "tamponMs": av.ioBufferDuration * 1000, "frequence": av.sampleRate,
             "demandeMs": dvsBuffer * 1000
         ]
