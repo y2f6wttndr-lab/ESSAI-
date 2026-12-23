@@ -217,7 +217,10 @@ function djCueSet(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;D.cue=clamp(djNow(
 // RETOUR AU DÉBUT : la tête repart du premier échantillon (posée en phase si la platine est esclave) ; la lecture continue
 // si elle tournait — c'est le geste qui relance un morceau sans perdre la synchro.
 function djHome(k){const D=DJ.d[k];if(D.src>=3){play();emit({type:'dj',k});return;}if(!D.n||D.src>=2)return;djSeek(k,djSlave(k)&&djMasterRun()?djAlign(k,0):0,0);emit({type:'dj',k});}
-function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;if(s>=3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src>=3){if(E.src>=3)djFzStop(j,true);E.src=0;E.arm=0;E.play=0;E.fx=0;if(E.node)djSend(j,{src:0,tam:0,play:0,rate:1,corr:1});}});if(was>=3&&s!==was)djFzStop(k,true);D.src=s;D.arm=0;if(D.src)D.play=0;
+function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;
+ // [VINYLE · PRISE EN MAIN A/B] deux platines TAMBOUR VINYLE peuvent coexister : une seule suit le timecode,
+ // l'autre tourne libre (la règle « une seule platine live » reste pour TAMBOUR EN DIRECT, source 3).
+ if(s>=3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src>=3&&!(s===4&&E.src===4)){if(E.src>=3)djFzStop(j,true);E.src=0;E.arm=0;E.play=0;E.fx=0;if(E.node)djSend(j,{src:0,tam:0,play:0,rate:1,corr:1});}});if(was>=3&&s!==was)djFzStop(k,true);D.src=s;D.arm=0;if(D.src)D.play=0;
  // [DVS] changement de source : le verrou de timecode est oublié (nouvelle source 4 : le direct reste audible tant que q = 0)
  if(s!==was)D.tcLock=0;
  // [TAMBOUR] source 3 (EN DIRECT) ou 4 (SUR LE VINYLE) : la platine n'est jamais le maître de platine ; c'est TAMBOUR qui
