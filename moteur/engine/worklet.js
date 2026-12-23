@@ -1492,13 +1492,13 @@ class TBVinyleDeuxDisques{
  }
  _disque(){return {dL:new Float32Array(this.max),dR:new Float32Array(this.max),
   cLo:new Float32Array(this.maxCols),cMi:new Float32Array(this.maxCols),cHi:new Float32Array(this.maxCols),
-  vu:new Uint8Array(this.maxCols),cols:0,vus:0,len:0,rempli:0,r:null,main:0,pret:0,vlent:1,repos:0,gw:1,ancre:0,avance:0};}
+  vu:new Uint8Array(this.maxCols),cols:0,vus:0,len:0,rempli:0,r:null,main:0,pret:0,vlent:1,repos:0,gw:1,ancre:0,avance:0,cur:-1};}
  _flux(){this.z1=0;this.z2=0;this.acCol=-1;this.acN=0;this.acLo=0;this.acMi=0;this.acHi=0;}
  _vider(d){d.cLo.fill(0,0,this.maxCols);d.cMi.fill(0,0,this.maxCols);d.cHi.fill(0,0,this.maxCols);d.vu.fill(0,0,this.maxCols);d.cols=0;d.vus=0;}
  _reset(d,len,garderTete){
   const r=d.r,m=d.main,p=d.pret,v=d.vlent,re=d.repos,g=d.gw;
   len=Math.max(128,Math.min(this.max,Math.round(len)));
-  d.len=len;d.rempli=0;d.r=null;d.ancre=0;d.avance=0;
+  d.len=len;d.rempli=0;d.r=null;d.ancre=0;d.avance=0;d.cur=-1;
   d.main=0;d.pret=0;d.vlent=1;d.repos=0;d.gw=1;
   this._vider(d);d.cols=Math.max(1,Math.ceil(len*this.bps/this.sr));
   if(garderTete&&r!=null){d.r=r;d.main=m;d.pret=p;d.vlent=v;d.repos=re;d.gw=g;}
@@ -1538,10 +1538,18 @@ class TBVinyleDeuxDisques{
   if(d===this.a)this.dirty.push(this.acCol);
   this.acN=0;this.acLo=0;this.acMi=0;this.acHi=0;
  }
- // Écrit un bloc dans d, à partir de l'échantillon `start` (index dans le
- // motif), et met à jour les crêtes de la colonne courante.
+ // Écrit un bloc dans d et met à jour les crêtes de la colonne courante.
+ // Le curseur d'écriture est SÉQUENTIEL : la phase ne sert qu'à l'ancrer au
+ // début d'une prise, puis il avance échantillon par échantillon. Les mises à
+ // jour de phase du fil principal (toutes les 25 ms) ont une gigue de quelques
+ // échantillons sur un vrai PC : les suivre à chaque bloc sautait des colonnes
+ // et le disque A ne devenait jamais « plein ». On ne recale le curseur que si
+ // la phase a réellement changé (nouveau pattern, saut > 100 ms).
  ecrire(d,at,bt,N,start){
-  const len=d.len;let pos=((start%len)+len)%len;let reste=d.rempli<len;
+  const len=d.len,st=((start%len)+len)%len;
+  if(d.cur<0)d.cur=st;
+  else{let dd=(st-d.cur+len)%len;if(dd>len/2)dd=len-dd;if(dd>this.sr*.1)d.cur=st;}
+  let pos=d.cur,reste=d.rempli<len;
   for(let j=0;j<N;j++){
    const a=at?at[j]:0,b=bt?bt[j]:0;d.dL[pos]=a;d.dR[pos]=b;
    const col=(pos*this.bps/this.sr)|0;
@@ -1554,6 +1562,7 @@ class TBVinyleDeuxDisques{
   }
   // Le dernier tour est complet : la dernière colonne n'a pas encore vu de
   // changement de colonne, on la ferme ici pour qu'elle apparaisse au graphe.
+  d.cur=pos;
   if(reste&&d.rempli>=len)this._finCol(d);
  }
  // Capture d'un bloc. `start` est l'index du motif au début du bloc (horloge

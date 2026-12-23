@@ -68,7 +68,7 @@ function jouer(total, opt = {}) {
     if (blk % 4 === 0) D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (t + 1000) * 1000, sr: SR, epoch: 1 } });
     const nl = opt.tlen ? opt.tlen(t) : len;
     if (nl !== lenEnCours) { len = nl; lenEnCours = nl; D.port.onmessage({ data: { y: 'tlen', n: len } }); }
-    if (opt.tamph !== false) D.port.onmessage({ data: { y: 'tamph', p: (sample % len) / SR, at: t, run: opt.run ? (opt.run(t) ? 1 : 0) : 1 } });
+    if (opt.tamph !== false) D.port.onmessage({ data: { y: 'tamph', p: (sample % len) / SR + (opt.jitter ? opt.jitter(blk, t) : 0), at: t, run: opt.run ? (opt.run(t) ? 1 : 0) : 1 } });
     const src = opt.source || ((n) => son(n % len));
     for (let j = 0; j < N; j++) { const x = src(sample + j); inL[j] = x; inR[j] = x; }
     const avant = D.v2.a.r;
@@ -171,6 +171,20 @@ function jouer(total, opt = {}) {
   verif('6 · le module DJ envoie longueur et phase du motif', /y:\s*'tlen'/.test(st) && /y:\s*'tamph'/.test(st), 'tlen + tamph');
   verif('6 · l’interface dessine le disque A et le fantôme', /function laneDisque/.test(ui) && /function marksDisque/.test(ui) && /ghost\(\)\.hits/.test(ui), 'laneDisque + marksDisque');
   verif('6 · plus de réglage SLIP/TLAG à l’écran', !/AVANCE DIRECT \(TLAG\)/.test(ui) && !/SLIP · RETOUR AU TEMPS/.test(ui), 'absent');
+}
+
+/* ============================ 7. gigue de l'horloge de phase (vrai PC) ============================ */
+{
+  // Sur un vrai PC, les messages tamph arrivent toutes les 25 ms avec une gigue de quelques ms.
+  // L'ancien curseur recalculé à chaque bloc sautait des colonnes : A n'était jamais « plein »,
+  // B ne prenait jamais le relais et le disque restait une boucle de direct. Le curseur ancré
+  // une fois doit remplir A puis B et déclencher l'échange malgré cette gigue.
+  const J = [0.0035, -0.003, 0.002, -0.004, 0.001, -0.0025];
+  const R = jouer(6.2, { jitter: (blk) => J[(blk >> 2) % J.length] });
+  verif('7 · phase tramée (±4 ms à chaque message) : A puis B se remplissent', R.swaps >= 2, R.swaps);
+  verif('7 · phase tramée : le disque B est plein après échange', R.D.v2.plein(R.D.v2.a), R.D.v2.a.vus + '/' + R.D.v2.a.cols);
+  const vcr = R.recus.filter((m) => m.y === 'vcr');
+  verif('7 · phase tramée : l’instantané d’échange annonce un disque plein', vcr.length >= 2 && vcr[vcr.length - 1].plein === 1, vcr.length);
 }
 
 console.log((echecs ? '✗ ' : '✓ ') + total + ' vérifications, ' + echecs + ' échec(s)');
