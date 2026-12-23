@@ -69,6 +69,8 @@ const NET = (() => {
   const R = new Map();   // par appareil : { n, msb, buf, defs: Map(numéro → nom) }
   let retour = null;     // appareil qui nous pilote (pour lui renvoyer l'état)
   function recv(data, x) {
+    // [TIMECODE PAR MIDI] le flux dédié (canal 15, CC 20–29) est lu avant la table étendue : ni NRPN ni apprentissage.
+    if (typeof DJMIDI !== 'undefined' && DJMIDI.recv && DJMIDI.recv(data, x)) return true;
     const ch = data[0] & 15, st = data[0] & 0xF0, d1 = data[1] | 0, d2 = data[2] | 0;
     if (ch === CHX && st === 0xB0) {
       const key = (x && x.phys) || '?'; let r = R.get(key); if (!r) { r = { n: 0, msb: 0, buf: '', defs: new Map() }; R.set(key, r); }

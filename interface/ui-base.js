@@ -734,7 +734,7 @@ const UI = (() => {
     ST.layer = 'mix'; ST.shift = 0; ST.recHold = 0; ST.learnMode = false;
     if (ST.metro) TB.metro.set(ST.metro);
     // [MAPPING SMC] pages perso (nom, vue, NORMAL / SHIFT) appliquées AVANT PAGES.init() : actives au redémarrage.
-    if (typeof MAPPING !== 'undefined' && MAPPING.boot) MAPPING.boot();
+    if (typeof MAPPING !== 'undefined' && MAPPING.boot) MAPPING.boot(); if (typeof DJMIDI !== 'undefined' && DJMIDI.boot) DJMIDI.boot();   // [TIMECODE PAR MIDI] réception réseau relue avant le rôle et le moteur
     PAGES.init();   // la page d'avant, son écran et ce que font les boutons du SMC
     if (typeof ROLE !== 'undefined') ROLE.boot().then(() => { if (typeof MAPPING !== 'undefined' && MAPPING.afterBoot) MAPPING.afterBoot(); });   // [RÔLES] page de départ du rôle, puis page enregistrée dans MAPPING
     if (typeof MODULES !== 'undefined' && MODULES.mesureAuto) MODULES.mesureAuto();   // [NIVEAU] mesure de l'iPad, une fois, sans son

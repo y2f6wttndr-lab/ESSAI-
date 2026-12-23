@@ -20,6 +20,7 @@ const suites = [
   ['calibration DVS (graphe)', ['outils/tester-calibration-dvs.js']],
   ['restauration vinyle (DSP)', ['outils/tester-restauration-vinyle.js']],
   ['midi', ['outils/tester-midi.js']],
+  ['timecode DJ par MIDI', ['outils/tester-dj-midi.js']],
   ['mapping SMC', ['outils/tester-smc-mapping.js']],
   ['mémoire', ['outils/tester-memoire.js']],
   ['aléatoire', ['outils/tester-aleatoire.js']],

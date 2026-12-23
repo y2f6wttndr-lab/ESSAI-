@@ -560,7 +560,11 @@ const DJUI = (() => {
         const sel = h('select', { class: 'mem-in' }, h('option', { value: '' }, 'AUTOMATIQUE (PLATINE USB EN PRIORITÉ)'), ...devs.map((d) => h('option', { value: d.id }, d.label)));
         sel.value = prefs.dev && devs.some((d) => d.id === prefs.dev) ? prefs.dev : '';
         const go = async () => { prefs.dev = sel.value; savePrefs(); const r = await TB.dj.input(sel.value || 'auto'); toast(r.ok ? 'ENTRÉE BRANCHÉE' + (r.label ? ' : ' + r.label.toUpperCase() : '') + (r.ch === 1 ? ' · MONO : LE TIMECODE DEMANDE LES DEUX CANAUX (STÉRÉO)' : '') : 'ENTRÉE REFUSÉE (' + r.err + ')'); draw(); };
-        body.append(h('div', { class: 'pop-row' }, sel, pbtn(TB.dj.inputOn ? 'REBRANCHER' : 'BRANCHER', go), TB.dj.inputOn ? pbtn('DÉBRANCHER', async () => { await TB.dj.input(false); draw(); }) : ''),
+        body.append(h('div', { class: 'pop-row' }, sel, pbtn(TB.dj.inputOn ? 'REBRANCHER' : 'BRANCHER', go), TB.dj.inputOn ? pbtn('DÉBRANCHER', async () => {
+          // [TIMECODE PAR MIDI] débrancher coupe aussi la réception réseau, sinon l'entrée restait « ouverte » sans source locale.
+          if (typeof DJMIDI !== 'undefined' && TB.dj.netExt) DJMIDI.setRecu(false);
+          await TB.dj.input(false); draw();
+        }) : ''),
           h('div', { class: 'pop-s' }, TB.dj.inputOn ? 'EN COURS : ' + (TB.dj.inputLabel || 'ENTRÉE PAR DÉFAUT').toUpperCase() + ' · ' + (TB.dj.inputCh || '?') + ' CANAUX' : 'AUCUNE ENTRÉE OUVERTE'),
           h('div', { class: 'pop-s' }, 'TIMECODE : PORTEUSE ' + Math.round(TB.dj.f0) + ' HZ · SENS ' + (TB.dj.dir > 0 ? 'NORMAL' : 'INVERSÉ')),
           h('div', { class: 'pop-row' },
@@ -594,6 +598,8 @@ const DJUI = (() => {
           h('div', { class: 'pop-s' }, 'RESTAURATION VINYLE (SOURCE VINYLE CHARGÉE SEULEMENT) : INFRASON 12 HZ, DÉCLICK, EXPANSEUR SOUS −26 DBFS + ACCENT DE TRANSIENT, ÉCRÊTAGE DOUX DE SÉCURITÉ. RIAA INVERSE = UNIQUEMENT POUR UNE PRISE PHONO BRUTE (COUPE LE GRAVE, +19 DB À 20 KHZ, −6 DB DE MARGE) ; NE PAS ACTIVER SUR UNE NUMÉRISATION DÉJÀ ÉGALISÉE.'),
           h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = DIAGNOSTIC DE L’ANCIEN ANNEAU, SANS EFFET SUR LE DISQUE VIRTUEL ACTUEL. TAMBOUR VINYLE LIT UN DISQUE VIRTUEL D’UNE MESURE À LA VITESSE LISSÉE DU TIMECODE. SANS SLIP, LE SILLON EST FIGÉ APRÈS LE SCRATCH (PLUS DE SAUT À LA REPRISE) ; SLIP LE RAMÈNE AU TEMPS APRÈS UN SCRATCH ET REPREND LE DIRECT. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
           h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
+        // [TIMECODE PAR MIDI] réception du flux d'une passerelle iPad mini (réglage persistant, instance qui joue)
+        if (typeof DJMIDI !== 'undefined' && DJMIDI.reglages) body.append(DJMIDI.reglages());
       };
       draw();
       const Q = ['PAS DE TIMECODE', 'MONO : VITESSE SEULEMENT, PAS DE MARCHE ARRIÈRE', 'STÉRÉO : AVANT ET ARRIÈRE'];

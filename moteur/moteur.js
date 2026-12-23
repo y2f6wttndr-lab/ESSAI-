@@ -1415,7 +1415,9 @@ const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-
  // tcNat = le module natif est l'unique autorité de session audio (catégorie) pendant le vinyle : la page n'y touche plus.
  // [DISQUE MAGIQUE · SLIP] slip global : après un scratch, la tête revient au temps du séquenceur (1) ou garde son décalage (0).
  // [RESTAURATION VINYLE] preset 0 NON / 1 DOUX / 2 STANDARD / 3 FORT · riaa = inverse RIAA pour une prise phono brute.
- tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0};
+ // [TIMECODE PAR MIDI] netExt = le timecode décodé sur une autre instance arrive par MIDI (voir DJ.netExt) :
+ // aucune entrée audio locale n'est ouverte, les platines VINYLE / TAMBOUR VINYLE reçoivent les événements ext.
+ tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0,netExt:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -1830,7 +1832,11 @@ function djInstant(on){DJ.inst=on?1:0;for(let k=0;k<2;k++)djSend(k,{ist:DJ.inst}
 function djInstantStop(on){DJ.istp=on?1:0;for(let k=0;k<2;k++)djSend(k,{istp:DJ.istp});emit({type:'dj'});}
 function djNative(pv){DJ.nat=pv||null;}
 function djExtSend(m){DJ.d.forEach(D=>{if(D.node)D.node.port.postMessage(m);});}
-function djExt(e){if(!DJ.natOn||!e)return;
+// [TIMECODE PAR MIDI] la réception réseau remplace l'entrée audio locale : on referme l'entrée native en cours si besoin.
+function djSetNetExt(on){on=on?1:0;if(DJ.netExt===on)return;DJ.netExt=on;
+ if(on&&(DJ.natOn||DJ.opening||DJ.stream)){const p=djInput(false);if(p&&p.catch)p.catch(()=>{});}
+ emit({type:'dj'});}
+function djExt(e){if(!e||(!DJ.natOn&&!DJ.netExt))return;
  // [DVS] en plus de la vitesse : position cumulée du sillon (s), horodatage (ms), fréquence du décodeur et époque.
  const m={y:'ext',on:1,v:+e.v||0,q:e.q|0,hz:+e.hz||0,lev:+e.lev||0};
  if(e.position!=null){m.position=+e.position||0;m.hostTime=+e.hostTime||0;m.sr=+e.sr||48000;m.epoch=e.epoch|0;}
@@ -1848,7 +1854,10 @@ function djExtErr(e){if(!DJ.natOn)return;DJ.natOn=false;DJ.tcNat=0;DJ.label='';D
 function djNatSet(){if(DJ.natOn&&DJ.nat&&DJ.nat.set)try{DJ.nat.set({f0:DJ.f0,dir:DJ.dir});}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
 function djNeed(){return DJ.d.some(E=>E.src===1||E.src===2||E.src===4);}
 // une platine passe en VINYLE ou THRU : l'entrée s'ouvre seule ; plus aucune n'en a besoin : elle se ferme (le son revient en « playback »)
-function djAuto(){if(!DJ_ON)return;if(djNeed()){if(!DJ.inp&&!DJ.natOn)return DJ.opening||djInput(DJ.dev||'auto');return Promise.resolve({ok:true,ch:DJ.ch,label:DJ.label||''});}
+function djAuto(){if(!DJ_ON)return;
+ // [TIMECODE PAR MIDI] le timecode vient de l'autre instance : ne pas ouvrir l'entrée audio locale.
+ if(DJ.netExt)return Promise.resolve({ok:true,ch:DJ.ch||2,label:DJ.label||'TIMECODE PAR MIDI'});
+ if(djNeed()){if(!DJ.inp&&!DJ.natOn)return DJ.opening||djInput(DJ.dev||'auto');return Promise.resolve({ok:true,ch:DJ.ch,label:DJ.label||''});}
  if(DJ.stream||DJ.natOn)djInput(false);return Promise.resolve({ok:true,off:1});}
 function djInput(dev){if(!DJ_ON)return Promise.resolve({ok:false,err:'MODULE DJ COUPÉ'});const tok=DJ.inTok=(DJ.inTok||0)+1;const pr=djOpen(dev,tok);if(dev!==false&&dev!=null){DJ.opening=pr;pr.then(()=>{if(DJ.opening===pr)DJ.opening=null;});}return pr;}
 async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;DJ.tcNat=0;try{DJ.nat.stop();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }djExtSend({y:'ext',on:0});}if(DJ.stream){DJ.stream.getTracks().forEach(t=>{t.onended=null;t.stop();});DJ.stream=null;}if(DJ.inp){try{DJ.inp.disconnect();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }DJ.inp=null;}DJ.ch=0;DJ.label='';djTcReset();DJ.tcNat=0;
@@ -1905,7 +1914,7 @@ async function djOpen(dev,tok){if(DJ.natOn){DJ.natOn=false;DJ.tcNat=0;try{DJ.nat
  if(tr)tr.onended=()=>{if(DJ.stream!==st)return;try{DJ.inp.disconnect();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }DJ.inp=null;DJ.stream=null;DJ.ch=0;DJ.label='';djTcReset();emit({type:'dj'});djPlug();};
  emit({type:'dj'});return{ok:true,ch:DJ.ch,label:DJ.label};}
 // un appareil audio arrive ou part : si une platine attend l'entrée, on rouvre sur le meilleur appareil (sans rien refaire s'il est déjà pris)
-function djPlug(){if(!DJ_ON)return;clearTimeout(DJ.plT);DJ.plT=setTimeout(async()=>{if(!djNeed()||DJ.opening||DJ.natOn)return;const id=await djPick(),t=DJ.stream&&DJ.stream.getAudioTracks()[0];
+function djPlug(){if(!DJ_ON)return;clearTimeout(DJ.plT);DJ.plT=setTimeout(async()=>{if(!djNeed()||DJ.opening||DJ.natOn||DJ.netExt)return;const id=await djPick(),t=DJ.stream&&DJ.stream.getAudioTracks()[0];
  if(t&&t.readyState==='live'&&(!id||(t.getSettings&&t.getSettings().deviceId===id)))return;djInput(DJ.dev||'auto');},600);}
 function djCalibrate(k){if(!ctx)return false;DJ.cal={k:k|0,t0:ctx.currentTime,s:0,m:0,lo:1e9,hi:-1e9,st:0};return true;}
 function djCarrier(f0,dir){if(f0)DJ.f0=f0;if(dir){DJ.dir=dir<0?-1:1;DJ.dirLock=1;}for(let k=0;k<2;k++)djSend(k,{f0:DJ.f0,dir:DJ.dir});djNatSet();emit({type:'dj'});}
@@ -2263,7 +2272,9 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   master:djFollow,get masterAt(){return DJ.follow},slave:djSlave,masterRun:djMasterRun,masterTempo:djMasterTempo,
   armed:k=>!!DJ.d[k].arm,align:djAlign,home:djHome,cueSet:djCueSet,live:djLive,
   get xf(){return DJ.xf},setXf:x=>{DJ.xf=clamp(x);djXf();},get curve(){return DJ.curve},setCurve:c=>{DJ.curve=c?1:0;DJ.cut=c?(DJ.cut||1):0;djXf();},get cut(){return DJ.cut},setCut:k=>{DJ.cut=Math.max(0,Math.min(1,+k||0));DJ.curve=DJ.cut>0?1:0;djXf();},get range(){return DJ.range},setRange:r=>{DJ.range=r;},
-  get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
+  get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn||!!DJ.netExt},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||(DJ.netExt?'TIMECODE PAR MIDI':"")},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch||(DJ.netExt?2:0)},
+  // [TIMECODE PAR MIDI] recevoir le timecode d'une autre instance (iPad mini via passerelle) au lieu de l'entrée audio locale
+  setNetExt:djSetNetExt,get netExt(){return !!DJ.netExt},
   // [DVS] tlag réglable (ms) · gain de crossfader par platine (explications du silence dans l'interface) · session native (autorité)
   get tlag(){return DJ.tlagMs||120},setTlag:djTlag,get slip(){return !!DJ.slip},setSlip:djSlip,get vinylPreset(){return DJ.vinylPreset|0},get vinylRiaa(){return !!DJ.vinylRiaa},setVinylRestore:djVinylRestore,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
   freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},
