@@ -25,6 +25,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn||!!DJ.netExt},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||(DJ.netExt?'TIMECODE PAR MIDI':"")},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch||(DJ.netExt?2:0)},
   // [TIMECODE PAR MIDI] recevoir le timecode d'une autre instance (iPad mini via passerelle) au lieu de l'entrée audio locale
   setNetExt:djSetNetExt,get netExt(){return !!DJ.netExt},
+  // [VINYLE · PRISE EN MAIN A/B] platine qui suit le timecode (0 = A, 1 = B) ; l'autre continue seule
+  get vinyleDeck(){return DJ.vinyleActif|0},setVinyleDeck:djVinyleDeck,
   // [DVS] tlag réglable (ms) · gain de crossfader par platine (explications du silence dans l'interface) · session native (autorité)
   get tlag(){return DJ.tlagMs||120},setTlag:djTlag,get slip(){return !!DJ.slip},setSlip:djSlip,get vinylPreset(){return DJ.vinylPreset|0},get vinylRiaa(){return !!DJ.vinylRiaa},setVinylRestore:djVinylRestore,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
   freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},

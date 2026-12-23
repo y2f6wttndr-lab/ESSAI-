@@ -17,6 +17,7 @@ const suites = [
   ['voix et régulateur', ['outils/tester-voix.js']],
   ['DVS (position, tampon, session)', ['outils/tester-dvs.js']],
   ['disque virtuel (scratch temps réel)', ['outils/tester-disque.js']],
+  ['TAMBOUR VINYLE · graphe, disques A/B et crêtes', ['outils/tester-tamvinyle.js']],
   ['calibration DVS (graphe)', ['outils/tester-calibration-dvs.js']],
   ['restauration vinyle (DSP)', ['outils/tester-restauration-vinyle.js']],
   ['midi', ['outils/tester-midi.js']],

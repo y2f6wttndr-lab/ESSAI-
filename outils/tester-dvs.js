@@ -259,6 +259,19 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
   assert.ok(recu.some((m) => m.y === 'slip' && m.on === 0), 'setSlip(false) envoie {y:slip,on:0} au tb-deck');
   D0.node = null;
 }
+// O. [VINYLE · PRISE EN MAIN A/B] une seule platine suit le timecode ; l'autre reçoit « libre »
+{
+  const recu = [];
+  D0.node = { port: { postMessage: (m) => recu.push(m) } };
+  assert.strictEqual(TB.dj.vinyleDeck, 0, 'prise en main VINYLE par défaut : platine A');
+  assert.strictEqual(TB.dj.setVinyleDeck(1), 1);
+  assert.strictEqual(TB.dj.vinyleDeck, 1, 'setVinyleDeck(1) : B prend le timecode');
+  assert.ok(recu.some((m) => m.y === 'vactif' && m.on === 0), 'la platine A reçoit libre (vactif on=0)');
+  recu.length = 0;
+  TB.dj.setVinyleDeck(0);
+  assert.ok(recu.some((m) => m.y === 'vactif' && m.on === 1), 'la platine A reçoit active (vactif on=1)');
+  D0.node = null;
+}
 
 console.log('✓ DVS : disque virtuel (position, scratch, SLIP), direct avant verrouillage, tlag, session native, gains');
 // le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
