@@ -15,8 +15,10 @@ class TBDeck extends AudioWorkletProcessor{
   this.tlagMs=120;this.pw=0;this.tpa=null;this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=48000;this.xepoch=0;this.xlock=0;this.xhead=0;this.tcorr=0;
   // [DISQUE MAGIQUE] disque virtuel d'une mesure, slip (retour au temps), recalage demandé par le décodeur natif.
   this.disque=null;this.slip=0;this.dRecal=0;
+  // [RESTAURATION VINYLE] chaîne qualité pour la source VINYLE (morceau chargé), sans effet sur TAMBOUR VINYLE.
+  this.vf=new TBVinyleFx(SR);this._vsrc=-1;
   this.port.onmessage=(e)=>{const m=e.data;
-   if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);}
+   if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);this.vf.reset();}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
    else if(m.y==='set'){const st=this.stretch,wt=this.tam,ot=this.tlagMs;Object.assign(this,m.o);if(m.o&&m.o.tlagMs!=null&&this.tlagMs!==ot){this.tlagMs=clamp(+this.tlagMs||120,40,1000);this.tlag=Math.max(64,Math.round(SR*this.tlagMs/1000));}if(st!==this.stretch)this.gReset(this.pos);if(this.tam&&!wt)this.tInit();if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
    // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
@@ -24,6 +26,7 @@ class TBDeck extends AudioWorkletProcessor{
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
    else if(m.y==='slip')this.slip=m.on?1:0;                                     // retour au temps après un scratch (SLIP)
+   else if(m.y==='vinyl'){if(this.vf)this.vf.set(m.o||m);}                    // [RESTAURATION VINYLE] preset + RIAA inverse
    else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;this.gReset(this.pos);}
    else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
    else if(m.y==='loop'){this.lp=m.a==null?null:{a:m.a,b:m.b};this.gReset(this.pos);}
@@ -152,15 +155,16 @@ class TBDeck extends AudioWorkletProcessor{
    if(this.tam)sp=this.tc*this.corr;
    // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
    sp*=pMul;
-    // [DISQUE MAGIQUE] la tête lit le disque à la POSITION CUMULÉE du timecode (pw), pas à la vitesse lissée : il n'y a
-    // aucune cible « direct » à rattraper, et une position qui revient au même endroit retrouve exactement le même échantillon.
+    // [DISQUE MAGIQUE] la tête avance à la vitesse LISSÉE du décodeur (tc), pas au pas brut du timecode : la position
+    // cumulée pw du décodeur interne est le produit d'une différence de phase échantillon par échantillon, très bruitée
+    // (σ≈0,32 sur le PCM2900 réel : ±0,88 à +4×). L'intégrer telle quelle faisait sauter la lecture. tc est la même
+    // information de vitesse, filtrée sur 3 ms ; on l'intègre pour déplacer la tête sans à-coups.
     if(this.tam&&this.disque){
      const D=this.disque,DL=D.L;
      if(this.dRecal){this.dRecal=0;D.r=null;D.rVieux=null;D.fondu=0;D.verrou=1;D.main=0;}
      const okVit=vext?xpOk:(vin&&this.q>0);
-     if(D.r==null&&okVit){D.ancre=(TW+j)-this.pw;D.r=TW+j;D.rVieux=null;D.fondu=0;D.verrou=1;this.tc=pws;}   // amorce le lissage à la vitesse réelle
+     if(D.r==null&&okVit){D.r=TW+j;D.ancre=D.r-this.pw;D.rVieux=null;D.fondu=0;D.verrou=1;this.tc=pws;}   // amorce le lissage à la vitesse réelle
      if(D.r==null||!okVit){D.gw=0;if(D.r!=null)D.avance=D.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
-     D.r=this.pw+D.ancre;                               // position exacte du sillon (échantillons du contexte)
      // main sur le disque : écart de vitesse à la référence (lent) ou au repos ; le seuil bas évite de réagir au bruit du décodeur.
      D.vlent+=(this.tc-D.vlent)*kv;
      if(!D.pret&&Math.abs(this.tc-1)<.06)D.pret=1;
@@ -172,20 +176,20 @@ class TBDeck extends AudioWorkletProcessor{
       if(mnt){D.verrou=0;D.fondu=0;D.rVieux=null;}
       else if(avant){
        // [SLIP] la main libère : on revient au temps du séquenceur (direct), avec un fondu de 12 ms entre l'ancienne et la nouvelle tête.
-       if(this.slip){D.rVieux=D.r;D.ancre=(TW+j)-this.pw;D.r=TW+j;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;}
+       if(this.slip){D.rVieux=D.r;D.r=TW+j;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;}
        else D.verrou=1;
       }
      }
-     let x=this.pw+D.ancre,i=Math.floor(x),f=x-i,a=i%DL;if(a<0)a+=DL;let b=a+1;if(b>=DL)b=0;
+     let x=D.r,i=Math.floor(x),f=x-i,a=i%DL;if(a<0)a+=DL;let b=a+1;if(b>=DL)b=0;
      let y0=D.dL[a]+(D.dL[b]-D.dL[a])*f,y1=D.dR[a]+(D.dR[b]-D.dR[a])*f;
      if(D.fondu>0){
       let u=D.fondu/D.fondu0;const wo=u*u*(3-2*u),x2=D.rVieux,iv=Math.floor(x2),fv=x2-iv,av=iv%DL;let bv=av+1;if(bv>=DL)bv=0;
       const z0=D.dL[av]+(D.dL[bv]-D.dL[av])*fv,z1=D.dR[av]+(D.dR[bv]-D.dR[av])*fv;
       y0=y0*(1-wo)+z0*wo;y1=y1*(1-wo)+z1*wo;
-      D.rVieux+=pws;if(--D.fondu<=0){D.fondu=0;D.rVieux=null;D.verrou=1;}
+      D.rVieux+=this.tc;if(--D.fondu<=0){D.fondu=0;D.rVieux=null;D.verrou=1;}
      }
      const gw=Math.min(1,Math.abs(this.tc)*40);D.gw=gw;y0*=gw;y1*=gw;
-     this.pw+=pws;D.r=this.pw+D.ancre;D.avance=D.r-this.tw;
+     this.pw+=pws;D.r+=this.tc;D.avance=D.r-this.tw;D.ancre=D.r-this.pw;
      // champs de compatibilité (statut/anciens tests) : trp est la tête relative au même repère que l'ancien anneau.
      this.trp=D.r-this.tlag;this.tclip=0;this.sp=sp;
      oL[j]=y0*this.vol;oR[j]=y1*this.vol;
@@ -212,6 +216,17 @@ class TBDeck extends AudioWorkletProcessor{
       xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
      this.pos=p+sp*rs;}
     oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
+   // [RESTAURATION VINYLE] post-traitement du bloc lu par la source VINYLE (jamais TAMBOUR VINYLE ni les fichiers internes).
+   // Les seuils de dynamique sont exprimés au niveau du morceau : on les rend indépendants du volume de la platine.
+   if(this.vf){
+    if(this._vsrc!==this.src){this._vsrc=this.src;this.vf.reset();}
+    if(this.src===1&&!this.tam){
+     const vg=this.vol,iv=vg>1e-3?1/vg:1;
+     if(iv!==1)for(let i=0;i<N;i++){oL[i]*=iv;oR[i]*=iv;}
+     this.vf.process(oL,oR,N);
+     if(iv!==1)for(let i=0;i<N;i++){oL[i]*=vg;oR[i]*=vg;}
+    }
+   }
    if(this.tam&&this.disque&&this.disque.r!=null){const D=this.disque;D.ancre=D.r-this.pw;D.avance=D.r-this.tw;this.trp=D.r-this.tlag;}
    if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:this.tam,tclip:this.tclip?1:0,toff:this.tam?this.trp-(this.tw-1-this.tlag):0});}
   return true;}}

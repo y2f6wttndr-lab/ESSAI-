@@ -4,9 +4,11 @@
  * tlag (120 ms) : dès que la main retenait le disque, la cible « direct »
  * continuait d'avancer et la tête sautait au présent. Ici, le mix TAMBOUR est
  * recopié dans une boucle d'une mesure (2 s à 120 BPM, 96 000 éch. à 48 kHz).
- * La tête de lecture n'est plus une position relative au direct : c'est la
- * position cumulée du timecode, modulo la mesure. Reculer, tenir, pousser
- * plusieurs fois est donc possible sans jamais « rattraper » le direct.
+ * La tête de lecture n'est plus une position relative au direct : elle avance
+ * à la vitesse LISSÉE du décodeur (tc), intégrée dans la boucle. Le pas brut
+ * de phase (v) est trop bruité sur un vrai PCM2900 pour être intégré tel quel
+ * (σ≈0,32 éch./éch. : la lecture sautait). Reculer, tenir, pousser plusieurs
+ * fois est possible sans jamais « rattraper » le direct.
  *
  *   r      position de lecture dans le disque (échantillons, non modulo)
  *   cur    curseur de capture (écriture) dans la boucle

@@ -5,7 +5,7 @@
  *   SYNC (la platine suit TAMBOUR), volume, et 8 pads : HOT CUE (toucher = poser, puis sauter ; appui long = effacer), BOUCLE (1/8 → 16 temps),
  *   ROLL (boucle tant que le pad est tenu, puis la lecture reprend comme si de rien n'était).
  *   Sources : MORCEAU, VINYLE (timecode d'un morceau chargé), THRU, TAMBOUR (graphe du live seul) et TAMBOUR VINYLE
- *   (le mix TAMBOUR est recopié dans un disque virtuel d'une mesure, lu à la position cumulée du timecode ; SLIP le ramène au temps).
+ *   (le mix TAMBOUR est recopié dans un disque virtuel d'une mesure, lu à la vitesse lissée du timecode ; SLIP le ramène au temps).
  * Centre : TAMBOUR SUIT A / B (le séquenceur prend le tempo et les temps de la platine), écarts de tempo et de phase, crossfader
  *   (courbe réglable en continu, de DOUCE à SCRATCH, et inversion HAMSTER : les deux sont apprenables au MIDI ; le Mixfader s'y
  *   branche par LEARN), ENTRÉE (choix de l'entrée audio, calibrage du timecode).
@@ -538,7 +538,12 @@ const DJUI = (() => {
     pop(anchor, (p) => {
       p.classList.add('wide');
       const body = h('div', {}), live = h('div', { class: 'pop-s dj-live' }, ''), routeEl = h('div', { class: 'pop-s' }, '');
-      p.append(h('div', { class: 'pop-t' }, 'ENTRÉE · VINYLE TIMECODE'), live, routeEl, body);
+      // [DVS · CALIBRATION GRAPHIQUE] cible / fréquence mesurée / vitesse corrigée : le calage f0 se lit sur la courbe.
+      const calCv = h('canvas', { class: 'dvs-graph', width: 1024, height: 460, role: 'img', 'aria-label': 'Courbe de calibration DVS : cible 1,000×, fréquence mesurée et vitesse corrigée' });
+      calCv.style.cssText = 'display:block;width:100%;max-width:512px;height:auto;margin:6px 0 2px;border-radius:4px;background:#06141c;';
+      const calNote = h('div', { class: 'pop-s' }, 'GRAPHE DVS · CIBLE 1,000× / MESURÉE Hz/1000 / CORRIGÉE Hz/f0 · LE CALAGE f0 RAMÈNE tc SUR 1,000× POUR QUE LE VINYLE NE RATTRAPE PAS LA SÉQUENCE.');
+      const calHist = []; let calF0 = TB.dj.f0;
+      p.append(h('div', { class: 'pop-t' }, 'ENTRÉE · VINYLE TIMECODE'), live, calNote, calCv, routeEl, body);
       // app iPad : la route choisie par iOS (d'où vient l'entrée, où part la sortie), relue en direct
       const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
       let rT = 0;
@@ -580,7 +585,14 @@ const DJUI = (() => {
           // [DISQUE MAGIQUE · SLIP] OUI : après un scratch, la tête revient au temps du séquenceur (fondu 12 ms) ; NON : elle garde le décalage du sillon.
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'SLIP · RETOUR AU TEMPS'),
             seg(['NON', 'OUI'], TB.dj.slip ? 1 : 0, (v) => { prefs.slip = v ? 1 : 0; savePrefs(); TB.dj.setSlip(!!v); draw(); })),
-          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = MARGE DU DIRECT DE VINYLE (MORCEAU). TAMBOUR VINYLE LIT UN DISQUE VIRTUEL D’UNE MESURE À LA POSITION DU TIMECODE : SLIP LE RAMÈNE AU TEMPS APRÈS UN SCRATCH. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
+          // [RESTAURATION VINYLE] source VINYLE chargée uniquement : infrason, déclick, expandeur/transitoire, sécurité douce.
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'RESTAURATION VINYLE'),
+            seg([{ n: 'NON', v: 0 }, { n: 'DOUX', v: 1 }, { n: 'STANDARD', v: 2 }, { n: 'FORT', v: 3 }], TB.dj.vinylPreset | 0, (v) => { prefs.rest = v; savePrefs(); TB.dj.setVinylRestore(v, TB.dj.vinylRiaa); draw(); })),
+          // [RIAA INVERSE] à n'activer que pour une prise PHONO BRUTE (avant préampli RIAA), jamais pour un vinyle déjà égalisé.
+          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'RIAA INVERSE · PHONO BRUT'),
+            seg(['NON', 'OUI'], TB.dj.vinylRiaa ? 1 : 0, (v) => { prefs.riaa = v ? 1 : 0; savePrefs(); TB.dj.setVinylRestore(TB.dj.vinylPreset, !!v); draw(); })),
+          h('div', { class: 'pop-s' }, 'RESTAURATION VINYLE (SOURCE VINYLE CHARGÉE SEULEMENT) : INFRASON 12 HZ, DÉCLICK, EXPANSEUR SOUS −26 DBFS + ACCENT DE TRANSIENT, ÉCRÊTAGE DOUX DE SÉCURITÉ. RIAA INVERSE = UNIQUEMENT POUR UNE PRISE PHONO BRUTE (COUPE LE GRAVE, +19 DB À 20 KHZ, −6 DB DE MARGE) ; NE PAS ACTIVER SUR UNE NUMÉRISATION DÉJÀ ÉGALISÉE.'),
+          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = MARGE DU DIRECT DE VINYLE (MORCEAU). TAMBOUR VINYLE LIT UN DISQUE VIRTUEL D’UNE MESURE À LA VITESSE LISSÉE DU TIMECODE : SLIP LE RAMÈNE AU TEMPS APRÈS UN SCRATCH. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
           h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
       };
       draw();
@@ -588,6 +600,19 @@ const DJUI = (() => {
       const tick = () => { if (!p.isConnected) return;
         const kk = (TB.dj.deck(0).src !== 1 && TB.dj.deck(0).src !== 4 && (TB.dj.deck(1).src === 1 || TB.dj.deck(1).src === 4)) ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
         live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? (d.src === 4 ? ' · DISQUE VIRTUEL' + (TB.dj.slip ? ' · SLIP' : '') : ' · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS') + (d.toff != null ? ' · ÉCART ' + ((d.toff / ((TB.ctx && TB.ctx.sampleRate) || 48000)) * 1000).toFixed(1).replace('.', ',') + ' MS' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
+        // [DVS · CALIBRATION GRAPHIQUE] trace la porteuse et la vitesse réellement appliquée (une mesure / 120 ms).
+        {
+          const nowMs = performance.now();
+          // [DVS · CALIBRATION GRAPHIQUE] f0 vient de changer (CALIBRER, 1 kHz, 2 kHz, INVERSER) : on repart d'une
+          // courbe corrigée propre, sans mélanger les anciens tc calculés avec l'ancien f0.
+          const f0Change = Math.abs((TB.dj.f0 || 0) - calF0) > 1e-6;
+          if (f0Change) { calF0 = TB.dj.f0 || 0; calHist.length = 0; }
+          if (!f0Change && d && d.q === 2 && Number.isFinite(d.hz) && Number.isFinite(d.tc) && d.tc > 0.5 && d.tc < 1.5) {
+            if (!calHist.length || nowMs - calHist[calHist.length - 1].t >= 50) calHist.push({ t: nowMs, hz: d.hz, tc: d.tc, q: d.q });
+            while (calHist.length > DVSCAL.MAXPTS) calHist.shift();
+          }
+          try { DVSCAL.draw(calCv, calHist, { f0: TB.dj.f0, q: d ? d.q : 0, ch: TB.dj.inputCh }); } catch (e) { /* le graphe ne bloque jamais l'audio */ }
+        }
         const now = performance.now(); if (now - rT > 1500) { rT = now; route(); }
         setTimeout(tick, 120); };
       setTimeout(tick, 0);   // la bulle n'est dans la page qu'après sa construction
@@ -608,6 +633,7 @@ const DJUI = (() => {
     // [DVS] réglages du vinyle : tampon 5 / 10 / 20 ms (défaut 10 ms) respecté aussi en vinyle, et avance direct tlag (défaut 120 ms)
     if (prefs.tlagMs) TB.dj.setTlag(prefs.tlagMs);
     if (prefs.slip) TB.dj.setSlip(true);                    // [DISQUE MAGIQUE · SLIP] préférence conservée d'une séance à l'autre
+    if (prefs.rest != null) TB.dj.setVinylRestore(+prefs.rest | 0, !!prefs.riaa);   // [RESTAURATION VINYLE] préférence conservée
     { const NP = NPnative(); if (NP && NP.tcBuffer) { try { NP.tcBuffer({ ms: [5, 10, 20].includes(+prefs.dvsMs) ? +prefs.dvsMs : 10 }).catch(() => {}); } catch (e) { /* rien */ } } }
     const routeAvis = h('div', { class: 'dj-sub', style: 'color:#FFB13D;line-height:1.25;margin-top:4px' }, '');
     const wv = waves(), A = deck(0), B = deck(1);

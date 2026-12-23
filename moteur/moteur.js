@@ -1414,7 +1414,8 @@ const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-
  // [DVS] tlagMs = avance du direct sur la tête de lecture (marge pour pousser le disque en avant), réglable.
  // tcNat = le module natif est l'unique autorité de session audio (catégorie) pendant le vinyle : la page n'y touche plus.
  // [DISQUE MAGIQUE · SLIP] slip global : après un scratch, la tête revient au temps du séquenceur (1) ou garde son décalage (0).
- tlagMs:120,tcNat:0,slip:0};
+ // [RESTAURATION VINYLE] preset 0 NON / 1 DOUX / 2 STANDARD / 3 FORT · riaa = inverse RIAA pour une prise phono brute.
+ tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -1482,7 +1483,7 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
   nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
- djGridSend(k);djSyncSend(k);postClkDj();
+  djGridSend(k);djSyncSend(k);postClkDj();djVinylSend(k);
   if(DJ.inp)djWire(k);if(D.src===4)djTamIn(k);djXf();
  if(!DJ.timer)DJ.timer=setInterval(djTick,25);
  return nd;}
@@ -1839,6 +1840,9 @@ function djTlag(ms){ms=Math.round(clamp(+ms||120,40,1000));DJ.tlagMs=ms;for(let 
 // [DISQUE MAGIQUE · SLIP] on/off global : à la libération d'un scratch, la tête revient au direct (temps du séquenceur).
 // Sans SLIP, le décalage physique du sillon est conservé (voir le worklet 13a-disque-magique.js / tb-deck).
 function djSlip(on){const v=on==null?!DJ.slip:(on?1:0);if(v===!!DJ.slip)return !!v;DJ.slip=v;for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'slip',on:v});}emit({type:'dj'});return !!v;}
+// [RESTAURATION VINYLE] réglage global appliqué aux deux platines (source VINYLE uniquement ; le worklet l'ignore en TAMBOUR VINYLE).
+function djVinylSend(k){const D=DJ.d[k];if(!D.node)return;D.node.port.postMessage({y:'vinyl',o:{preset:DJ.vinylPreset|0,riaa:DJ.vinylRiaa?1:0}});}
+function djVinylRestore(preset,riaa){if(preset!=null)DJ.vinylPreset=clamp(preset|0,0,3);if(riaa!=null)DJ.vinylRiaa=riaa?1:0;for(let k=0;k<2;k++)djVinylSend(k);emit({type:'dj'});return {preset:DJ.vinylPreset,riaa:!!DJ.vinylRiaa};}
 // [DVS · SORTIE] état de routage natif : l'interface affiche « SORTIE SUR LA PLATINE » quand iOS y laisse le son.
 function djExtErr(e){if(!DJ.natOn)return;DJ.natOn=false;DJ.tcNat=0;DJ.label='';DJ.ch=0;djExtSend({y:'ext',on:0});DJ.d.forEach(D=>{D.tcLock=0;});djSess(0);djXf();emit({type:'dj',err:(e&&e.err)||'ENTRÉE PERDUE'});djPlug();}
 function djNatSet(){if(DJ.natOn&&DJ.nat&&DJ.nat.set)try{DJ.nat.set({f0:DJ.f0,dir:DJ.dir});}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-26-module-dj', e); }}
@@ -2261,7 +2265,7 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   get xf(){return DJ.xf},setXf:x=>{DJ.xf=clamp(x);djXf();},get curve(){return DJ.curve},setCurve:c=>{DJ.curve=c?1:0;DJ.cut=c?(DJ.cut||1):0;djXf();},get cut(){return DJ.cut},setCut:k=>{DJ.cut=Math.max(0,Math.min(1,+k||0));DJ.curve=DJ.cut>0?1:0;djXf();},get range(){return DJ.range},setRange:r=>{DJ.range=r;},
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
   // [DVS] tlag réglable (ms) · gain de crossfader par platine (explications du silence dans l'interface) · session native (autorité)
-  get tlag(){return DJ.tlagMs||120},setTlag:djTlag,get slip(){return !!DJ.slip},setSlip:djSlip,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
+  get tlag(){return DJ.tlagMs||120},setTlag:djTlag,get slip(){return !!DJ.slip},setSlip:djSlip,get vinylPreset(){return DJ.vinylPreset|0},get vinylRiaa(){return !!DJ.vinylRiaa},setVinylRestore:djVinylRestore,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
   freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},
   calibrate:djCalibrate,get calibrating(){return !!DJ.cal},carrier:djCarrier,get f0(){return DJ.f0},get dir(){return DJ.dir}},
  couches:{W:LAY_W,all:()=>layFix(),get:(i,k)=>layFix()[i][k],has:layHas,toggle:layToggle,set:laySet,step:layStep,clear:layClear,fill:on=>{LAYS.fill=on?1:0;emit({type:'lay'});},get filling(){return LAYS.fill}},

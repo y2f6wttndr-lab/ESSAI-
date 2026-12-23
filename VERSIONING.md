@@ -2964,6 +2964,11 @@ inchangé.
 
 ## 63. TAMBOUR VINYLE · SCRATCH TEMPS RÉEL — DISQUE VIRTUEL D’UNE MESURE, RELANCE, DÉRIVE, SLIP (2026-12-23)
 
+> **Note (essai matériel du même jour) :** cette première version lisait la tête à `r = pw + ancre`, en intégrant le pas
+> brut de phase du décodeur. L’essai réel sur le PC a montré que ce pas est très bruité et que la tête sautait pendant
+> le scratch. Le **§64** remplace cette lecture par l’intégration de la vitesse lissée `tc`. Les chiffres du §63 sont
+> ceux de la version initiale, avant ce correctif.
+
 ### 63.1 Cause trouvée
 
 L’ancien TAMBOUR VINYLE relisait l’anneau du direct avec `ref = TW + j − tlag` (avance 120 ms par défaut). La main
@@ -3047,3 +3052,216 @@ comme le décodeur natif). Le timecode réel, le travail sur la latence d’entr
 portage du disque en Swift n’ont pas été testés ici : la suite logique reste la mesure sur iPad avec la platine USB.
 Le disque est dimensionné pour une mesure de 4 temps à 120 BPM (2 s) ; un tempo de séquenceur différent demanderait
 d’ajuster sa longueur.
+
+## 64. TAMBOUR VINYLE · SCRATCH RÉEL SUR PC — LE PAS BRUT DE PHASE FAISAIT SAUTER LA TÊTE (2026-12-23)
+
+### 64.1 Ce que l’essai matériel a montré
+
+Le branchement PC a d’abord été validé : la platine est un codec USB **`USB Audio CODEC` 08bb:2900 (PCM2900)**, vu par
+Windows en « Microphone (USB Audio CODEC) ». Pour le timecode, il faut le format **2 canaux, 16 bits, 48 000 Hz**
+(le format par défaut était 1 canal : le décodeur restait alors en mono, sans le sens). Dans Chrome, il faut choisir
+l’entrée USB **brute** `Microphone (USB Audio CODEC) (08bb:2900)`, pas les alias « Default »/« Communications » qui
+peuvent rester muets après un rebranchement. Avec le câble et ce format, l’app HTML réelle accroche le décodeur
+**`q = 2`** ; la calibration a mesuré `f0 = 1021,23 Hz` (porteuse réelle ~1 020 Hz, `tc ≈ 1,00` après calibration).
+
+Mais, platine branchée et timecode reçu, le scratch n’était pas continu : **le son sautait par morceaux**, comme des
+trames sautées. Le son choisi n’était pas un autre problème : c’était le même défaut — la tête ne restait pas sur la
+trame qu’elle venait de lire.
+
+### 64.2 Cause : le bruit du pas de phase intégré dans la position
+
+Le décodeur interne (voie `vin`, utilisée par Chrome sur PC) calcule, pour **chaque échantillon**, une différence de
+phase `d` puis `v = d / w`. Cette valeur est déjà bruitée par la quantification/l’imperfection de la porteuse : sur
+l’enregistrement réel du PCM2900, avec `f0 = 1000 Hz`, on mesure `v` : moyenne 1,0246, **écart-type 0,346**, minimum
+**−0,885**, maximum **+3,998**, et 67 200 variations `|Δv| > 0,05` sur 2 s. Le `v` d’un échantillon n’est donc pas une
+vitesse fiable.
+
+La version §63 lisait la tête à `r = pw + ancre`, avec `pw` = intégrale de ce pas brut. Sur un signal simulé parfait
+(pas constant), c’était exact ; sur le vrai PCM2900, la tête héritait du bruit : le déplacement intégré brut sautait
+d’environ **12,5 échantillons par bloc** (écart-type), soit des avancées/retours erratiques pendant le scratch. C’est
+la source des « sauts de trames ». Le décodeur fournit déjà la même vitesse filtrée sur 3 ms dans `tc` (le lissage
+utilisé pour l’affichage et l’ancien moteur) : c’est cette estimation qu’il faut intégrer pour déplacer la tête.
+
+### 64.3 Correction
+
+- **`sources/worklet/14-platine.js`** : la tête `D.r` est désormais un état **incrémenté par `this.tc`** à chaque
+  échantillon (`D.r += this.tc`), au lieu d’être recalculée par `this.pw + D.ancre`. `pw` reste mis à jour pour le
+  diagnostic (`ancre = r − pw`), mais ne pilote plus la lecture. Le raccord initial pose `r = TW + j` ; le fondu de
+  SLIP pose `r = TW + j` ; la voie de fondu `rVieux` avance aussi avec `tc` (et non plus avec le pas brut). Le reste
+  (capture d’une mesure, gel pendant main, hystérésis 10 ms, SLIP 12 ms, relâchement) est inchangé.
+- Conséquence : la tête suit une **vitesse lissée** (2 ms côté `ext`, 3 ms côté décodeur interne). Il subsiste un
+  transitoire de ~2 ms au changement de vitesse (relance, poussée, demi-tour), puis la trajectoire est retrouvée ;
+  le temps de réaction à l’arrêt mesuré est 15,63 ms.
+- `outils/tester-dvs.js` : le cas C vérifie maintenant que la tête suit `tc` (1,06×) et non le pas de position brut
+  (1,10×) ; c’est ce dernier qui est bruité sur le matériel réel.
+- `outils/tester-disque.js` : B/C/D/F utilisent une horloge par tranche pour isoler le filtre ; tolérances de
+  transitoire portées à ~2 ms (C, D) au lieu d’une exactitude artificielle à 0,05 ms. Le test A reste exact (3e-8).
+
+### 64.4 Vérifications après correction
+
+- **Enregistrement réel PCM2900 rejoué dans le worklet corrigé** (2 s, 48 kHz, stéréo) : après calage `f0 = 1021,23 Hz`,
+  le déplacement de la tête par bloc de 128 éch. a un écart-type de **0,41 échantillon** (moyenne 128,42) contre
+  **12,5 échantillons** pour l’intégration du pas brut sur le même enregistrement — le bruit de lecture est divisé
+  d’environ 30×.
+- **App HTML réelle dans Chrome**, entrée USB brute, source VINYLE puis TAMBOUR VINYLE : `q = 2`, `ch = 2`,
+  `tcLock = true`, `tamOn = true`, séquenceur en marche ; après calibration `f0 = 1021,23`, `tc ≈ 1,00`.
+- `node outils/tester-disque.js --mesurer` : **23 vérifications, 0 échec** :
+
+| Mesure (timecode simulé, tête filtrée) | Résultat |
+|---|---|
+| A · vitesse normale, écart maximal avec le direct | **3,0e-8** |
+| B · tenue 1 s, silence (RMS) / relance, erreur de position | **3,3e-10** / **0,000046 ms** ; son du sillon attendu : 1,4e-5 |
+| C · poussée ×2 : erreur de position (transitoire) / ressemblance RMS | **1,989601 ms** / **4,1e-5** ; +106,667 ms conservés |
+| D · 8 baby scratches : dérive résiduelle au même point / son figé (RMS max) | **1,989601 ms** / **2,7e-8** |
+| E · réaction à l’arrêt (seuil −54 dBFS) | **15,63 ms** |
+| F · SLIP : écart 0,901 s après / verrou / écart résiduel au direct | **−0,000814 ms** / 1 / 6,3e-4 |
+| F2 · SLIP pendant 8 baby scratches : relâchements prématurés / écart final | **0** / **−0,000813 ms** |
+| G · sans SLIP : décalage conservé | **−600,000000 ms** |
+| H · séquenceur arrêté : le disque garde le son | RMS **0,207**, mesure intacte (3,0e-8) |
+| I · copie stéréo | **0** échantillon manquant, **0** faux |
+
+**À retester à la main** : le phénomène de sauts était reproductible sur la platine réelle avant ce correctif ; la
+fluidité du scratch réel après ce changement reste à confirmer par un essai manuel avec l’app HTML rechargée
+(`tambour-batterie.html` reconstruit). Le portage natif iPad et sa latence ne sont pas traités par ce §64.
+
+## 65. DVS · GRAPHE DE CALIBRATION DE LA PORTEUSE — POURQUOI LE VINYLE RATTRAPE LA SÉQUENCE (2026-12-23)
+
+### 65.1 Ce que l’essai réel a montré
+
+Le scratch est devenu fluide, mais avec **SLIP = NON** le vinyle rattrapait la séquence au bout de quelques secondes :
+le décalage créé par le scratch se résorbait peu à peu, sans saut brutal. La lecture des préférences enregistrées
+dans Brave au moment de l’essai donne le dernier état : **`f0 = 1000`**, `slip = 0`, `tlagMs = 60`, `dvsMs = 20` —
+**la calibration n’avait jamais été appliquée** (le bouton CALIBRER n’avait pas été validé).
+
+Or la porteuse du disque est mesurée à **≈ 1021,23 Hz**. Avec `f0 = 1000 Hz`, le décodeur renvoie donc `tc = 1,02123×`.
+La tête du disque virtuel avance à `tc` : elle gagne **21,23 ms par seconde** sur le direct TAMBOUR. Tout décalage Δ
+est donc rattrapé en `Δ / 1,02123` secondes : 100 ms en 4,7 s, 200 ms en 9,4 s — exactement le symptôme observé.
+Ce n’est pas un bug du suivi `D.r += tc` ni un retour au temps caché : c’est la conséquence arithmétique de l’absence
+de calage (la fréquence réelle du disque n’est pas 1 000 Hz). Avec SLIP = OUI, le retour au temps est au contraire
+voulu et quasi immédiat (fondu 12 ms).
+
+### 65.2 Graphe de calibration DVS (et non courbe RIAA)
+
+Le brief de calibration des vinyles numérisés (RIAA, sweep 20 Hz–20 kHz, distorsion) ne s’applique pas au timecode
+DVS : ici on mesure une **porteuse de timecode** et une **vitesse**, pas la réponse en fréquence d’un préampli. On
+applique en revanche sa règle d’or — mesurer avant de corriger, montrer cible / mesurée / corrigée — avec un graphe
+dédié au DVS.
+
+- **`interface/dvs-calibration.js`** (nouveau, chargé avant `ui-dj.js`) : `DVSCAL.stats`, `DVSCAL.verdict`,
+  `DVSCAL.draw` (Canvas 2D, sans allocation dans les boucles audio). Aucun traitement temps réel : le DSP reste dans
+  `tb-deck`.
+- **Bulle ENTRÉE · VINYLE TIMECODE** : le canvas `.dvs-graph` (1024 × 460, affiché 512 px) est mis à jour toutes les
+  120 ms avec `d.hz`, `d.tc`, `d.q`, `TB.dj.inputCh`, `TB.dj.f0`. Il trace :
+  - **CIBLE 1,000×** (vert, pointillés) ;
+  - **MESURÉE** = `|d.hz| / 1000` (ou /2000 si f0 est proche de 2 kHz) (orange pointillé) : la porteuse réelle ;
+  - **CORRIGÉE** = `|d.tc|` (cyan plein) : la vitesse effective après `f0`, celle qui déplace la tête.
+- **Verdict chiffré** (fenêtre glissante des 80 derniers points valides, ≈ 9,6 s) : moyenne `tc`, écart-type, nombre
+  de points, porteuse moyenne Hz, ligne `f0 / NOMINALE / CALAGE APPLIQUÉ`. Dérive = `(moyenne tc − 1) × 1000` en
+  **ms/s** :
+  - `|dérive| ≤ 1,0 ms/s` → **CALÉ** ;
+  - `≤ 3 ms/s` → **FAIBLE DÉRIVE · AFFINER LA CALIBRATION** ;
+  - au-delà → **NON CALÉ · DÉRIVE +x ms/s → LE VINYLE RATTRAPE LA SÉQUENCE**.
+- Seuls les points `q = 2` (stéréo), `0,5 < tc < 1,5` sont retenus ; le graphe affiche « EN ATTENTE DU TIMECODE
+  STÉRÉO (q = 2) » sans verrou, et « SIGNAL MONO : IL FAUT 2 CANAUX POUR DÉCODER LE SENS » si `q = 1`.
+  Quand `f0` change (CALIBRER, 1 kHz, 2 kHz, INVERSER), l’historique de la courbe corrigée est vidé pour ne pas
+  mélanger des `tc` calculés avec deux `f0` différents ; la courbe mesurée reste, elle, à la fréquence réelle.
+- **CALIBRER** (existant, 1,6 s) mesure la porteuse moyenne, fixe `f0 = moyenne |hz|`, puis `prefs.f0` est enregistré.
+  Sur la porteuse réelle : **f0 = 1021,23 Hz** → la courbe corrigée cyan revient sur la cible 1,000×, le verdict passe
+  à CALÉ et le décalage d’un scratch sans SLIP n’est plus rattrapé par la dérive de calibration.
+
+### 65.3 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `interface/dvs-calibration.js` | **nouveau** : statistiques, verdict, rendu Canvas du graphe DVS (cible/mesurée/corrigée) |
+| `interface/ui-dj.js` | canvas + note dans la bulle ENTRÉE, échantillonnage 120 ms, remise à zéro sur changement de f0 |
+| `index.html` | inclusion de `interface/dvs-calibration.js` avant `ui-dj.js` |
+| `outils/tester-calibration-dvs.js` | **nouvelle suite** (22 vérifications) : statistiques, verdicts, fenêtre glissante, q=1/0, rendu Canvas factice |
+| `outils/tester.js` | ajout de la suite « calibration DVS (graphe) » → **16 suites** |
+| `tambour-batterie.html` | reconstruit ; `verifier.js` : **112 références HTML, 87 scripts JS valides** |
+| `docs/dvs-calibration-avant.png`, `docs/dvs-calibration-apres.png` | captures du graphe dans l’app (valeurs représentatives : porteuse 1021,23 Hz, f0 1000 → 1021,23) |
+
+### 65.4 Vérification
+
+- `node outils/tester-calibration-dvs.js` : **22 vérifications, 0 échec** — avant calage `tc = 1,02123` → dérive
+  **+21,23 ms/s**, verdict `NON CALÉ … LE VINYLE RATTRAPE LA SÉQUENCE` ; après `f0 = 1021,23` → `tc = 1,000`,
+  verdict `CALÉ` ; fenêtre glissante (20 vieux points exclus), mono/silence/hors-plage rejetés, graphe vide et mono.
+- Dans l’app HTML réelle (Chrome headless), la bulle ENTRÉE ouvre le canvas et trace les trois courbes ; captures avant
+  (orange = cyan à 1,02123, verdict non calé) et après (orange 1,02123, cyan 1,000 sur la cible, `f0 1021,23 Hz`,
+  `CALAGE APPLIQUÉ`, verdict `CALÉ`). **Les captures utilisent des valeurs représentatives injectées dans l’état de
+  la platine** (aucune platine n’était en mouvement pendant ce test headless), pas une capture micro.
+- `node outils/tester.js` : **16 suites de tests réussies** (`tester-disque` 23 vérifications, calibration DVS 22,
+  `tester-dvs` OK) ; `assembler.js --check` : 8 sorties conformes ; `verifier.js` : 112 références HTML,
+  87 scripts JS valides ; ESLint OK.
+
+**Action côté utilisateur** : recharger l’app, ouvrir **ENTRÉE**, faire tourner le vinyle timecode à vitesse normale,
+lire la courbe puis appuyer sur **CALIBRER (VINYLE À 33 TOURS, PITCH À 0, 2 S)**. Le bas du graphe doit passer de
+`f0 1000,00 Hz · CALAGE NON APPLIQUÉ` à `f0 ≈ 1021,2 Hz · CALAGE APPLIQUÉ` et la dérive de `+21,2 ms/s` à `≤ 1,0 ms/s`.
+Si la dérive reste > 1,0 ms/s après calage, la courbe le montrera et il faudra vérifier la stabilité de la vitesse
+(pitch, courroie, porteuse) avant de corriger le suivi.
+
+## 66. RESTAURATION VINYLE — CHAÎNE QUALITÉ POUR LA SOURCE VINYLE CHARGÉE (2026-12-23)
+
+### 66.1 Périmètre
+
+Sujet distinct du DVS : cette chaîne améliore le **son du morceau VINYLE** (platine A/B en source `VINYLE`, `src = 1`, `tam = 0`).
+Elle ne touche ni à MORCEAU interne, ni à THRU, ni au mix TAMBOUR VINYLE (disque virtuel), ni au mastering général.
+Le traitement est entièrement dans `tb-deck` (AudioWorklet) : aucun DSP temps réel sur le thread principal, aucun
+`Float32Array` alloué dans `process()`, pas de dither en temps réel.
+
+### 66.2 Chaîne appliquée (nouveau `sources/worklet/13b-restauration-vinyle.js`)
+
+| Étage | Mise en œuvre | Mesure sur signaux de test |
+|---|---|---|
+| Infrason / DC | passe-haut Butterworth 12 Hz, 2e ordre, par canal | 10 Hz **−4,88 dB**, 20 Hz **−0,53 dB**, 1 kHz 0 dB ; DC résiduel 5,3e−13 |
+| RIAA inverse optionnelle | norme IEC 3180 / 318 / 75 µs, inversion des coefficients de lecture SoX/torchaudio, 44,1 / 48 / 88,2 / 96 kHz, marge −6 dB, normalisation 1 kHz | 20 Hz **−19,25 dB**, 50 Hz −17,08, 100 Hz −13,34, 500 Hz −2,75, 2 kHz +2,49, 10 kHz +13,58, 20 kHz **+19,34 dB** (écart max 0,05 dB au gabarit) |
+| Déclick | médiane de 3 échantillons avec confirmation par les deux voisins ; deux bords de bloc sur 128 non modifiés ; dose 0..1 | erreur RMS sur sinus+clics **1,1e−2 → 3,7e−3** à dose 0,8 ; pointe de clic 0,80 → 0,20 ; attaque musicale de 3 ms : **0 clic détecté, écart 0** |
+| Dynamique | stéréo liée : enveloppes rapide/lente ; expandeur doux sous −26 dBFS + accent de transitoire (gain max 1 + 0,45×dose) | contraste calme/fort **32,0 → 37,4 dB** à dose 0,45 ; passage fort +0,08 dB seulement ; souffle −60 dBFS 5,8e−4 → 1,3e−4 |
+| Sécurité | écrêtage doux asymptotique au-dessus de 0,97, plafond 0,995 ; sorties bornées et finies | entrée 1,4 → sortie 0,995 (Float32), jamais de hard clip |
+
+Le traitement est appliqué après la lecture du bloc et avant le statut, seulement si `src === 1 && !tam`. Les seuils
+de dynamique sont exprimés au niveau du morceau : le signal est normalisé par `this.vol` le temps du traitement puis
+remis à son volume de platine, pour que la dose ne change pas avec le fader de volume. `reset()` est appelé au
+chargement du morceau et au changement de source. `TBVinyleFx` ne tourne pas dans les autres modes.
+
+### 66.3 Presets et interface
+
+- `DJ.vinylPreset` (global, 0..3) ; **1 DOUX par défaut** : `{0 NON, 1 DOUX : déclic 0,35 / dyn 0,30, 2 STANDARD : 0,55 / 0,45, 3 FORT : 0,80 / 0,65}` ; le filtre infrason est actif dès que le preset > 0.
+- `DJ.vinylRiaa` : **0 par défaut**. À n'activer que pour une **prise phono brute, avant préampli RIAA** ; sur un vinyle
+  déjà égalisé (sortie ligne/USB normale), la RIAA inverse couperait le grave et rendrait le son plus maigre.
+- **Bulle ENTRÉE · VINYLE TIMECODE** : deux nouvelles rangées `RESTAURATION VINYLE` (NON / DOUX / STANDARD / FORT) et
+  `RIAA INVERSE · PHONO BRUT` (NON / OUI), préférences persistées `prefs.rest` et `prefs.riaa`, avec un texte explicatif.
+- API publique : `TB.dj.vinylPreset`, `TB.dj.vinylRiaa`, `TB.dj.setVinylRestore(preset, riaa)`.
+- Message worklet `{y:'vinyl', o:{preset, riaa}}` envoyé à la création de chaque `tb-deck` et à chaque changement.
+
+### 66.4 Fichiers touchés
+
+| Fichier | Changement |
+|---|---|
+| `sources/worklet/13b-restauration-vinyle.js` | **nouveau** : `TBVinyleFx` (infrason, RIAA inverse, déclick, dynamique, sécurité) |
+| `sources/assemblage.json` | ajout du fichier avant `14-platine.js` dans les deux worklets |
+| `sources/worklet/14-platine.js` | instanciation `this.vf`, reset au chargement/changement de source, message `vinyl`, post-traitement du bloc en source 1 seulement |
+| `sources/moteur/26-module-dj.js` | état `vinylPreset`/`vinylRiaa`, `djVinylSend`, `djVinylRestore`, envoi à la création du node |
+| `sources/moteur/33-api-publique.js` | getters et `setVinylRestore` |
+| `interface/ui-dj.js` | réglages dans la bulle ENTRÉE, persistance, explication phono brut |
+| `outils/tester-restauration-vinyle.js` | **nouvelle suite** 24 vérifications (réponse, clics, dynamique, sécurité, câblage tb-deck) |
+| `outils/tester.js` | ajout de la suite « restauration vinyle (DSP) » → **17 suites** |
+| `moteur/engine/worklet.js`, `moteur/synthe-worklet.js` | régénérés par `node outils/assembler.js` |
+| `tambour-batterie.html` | reconstruit (8,97 Mo) |
+
+### 66.5 Vérification
+
+- `node outils/tester-restauration-vinyle.js` : **24 vérifications, 0 échec** (courbe RIAA mesurée sur la sortie du processeur,
+  pas seulement sur les coefficients ; test d'intégration qui joue un morceau VINYLE chargé avec timecode externe à
+  vitesse 1 et vérifie que le preset 2 modifie bien la sortie tandis que le preset 0 reste inactif).
+- `node outils/tester.js` : **17 suites réussies** (dont DVS 23, disque virtuel 23, calibration DVS 22, restauration 24).
+- `node outils/verifier.js` : 112 références HTML, 220 assets CSS, 87 scripts JS valides ; ESLint OK ; `fichier-unique.py` OK.
+- Chrome headless sur l'app reconstruite : la bulle ENTRÉE s'ouvre avec `RESTAURATION VINYLE` → DOUX sélectionné par
+  défaut et `RIAA INVERSE · PHONO BRUT` → NON, aucune erreur JS. La présence seule des réglages et l'action du message
+  `vinyl` ont été vérifiées ; **aucune écoute sur un vrai disque vinyle n'a été faite dans ce lot**.
+
+**Limites honnêtes** : ce n'est pas la méthode complète de calibration RIAA (pas de sweep 20 Hz–20 kHz ni de FFT/THD,
+pas de courbes de phase, de wow & flutter, de diaphonie ou de réponse mesurée sur un disque réel). Les chiffres ci-dessus
+sont des mesures sur signaux synthétiques contrôlés. Le déclicheur laisse passer les impulsions situées sur les bords
+de bloc (≈1,6 % des échantillons) et peut laisser un résidu sur les craquements larges/multiples ; baisser la dose ou
+mettre NON si une attaque est perçue comme adoucie. La RIAA inverse doit rester NON pour une source déjà égalisée.

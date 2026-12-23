@@ -4,9 +4,9 @@
  * TAMBOUR BATTERIE — tests DVS (timecode natif) : disque virtuel TAMBOUR VINYLE (tb-deck) et règles du moteur DJ.
  *
  * Ce que ces tests vérifient (sans iPad ni platine, dans un contexte VM) :
- *  - tb-deck (TAMBOUR VINYLE) lit son disque virtuel d'une mesure à la POSITION cumulée du décodeur : à vitesse 1 stable,
+ *  - tb-deck (TAMBOUR VINYLE) lit son disque virtuel d'une mesure à la VITESSE LISSÉE tc du décodeur, intégrée : à vitesse 1 stable,
  *    le disque colle au direct sans les 120 ms de l'ancien tampon ; une perte de messages de 400 ms est extrapolée ;
- *    quand la position annoncée diffère de l'intégrale de la vitesse, la tête suit la position cumulée (pas tcorr) ;
+ *    quand la position brute annoncée est bruitée (cas réel du PCM2900), la tête suit la vitesse lissée et non ce bruit ;
  *  - retour arrière (vitesse négative) : la tête recule, puis SLIP la ramène au direct (sans SLIP, le décalage reste) ;
  *  - tlag reste exposé et réglable (60 / 120 / 200 ms → échantillons), pour VINYLE (morceau) ;
  *  - moteur : le direct reste audible en source 4 tant que tcLock = 0, il est coupé dès tcLock = 1, un reset d'entrée
@@ -98,12 +98,12 @@ const at = (log, t) => log.find((x) => Math.abs(x.t - t) < 0.02);
   assert.ok(Math.abs(fin.toff) < 64, 'après la perte : toujours calé');
   assert.ok(at(log, 2.25).tc > 0.9, 'la vitesse est maintenue pendant la perte (extrapolation), le disque n’est pas « arrêté »');
 }
-// C. [DISQUE MAGIQUE] la tête suit la POSITION cumulée du sillon (1,10×), pas l'intégrale de la vitesse annoncée (1,06×)
+// C. [DISQUE MAGIQUE] la tête suit la VITESSE LISSÉE du décodeur (1,06×), pas le pas de position brut (1,10×, bruité sur le vrai matériel)
 {
   const { D, log } = scenario({ total: 1.5, vitesse: () => 1.06, posVitesse: () => 1.10 });
   const rapport = D.disque.r / D.tw;
-  assert.ok(Math.abs(rapport - 1.10) < 0.005, 'la tête suit la position cumulée à 1,10× (rapport=' + rapport + ')');
-  assert.ok(D.disque.r - D.tw > 4000, 'la position cumulée prend de l’avance sur le direct, sans correction tcorr');
+  assert.ok(Math.abs(rapport - 1.06) < 0.005, 'la tête suit la vitesse lissée à 1,06× (rapport=' + rapport + ')');
+  assert.ok(D.disque.r - D.tw > 4000, 'la vitesse 1,06× prend de l’avance sur le direct, sans intégrer le brut de position');
   assert.ok(log.every((x) => x.tcorr === 0), 'le disque virtuel n’a pas besoin de l’ancienne boucle tcorr');
 }
 // D. retour arrière, puis retour à 1 avec SLIP : la tête recule, puis se raccroche au temps du séquenceur
