@@ -1479,7 +1479,7 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
    // [DVS] premier timecode valide reçu en source 4 : le direct est alors coupé (le vinyle pilote le son) ;
    // tant qu'aucun q > 0 n'est arrivé, le direct reste audible (évite le silence total sans timecode).
    if(D.src===4&&D.q>0&&!D.tcLock){D.tcLock=1;djXf();}
-   if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;D.tclip=!!m.tclip;}
+   if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;if(m.gele!=null)D.gele=!!m.gele;D.tclip=!!m.tclip;}
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
   nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});

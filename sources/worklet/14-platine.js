@@ -25,7 +25,11 @@ class TBDeck extends AudioWorkletProcessor{
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
-   else if(m.y==='slip')this.slip=m.on?1:0;                                     // retour au temps après un scratch (SLIP)
+   else if(m.y==='slip'){                                                      // retour au temps après un scratch (SLIP)
+    const av=this.slip;this.slip=m.on?1:0;
+    // [DISQUE FIGÉ] passé à SLIP OUI après un scratch SANS SLIP, on revient immédiatement au direct avec le fondu de 12 ms.
+    if(this.slip&&!av&&this.disque&&this.disque.gele&&!this.disque.main&&this.tam){const D=this.disque;D.rVieux=D.r;D.r=this.tw;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;D.gele=0;}
+   }
    else if(m.y==='vinyl'){if(this.vf)this.vf.set(m.o||m);}                    // [RESTAURATION VINYLE] preset + RIAA inverse
    else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;this.gReset(this.pos);}
    else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
@@ -52,7 +56,7 @@ class TBDeck extends AudioWorkletProcessor{
  tcReset(){this.ph=0;this.tc=0;this.hz=0;this.hl=0;this.hr=0;this.el=1e-6;this.er=1e-6;this.xc=0;this.qs=.5;this.ref=1e-6;this.lev=0;this.q=0;
   this.ix=0;this.zs=0;this.zt=0;this.zp=0;this.arm=0;this.mv=0;this.hold=Math.round(SR*.04);this.ext=0;this.xv=0;this.xt=0;
   this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=SR;this.xepoch=0;this.xlock=0;this.xhead=0;this.pw=0;this.tpa=null;this.tcorr=0;
-  if(this.disque){this.disque.r=null;this.disque.rVieux=null;this.disque.fondu=0;this.disque.verrou=1;this.disque.main=0;this.disque.pret=0;}
+   if(this.disque){this.disque.r=null;this.disque.rVieux=null;this.disque.fondu=0;this.disque.verrou=1;this.disque.main=0;this.disque.pret=0;this.disque.gele=0;}
   this.bo=0;this.obs=0;this.bm=0;this.bc=0;this.still=SR;this.sbo=0;this.sf=0;this.sf0=1;this.pm=0;}
   // [TIME STRETCH] remet les grains sur la position de lecture (saut, boucle, changement de mode)
   gReset(p){const G=this.gN;this.g0.c=0;this.g0.r=p||0;this.g1.c=G>>1;this.g1.r=p||0;}
@@ -94,7 +98,9 @@ class TBDeck extends AudioWorkletProcessor{
   if(this.tam){if(!this.disque)this.tInit();const D=this.disque,Lg=D.L;TW=this.tw;
    let pk=0;for(let j=0;j<N;j++){const a=at?at[j]:0,b=bt?bt[j]:0,aa=a<0?-a:a,bb=b<0?-b:b;if(aa>pk)pk=aa;if(bb>pk)pk=bb;}
    if(pk>1e-4)D.actif=1;else if(pk<2.5e-5)D.actif=0;        // hystérésis : le silence ne remplace pas la mesure
-   D.ecrit=D.actif&&!D.main;
+   // [DISQUE FIGÉ] après un scratch SANS SLIP, on ne réécrit plus le sillon : la tête peut boucler indéfiniment sans
+   // traverser une frontière entre échantillons capturés avant et après le scratch (c'était le saut ~1 s après la reprise).
+   D.ecrit=D.actif&&!D.main&&!D.gele;
    if(D.ecrit){let c=TW%Lg;if(c<0)c+=Lg;for(let j=0;j<N;j++){D.dL[c]=at?at[j]:0;D.dR[c]=bt?bt[j]:0;if(++c===Lg)c=0;}}
    D.cur=(TW+N)%Lg;this.tw=TW+N;}
   const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL,kx=1-Math.exp(-1/(SR*(this.tam?.002:.012)));
@@ -161,7 +167,7 @@ class TBDeck extends AudioWorkletProcessor{
     // information de vitesse, filtrée sur 3 ms ; on l'intègre pour déplacer la tête sans à-coups.
     if(this.tam&&this.disque){
      const D=this.disque,DL=D.L;
-     if(this.dRecal){this.dRecal=0;D.r=null;D.rVieux=null;D.fondu=0;D.verrou=1;D.main=0;}
+     if(this.dRecal){this.dRecal=0;D.r=null;D.rVieux=null;D.fondu=0;D.verrou=1;D.main=0;D.gele=0;}
      const okVit=vext?xpOk:(vin&&this.q>0);
      if(D.r==null&&okVit){D.r=TW+j;D.ancre=D.r-this.pw;D.rVieux=null;D.fondu=0;D.verrou=1;this.tc=pws;}   // amorce le lissage à la vitesse réelle
      if(D.r==null||!okVit){D.gw=0;if(D.r!=null)D.avance=D.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
@@ -173,10 +179,10 @@ class TBDeck extends AudioWorkletProcessor{
      else if(Math.abs(this.tc-1)<.06){if(++D.repos>=Math.round(SR*.010)){mnt=0;D.repos=0;}}   // 10 ms à vitesse normale avant de relâcher la main
      else D.repos=0;
      if(mnt!==D.main){const avant=D.main;D.main=mnt;
-      if(mnt){D.verrou=0;D.fondu=0;D.rVieux=null;}
+      if(mnt){D.verrou=0;D.fondu=0;D.rVieux=null;D.gele=1;}   // la main gèle la capture : le disque garde le sillon d'avant le scratch
       else if(avant){
        // [SLIP] la main libère : on revient au temps du séquenceur (direct), avec un fondu de 12 ms entre l'ancienne et la nouvelle tête.
-       if(this.slip){D.rVieux=D.r;D.r=TW+j;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;}
+        if(this.slip){D.rVieux=D.r;D.r=TW+j;D.fondu0=Math.max(1,Math.round(SR*.012));D.fondu=D.fondu0;D.verrou=0;D.gele=0;}
        else D.verrou=1;
       }
      }
@@ -227,8 +233,9 @@ class TBDeck extends AudioWorkletProcessor{
      if(iv!==1)for(let i=0;i<N;i++){oL[i]*=vg;oR[i]*=vg;}
     }
    }
-   if(this.tam&&this.disque&&this.disque.r!=null){const D=this.disque;D.ancre=D.r-this.pw;D.avance=D.r-this.tw;this.trp=D.r-this.tlag;}
-   if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:this.tam,tclip:this.tclip?1:0,toff:this.tam?this.trp-(this.tw-1-this.tlag):0});}
+   if(this.tam&&this.disque&&this.disque.r!=null){const D=this.disque;D.ancre=D.r-this.pw;D.avance=D.r-this.tw;this.trp=D.r-this.tlag;
+    if(D.gele&&!D.main&&Math.abs(D.avance)<=2)D.gele=0;}   // revenu pile au direct : on regrave le direct
+   if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:this.tam,tclip:this.tclip?1:0,gele:this.tam&&this.disque?this.disque.gele:0,toff:this.tam?this.trp-(this.tw-1-this.tlag):0});}
   return true;}}
 registerProcessor('tb-deck',TBDeck);
 

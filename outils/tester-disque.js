@@ -82,13 +82,13 @@ function jouer(total, opt = {}) {
       D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (t + host) * 1000, sr: SR, epoch: 1 } });
     }
     const present = opt.live ? opt.live(t) : true;
-    for (let j = 0; j < N; j++) { const x = present ? son(sample + j) : 0; inL[j] = x; inR[j] = x; }
+    for (let j = 0; j < N; j++) { const x = present ? (opt.source ? opt.source(sample + j) : son(sample + j)) : 0; inL[j] = x; inR[j] = x; }
     const rAvant = D.disque.r;
     D.process([null, [inL, inR]], [[outL, outR]]);
     sortie.set(outL, blk * N);
     const d = D.disque;
     etats.push({ blk, t, sample, rAvant, r: d.r, ancre: d.ancre, avance: d.avance, tc: D.tc, pw: D.pw, tw: D.tw,
-      main: d.main, verrou: d.verrou, gw: d.gw, fondu: d.fondu, actif: d.actif, cur: d.cur });
+      main: d.main, verrou: d.verrou, gw: d.gw, fondu: d.fondu, actif: d.actif, cur: d.cur, gele: d.gele, ecrit: d.ecrit });
     pos += pv * dtb; sample += N;
   }
   return { D, sortie, etats };
@@ -260,6 +260,31 @@ function verif(nom, ok, valeur) {
   verif('I · copie stéréo dans le disque : échantillons manquants', manquants === 0, manquants);
   verif('I · copie stéréo dans le disque : échantillons faux', faux === 0, faux);
   if (MESURER) console.log('      I · curseur de capture = ' + d.cur + ' ; ' + n + ' échantillons copiés par canal, boucle de ' + d.L);
+}
+
+/* ============================ J. scratch LONG sans SLIP : la boucle figée ne saute plus après la reprise ============================ */
+{
+  // Source non périodique sur une mesure : si la capture reprend au milieu du sillon figé, le raccord ancien/nouveau
+  // produit un saut. C'était le défaut réel : qq centaines de ms à ~1,3 s après la reprise, selon la longueur du scratch.
+  const varSource = (n) => {
+    const t = n / SR, env = 0.55 + 0.4 * Math.sin(TAU * 2 * t / 8);
+    return env * (0.22 * Math.sin(TAU * 110 * t) + 0.14 * Math.sin(TAU * 231 * t + 0.3) + 0.06 * Math.sin(TAU * 530 * t + 1));
+  };
+  const t0 = 2.5, dur = 1.5, t1 = t0 + dur;                // poussée ×1,5 pendant 1,5 s (≈ 0,75 s de sillon en plus)
+  const R = jouer(7.0, { source: varSource, vB: (b) => { const t = b * N / SR; return t >= t0 && t < t1 ? 1.5 : 1; } });
+  const e = R.etats[Math.round((t1 + 0.05) * SR / N)];
+  verif('J · scratch long sans SLIP : la capture est gelée après la main', e.main === 0 && e.gele === 1 && !e.ecrit, 'gele=' + e.gele + ' ecrit=' + e.ecrit);
+  // saut local = plus grand |x[n]−2x[n−1]+x[n−2]| après la reprise. Avec l'ancien code (recopie qui reprend au début
+  // de la course d'écriture), 0,165 ; avec la boucle figée, il ne reste que ≈0,014 (la fin naturelle de la source).
+  let mx = 0, mi = 0; const a = R.sortie;
+  for (let i = Math.round((t1 + 0.05) * SR); i < a.length; i++) { const d = Math.abs(a[i] - 2 * a[i - 1] + a[i - 2]); if (d > mx) { mx = d; mi = i; } }
+  verif('J · scratch long sans SLIP : aucun saut à la reprise (second diff max < 0,05)', mx < 0.05, mx.toFixed(4) + ' à ' + (mi / SR).toFixed(3) + ' s');
+  const ea = R.etats[Math.round((t1 + 0.2) * SR / N)], eb = R.etats[Math.round((t1 + 1.5) * SR / N)];
+  verif('J · scratch long sans SLIP : décalage conservé après la reprise', Math.abs(ms(eb.avance) - ms(ea.avance)) < 0.1, ms(ea.avance).toFixed(1) + ' → ' + ms(eb.avance).toFixed(1) + ' ms');
+  const avant = R.D.disque.r; R.D.port.onmessage({ data: { y: 'slip', on: 1 } });
+  verif('J · bascule SLIP OUI sur un disque figé : retour au direct avec fondu', R.D.disque.gele === 0 && R.D.disque.fondu > 0 && Math.abs(R.D.disque.r - R.D.tw) < 1, 'gele=' + R.D.disque.gele + ' · fondu=' + R.D.disque.fondu + ' · avant=' + avant);
+  const RS = jouer(4.0, { slip: 1, cadence: 1, vB: (b) => (b < 750 ? 1 : b < 900 ? 0 : 1) });
+  verif('J · SLIP OUI : la capture reprend au direct (gele=0)', RS.D.disque.gele === 0 && RS.etats[1300].verrou === 1 && RS.etats[1300].gele === 0, 'gele=' + RS.D.disque.gele);
 }
 
 console.log((echecs ? '✗ ' : '✓ ') + total + ' vérifications, ' + echecs + ' échec(s)');

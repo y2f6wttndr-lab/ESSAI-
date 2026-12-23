@@ -18,7 +18,11 @@
  * La capture s'arrête pendant qu'une main tient le disque (main = 1) et
  * lorsqu'il n'y a plus de signal TAMBOUR à copier : le disque conserve alors
  * sa dernière mesure, ce qui permet de continuer à scratcher séquenceur
- * arrêté. En lecture normale, on écrit le bloc courant avant de le relire :
+ * arrêté. Après un scratch SANS SLIP, la capture reste aussi arrêtée (gele = 1) :
+ * le sillon virtuel est alors une boucle figée, la tête peut la parcourir
+ * indéfiniment sans rencontrer une frontière écrite avant/après le scratch.
+ * SLIP OUI (ou un retour naturel de la tête au direct à ±2 échantillons) rend
+ * la capture au direct. En lecture normale, on écrit le bloc courant avant de le relire :
  * le disque colle au direct sans les 120 ms de l'ancien tampon.
  */
 class TBDisqueMagique{
@@ -40,7 +44,8 @@ class TBDisqueMagique{
   this.gw=1;                                        // gain de sortie (fondu quand la vitesse tombe à 0)
   this.fondu=0;                                     // échantillons restants du retour au temps
   this.fondu0=0;
-  this.actif=0;                                     // une source TAMBOUR audible est présente
-  this.ecrit=0;                                     // on recopie le bloc courant dans le disque
+   this.actif=0;                                     // une source TAMBOUR audible est présente
+   this.ecrit=0;                                     // on recopie le bloc courant dans le disque
+   this.gele=0;                                      // 1 = boucle figée après un scratch SANS SLIP (la tête lit sans réécriture)
  }
 }

@@ -3265,3 +3265,65 @@ pas de courbes de phase, de wow & flutter, de diaphonie ou de réponse mesurée 
 sont des mesures sur signaux synthétiques contrôlés. Le déclicheur laisse passer les impulsions situées sur les bords
 de bloc (≈1,6 % des échantillons) et peut laisser un résidu sur les craquements larges/multiples ; baisser la dose ou
 mettre NON si une attaque est perçue comme adoucie. La RIAA inverse doit rester NON pour une source déjà égalisée.
+
+## 67. TAMBOUR VINYLE · SCRATCH LONG SANS SLIP — LE DISQUE EST FIGÉ APRÈS LA MAIN (2026-12-23)
+
+### 67.1 Symptôme reproduit et cause réelle
+
+Essai réel signalé : avec SLIP NON, un scratch long est fluide mais, **à la reprise, le son saute des trames au bout
+d’environ ½ seconde à 1,3 s**. Le `tlag` n’est pas la mémoire du scratch dans le code actuel : le disque virtuel
+`TBDisqueMagique` fait **deux secondes** (`L = 96 000` à 48 kHz, une mesure). `tlag` n’est plus qu’un champ de
+déclairage/diagnostic (`trp`), il ne dimensionne ni la boucle ni la lecture ; l’augmenter ne change pas `L`. Le
+`tampon vinyle 5/10/20 ms` règle l’entrée native, pas cette boucle.
+
+Le vrai mécanisme, reproduit dans un contexte VM avec une source non périodique sur 8 s (`pousse ×1,5` pendant 1,5 s) :
+
+- pendant la main (`main = 1`), on arrête d’écrire le disque (`ecrit = 0`), pour ne pas écraser le sillon que la tête lit ;
+- à la reprise, l’écriture reprenait à `TW % L` : elle recouvrait la première partie du cercle avec du direct neuf,
+  mais laissait l’autre partie avec l’ancien instantané ;
+- la tête, qui est alors décalée, finissait par traverser la **frontière échantillons anciens / échantillons recopiés**
+  (ou la couture de l’anneau). Mesure du saut local `|x[n] − 2x[n−1] + x[n−2]|` : **0,165 avant correctif**, à 1,25 s
+  après la libération dans ce scénario — le délai dépend du décalage du scratch, d’où le « ½ seconde » observé.
+
+### 67.2 Correctif : disque figé (`gele`) après un scratch sans SLIP
+
+- `TBDisqueMagique.gele` (nouveau, remis à 0 à la création / au recalage) ;
+- au passage `main 0 → 1`, `D.gele = 1` ; `D.ecrit = D.actif && !D.main && !D.gele` : la capture reste arrêtée
+  APRÈS la main. La boucle de 2 s reste donc un seul instantané continu ; la tête peut la parcourir indéfiniment au
+  décalage courant sans rencontrer de raccord écrit avant/après le scratch ;
+- **SLIP OUI** remet la tête au direct (`TW + j`, fondu 12 ms) et rend la capture (`gele = 0`) ; si la tête revient
+  naturellement à ±2 échantillons du direct, la capture reprend aussi (`gele = 0`) ;
+- lorsque `gele` devient 0 par le message `{y:'slip', on:1}` (bascule SLIP OUI sur une platine qui était figée), le
+  deck revient immédiatement au direct avec le même fondu de 12 ms (sans attendre un nouveau scratch) ;
+- `tcReset()` (entrée reprise) et `dRecal` (repositionnement natif) remettent `gele = 0` : un nouveau verrouillage
+  au direct repart proprement ;
+- le statut `st` porte `gele` ; `DJ.d[k].gele` est mémorisé, et la ligne d’état de la bulle ENTRÉE affiche `· FIGÉ`
+  sur TAMBOUR VINYLE. Le texte de cette bulle précise que `tlag` est un diagnostic de l’ancien anneau.
+
+### 67.3 Conséquence assumée
+
+Sans SLIP, le sillon virtuel reste un **loop figé sur la mesure capturée avant le scratch**. C’est ce qui garantit
+l’absence de saut. Conséquence : si l’on modifie TAMBOUR (pattern, potards, mute) APRÈS un scratch sans SLIP, la
+modification ne s’entendra pas dans le vinyle avant de revenir au direct — remettre **SLIP OUI** (retour et reprise
+du direct), ou recharger la source. Si un suivi du direct vivant avec décalage était souhaité sans jamais revenir au
+direct, il faudrait une autre architecture (historique plus long / générations de tampons), pas un simple `tlag`
+plus grand. Le disque reste deux tableaux `Float32Array` de 96 000 échantillons (aucune allocation ajoutée).
+
+### 67.4 Vérification
+
+- Nouveau scénario **J** dans `outils/tester-disque.js` : source non périodique (`env = 0,55 + 0,4 sin(8 s)` sur des
+  partiels 110 / 231 / 530 Hz), poussée ×1,5 pendant 1,5 s, puis reprise SLIP NON.
+  - état après reprise : `gele = 1`, `ecrit = false` ;
+  - saut local max après reprise : **0,0051** avec le correctif (contre 0,165 reproduit avant) ;
+  - décalage conservé : **746,7 ms → 746,7 ms** ;
+  - bascule `{y:'slip', on:1}` : `gele = 0`, fondu 576 échantillons, retour au direct ;
+  - scénario SLIP OUI existant : `gele = 0` après le retour, verrou = 1.
+- `node outils/tester-disque.js` : **28 vérifications, 0 échec** (A–I inchangés + J). `node outils/tester-dvs.js` :
+  OK. Les essais existants utilisent une source périodique sur une mesure : ils vérifient toujours positions, SLIP,
+  silence tenu et copie, mais ne pouvaient pas voir cette frontière avant le nouveau scénario J.
+- `node outils/assembler.js` : 8 sorties régénérées ; `tambour-batterie.html` reconstruit ; `node outils/verifier.js`
+  OK (112 références HTML, 87 scripts JS valides) ; ESLint OK ; `node outils/tester.js` : **17 suites réussies**.
+
+**À retester sur la platine réelle** : faire un scratch long (poussée ou maintien > 1 s), relâcher avec SLIP NON,
+attendre au moins 3 s : l’état doit afficher `· FIGÉ` et le son doit rester continu. Mettre SLIP OUI pour vérifier
+le retour au direct. Les chiffres du scénario J sont une simulation Node, pas une capture micro.
