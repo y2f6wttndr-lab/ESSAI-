@@ -5,7 +5,7 @@
  *   SYNC (la platine suit TAMBOUR), volume, et 8 pads : HOT CUE (toucher = poser, puis sauter ; appui long = effacer), BOUCLE (1/8 → 16 temps),
  *   ROLL (boucle tant que le pad est tenu, puis la lecture reprend comme si de rien n'était).
  *   Sources : MORCEAU, VINYLE (timecode d'un morceau chargé), THRU, TAMBOUR (graphe du live seul) et TAMBOUR VINYLE
- *   (le mix TAMBOUR est recopié dans un disque virtuel d'une mesure, lu à la vitesse lissée du timecode ; SLIP le ramène au temps).
+ *   (le mix TAMBOUR est enregistré dans deux disques A/B à la longueur du motif ; A est lu et dessiné, B enregistre en arrière-plan).
  * Centre : TAMBOUR SUIT A / B (le séquenceur prend le tempo et les temps de la platine), écarts de tempo et de phase, crossfader
  *   (courbe réglable en continu, de DOUCE à SCRATCH, et inversion HAMSTER : les deux sont apprenables au MIDI ; le Mixfader s'y
  *   branche par LEARN), ENTRÉE (choix de l'entrée audio, calibrage du timecode).
@@ -353,7 +353,7 @@ const DJUI = (() => {
             const xg = typeof TB.dj.xfGain === 'function' ? TB.dj.xfGain(k) : 1;
             if (!d.tcLock) st = 'TAMBOUR SUR VINYLE · EN ATTENTE DU TIMECODE · SON DIRECT CONSERVÉ' + (TB.dj.inputOn ? ' · POSITIONNEZ L’AIGUILLE SUR LE TIMECODE' : (TB.dj.inputOpening ? ' · OUVERTURE DE L’ENTRÉE USB…' : ' · ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
             else if (xg < 0.002) st = 'TAMBOUR SUR VINYLE · CROSSFADER DE L’AUTRE CÔTÉ : SON COUPÉ · RAMENEZ LE CROSSFADER DE CE CÔTÉ';
-            else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · DISQUE VIRTUEL' + (TB.dj.slip ? ' · SLIP' : '') + ' · PADS = LES 16 PATTERNS';
+            else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · DISQUES A/B' + (d.v2 ? ' · GRAPHE SUR A' : '') + ' · PADS = LES 16 PATTERNS';
           }
         }
         else if (isM) st = 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC';
@@ -378,6 +378,8 @@ const DJUI = (() => {
     let zoom = 6;   // secondes visibles
     const geo = [null, null];   // position de chaque platine dans la grande forme d'onde (mise à jour à chaque dessin)
     let drag = null, gdrag = null, lblFont = '';
+    // [TAMBOUR VINYLE · GRAPHE] fantôme prévu par le séquenceur (interface/ui-dj-vinyle.js).
+    const ghost = () => DJVINYLE.ghost(TB);
     const police = () => lblFont || (lblFont = getComputedStyle(document.body).getPropertyValue('--lbl'));
     // [SYNC] échelle temporelle de la forme d'onde d'une platine esclave : même espacement des temps et même vitesse
     // de défilement que le maître. pps = pixels par seconde DU MORCEAU ; on le multiplie par bpm_platine / bpm_maître.
@@ -404,6 +406,7 @@ const DJUI = (() => {
     function lane(k, y0) {
       const d = TB.dj.deck(k), I = TB.dj.info(k), cy = y0 + LH / 2, bg = 0xFF0E0A07;
       for (let y = y0; y < y0 + LH; y++) px.fill(bg, y * W, y * W + W);
+      if (d.src === 4) return laneDisque(k, y0, cy);   // [TAMBOUR VINYLE] le disque A que la tête lit
       if (d.src >= 3) return laneLive(k, y0, cy);   // [TAMBOUR] le graphe du live : lecture seule, aucune interaction
       if (!d.wf || !I) return null;
       const wf = d.wf, bps = TB.dj.BPS, pps = ppsOf(k), t0 = I.pos - W / 2 / pps;
@@ -415,6 +418,49 @@ const DJUI = (() => {
         for (let y = cy - hg; y <= cy + hg; y++) px[y * W + x] = c;
       }
       return { d, I, pps, t0, cy, y0 };
+    }
+    const disquePos = (d) => DJVINYLE.disquePos(TB, d);
+    // Le disque que la tête lit : crêtes en boucle (passé à gauche, suite à droite), son réellement enregistré dans A.
+    function laneDisque(k, y0, cy) {
+      const d = TB.dj.deck(k), G = d.vgraph, pps = W / zoom, hpos = disquePos(d), sr = TB.ctx ? TB.ctx.sampleRate : 48000;
+      const loopSec = d.vlong > 0 ? d.vlong / sr : 0;
+      if (G && d.vlong > 0 && G.ver === d.vver && hpos != null) {
+        const pk = G.pk || 1e-6, cols = G.cols;
+        for (let x = 0; x < W; x++) {
+          let ph = hpos + ((x - W / 2) / pps) / loopSec; ph -= Math.floor(ph);
+          let c = Math.floor(ph * cols); if (c < 0) c = 0; else if (c >= cols) c = cols - 1;
+          const l = G.lo[c], m = G.mi[c], hh = G.hi[c], mx = Math.max(l, m, hh);
+          if (!(mx > 0)) continue;
+          const past = x < W / 2 ? 0.55 : 1, r = Math.round(l / mx * 255 * past), g = Math.round(m / mx * 210 * past), bl = Math.round(hh / mx * 255 * past);
+          const col = (255 << 24) | (bl << 16) | (g << 8) | r, hg = Math.round(Math.min(1, mx / pk) * (LH / 2 - 4));
+          for (let y = cy - hg; y <= cy + hg; y++) px[y * W + x] = col;
+        }
+      }
+      return { d, I: null, pps, t0: 0, cy, y0, live: 2, disque: 1, hpos, loopSec };
+    }
+    // Grille et fantôme du disque : les frappes prévues, à droite de la tête, dans la couleur de leur piste.
+    function marksDisque(L, k) {
+      if (!L) return;
+      const { y0, hpos, loopSec, pps } = L, d = TB.dj.deck(k);
+      if (loopSec > 0 && hpos != null) {
+        const hits = ghost().hits, pxPerLoop = loopSec * pps;
+        for (const h of hits) {
+          let ph = h.ph - hpos; if (ph < 0) ph += 1;
+          let x = W / 2 + ph * pxPerLoop; if (x < W / 2 - 1 || x > W + 3) continue;
+          for (let n = 0; x < W + 3; n++, x += pxPerLoop) {
+            if (x < W / 2 - 1) continue;
+            cx.save(); cx.globalAlpha = n ? 0.2 : 0.42; cx.fillStyle = COLS[h.i];
+            cx.fillRect(x - 1, y0 + 5, 2, LH - 10);
+            cx.globalAlpha = n ? 0.35 : 0.85; cx.fillRect(x - 3, y0 + 5 + (h.i % 4) * 4, 6, 3);
+            cx.restore();
+          }
+        }
+      }
+      cx.fillStyle = 'rgba(232,52,59,.85)'; cx.fillRect(8, y0 + 6, 48, 12);
+      cx.fillStyle = '#fff'; cx.font = '800 9px ' + police(); cx.fillText('VINYLE', 12, y0 + 15);
+      cx.fillStyle = CTRL.rgba('.9'); cx.font = '800 13px ' + police();
+      const sec = d.vlong > 0 ? d.vlong / (TB.ctx ? TB.ctx.sampleRate : 48000) : 0, sp = Math.round((d.vsp || 0) * 100);
+      cx.fillText(AB[k] + ' · TAMBOUR VINYLE · DISQUE A · BOUCLE ' + sec.toFixed(2).replace('.', ',') + ' S · VITESSE ' + sp + ' % · FANTÔME = PAS PRÉVUS', 8, y0 + LH - 12);
     }
     // [TAMBOUR] forme d'onde du LIVE : les mêmes colonnes que les morceaux (graves rouges, médiums verts, aigus bleus),
     // défilées sous la tête de lecture. Elle vient de l'analyseur de la sortie master (TB.dj.live) : le son de TAMBOUR n'est
@@ -519,15 +565,17 @@ const DJUI = (() => {
         // la signature comprend la grille (bpm, b0, temps fort, confiance) : elle se redessine quand la grille change,
         // et pas à chaque image quand rien ne bouge (la position, elle, suffit quand ça joue). Une platine en TAMBOUR suit
         // la dernière colonne écrite dans l'anneau du live : elle défile donc toute seule, que le morceau joue ou non.
-        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k), lv = d.src >= 3 && TB.dj.live ? TB.dj.live().k : -1;
-          return [I ? I.pos.toFixed(3) : '-', d.n, d.src, d.name, d.cue, d.cues.join(), d.loop ? d.loop.a + ':' + d.loop.b : '', d.bpm, d.b0, d.bar, d.conf, lv, GEDIT[k].on, GEDIT[k].anchor, d.sync, d.syncM, ppsOf(k).toFixed(4)].join('|'); }).join('|') + zoom;
+        const gh = ghost();
+        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k);
+          const lv = d.src === 4 ? [d.vver, d.vgraph ? d.vgraph.maj : 0, d.vlong, d.vr, d.vsp, d.vt, d.vmain].join(':') : d.src === 3 && TB.dj.live ? TB.dj.live().k : -1;
+          return [I ? I.pos.toFixed(3) : '-', d.n, d.src, d.name, d.cue, d.cues.join(), d.loop ? d.loop.a + ':' + d.loop.b : '', d.bpm, d.b0, d.bar, d.conf, lv, GEDIT[k].on, GEDIT[k].anchor, d.sync, d.syncM, ppsOf(k).toFixed(4)].join('|'); }).join('|') + zoom + '|' + gh.key;
         if (s === this.sig) return; this.sig = s;
         const A = lane(0, 0), B = lane(1, LH + 14);
         geo[0] = A; geo[1] = B;
         for (let y = LH; y < LH + 14; y++) px.fill(0xFF050403, y * W, y * W + W);
         cx.putImageData(img, 0, 0);
-        if (A && A.live) marksLive(A, 0); else marks(A, 0);
-        if (B && B.live) marksLive(B, 1); else marks(B, 1);
+        if (A && A.disque) marksDisque(A, 0); else if (A && A.live) marksLive(A, 0); else marks(A, 0);
+        if (B && B.disque) marksDisque(B, 1); else if (B && B.live) marksLive(B, 1); else marks(B, 1);
         cx.fillStyle = '#fff'; cx.fillRect(W / 2 - 1, 0, 2, H); cx.fillStyle = 'rgba(255,60,40,.9)'; cx.fillRect(W / 2 - 1, 0, 2, 6); cx.fillRect(W / 2 - 1, H - 6, 2, 6);
       }
     };
@@ -583,12 +631,6 @@ const DJUI = (() => {
               else if (NP && NP.audioBuffer) { try { NP.audioBuffer({ ms: v }).catch(() => {}); } catch (e) { /* rien */ } }
               draw();
             })),
-          // [DVS · TLAG] avance du direct sur la tête de lecture : marge pour pousser le disque en avant (réglable, 120 ms par défaut)
-          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'AVANCE DIRECT (TLAG)'),
-            seg([60, 120, 200].map((n) => ({ n: n + ' MS', v: n })), [60, 120, 200].includes(+prefs.tlagMs) ? +prefs.tlagMs : 120, (v) => { prefs.tlagMs = v; savePrefs(); TB.dj.setTlag(v); draw(); })),
-          // [DISQUE MAGIQUE · SLIP] OUI : après un scratch, la tête revient au temps du séquenceur (fondu 12 ms) ; NON : elle garde le décalage du sillon.
-          h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'SLIP · RETOUR AU TEMPS'),
-            seg(['NON', 'OUI'], TB.dj.slip ? 1 : 0, (v) => { prefs.slip = v ? 1 : 0; savePrefs(); TB.dj.setSlip(!!v); draw(); })),
           // [RESTAURATION VINYLE] source VINYLE chargée uniquement : infrason, déclick, expandeur/transitoire, sécurité douce.
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'RESTAURATION VINYLE'),
             seg([{ n: 'NON', v: 0 }, { n: 'DOUX', v: 1 }, { n: 'STANDARD', v: 2 }, { n: 'FORT', v: 3 }], TB.dj.vinylPreset | 0, (v) => { prefs.rest = v; savePrefs(); TB.dj.setVinylRestore(v, TB.dj.vinylRiaa); draw(); })),
@@ -596,7 +638,7 @@ const DJUI = (() => {
           h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'RIAA INVERSE · PHONO BRUT'),
             seg(['NON', 'OUI'], TB.dj.vinylRiaa ? 1 : 0, (v) => { prefs.riaa = v ? 1 : 0; savePrefs(); TB.dj.setVinylRestore(TB.dj.vinylPreset, !!v); draw(); })),
           h('div', { class: 'pop-s' }, 'RESTAURATION VINYLE (SOURCE VINYLE CHARGÉE SEULEMENT) : INFRASON 12 HZ, DÉCLICK, EXPANSEUR SOUS −26 DBFS + ACCENT DE TRANSIENT, ÉCRÊTAGE DOUX DE SÉCURITÉ. RIAA INVERSE = UNIQUEMENT POUR UNE PRISE PHONO BRUTE (COUPE LE GRAVE, +19 DB À 20 KHZ, −6 DB DE MARGE) ; NE PAS ACTIVER SUR UNE NUMÉRISATION DÉJÀ ÉGALISÉE.'),
-          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TLAG = DIAGNOSTIC DE L’ANCIEN ANNEAU, SANS EFFET SUR LE DISQUE VIRTUEL ACTUEL. TAMBOUR VINYLE LIT UN DISQUE VIRTUEL D’UNE MESURE À LA VITESSE LISSÉE DU TIMECODE. SANS SLIP, LE SILLON EST FIGÉ APRÈS LE SCRATCH (PLUS DE SAUT À LA REPRISE) ; SLIP LE RAMÈNE AU TEMPS APRÈS UN SCRATCH ET REPREND LE DIRECT. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
+          h('div', { class: 'pop-s' }, 'TAMPON VINYLE 5 / 10 / 20 MS (DÉFAUT 10) : LA VALEUR RÉELLEMENT ACCORDÉE (ioBufferDuration) ET LA FRÉQUENCE SONT JOURNALISÉES. TAMBOUR VINYLE LIT LE DISQUE A (LE SON ENTENDU ET DESSINÉ) ET ENREGISTRE EN ARRIÈRE-PLAN LE DISQUE B À LA LONGUEUR DU MOTIF. ÉCHANGE A/B AU DÉBUT DE BOUCLE, MAIN LEVÉE, AVEC UN FONDU DE 12 MS. NI SLIP NI TLAG : APRÈS UN SCRATCH, LA TÊTE REPART DE LÀ OÙ TA MAIN L’A LAISSÉE. PORTEUSE 1000 HZ PAR DÉFAUT : CALIBREZ SELON LE DISQUE UTILISÉ.'),
           h('div', { class: 'pop-s' }, 'PASSEZ LA PLATINE A OU B EN « VINYLE » OU « TAMBOUR VINYLE » : L’ENTRÉE S’OUVRE SEULE SUR LA PLATINE USB. ELLE DOIT ARRIVER EN STÉRÉO, SANS TRAITEMENT.'));
         // [TIMECODE PAR MIDI] réception du flux d'une passerelle iPad mini (réglage persistant, instance qui joue)
         if (typeof DJMIDI !== 'undefined' && DJMIDI.reglages) body.append(DJMIDI.reglages());
@@ -605,7 +647,7 @@ const DJUI = (() => {
       const Q = ['PAS DE TIMECODE', 'MONO : VITESSE SEULEMENT, PAS DE MARCHE ARRIÈRE', 'STÉRÉO : AVANT ET ARRIÈRE'];
       const tick = () => { if (!p.isConnected) return;
         const kk = (TB.dj.deck(0).src !== 1 && TB.dj.deck(0).src !== 4 && (TB.dj.deck(1).src === 1 || TB.dj.deck(1).src === 4)) ? 1 : 0, d = TB.dj.deck(kk), db = d.lev > 0 ? 10 * Math.log10(d.lev) : -99;
-        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? (d.src === 4 ? ' · DISQUE VIRTUEL' + (TB.dj.slip ? ' · SLIP' : '') + (d.gele ? ' · FIGÉ' : '') : ' · TLAG ' + Math.round(TB.dj.tlag || 120) + ' MS') + (d.toff != null ? ' · ÉCART ' + ((d.toff / ((TB.ctx && TB.ctx.sampleRate) || 48000)) * 1000).toFixed(1).replace('.', ',') + ' MS' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
+        live.textContent = TB.dj.inputOn ? 'PLATINE ' + AB[kk] + ' · ' + Q[d.q | 0] + ' · ' + Math.round(Math.abs(d.hz || 0)) + ' HZ · NIVEAU ' + (db > -90 ? Math.round(db) + ' DB' : '—') + ' · VITESSE ' + fr((d.tc || 0) * 100, 1) + ' %' + (d.tcLock ? (d.src === 4 ? ' · DISQUE A LU / DISQUE B EN ARRIÈRE-PLAN · SANS SLIP' : '') : ' · SON DIRECT CONSERVÉ (PAS ENCORE DE TIMECODE VALIDE)') + (TB.dj.calibrating ? ' · CALIBRAGE…' : '') : 'ENTRÉE NON BRANCHÉE';
         // [DVS · CALIBRATION GRAPHIQUE] trace la porteuse et la vitesse réellement appliquée (une mesure / 120 ms).
         {
           const nowMs = performance.now();
@@ -636,9 +678,8 @@ const DJUI = (() => {
     if (prefs.f0 || prefs.dir) TB.dj.carrier(prefs.f0 || 0, prefs.dir || 0);
     if (prefs.inst != null) TB.dj.setInstant(!!prefs.inst);
     if (prefs.instp != null) TB.dj.setInstantStop(!!prefs.instp);
-    // [DVS] réglages du vinyle : tampon 5 / 10 / 20 ms (défaut 10 ms) respecté aussi en vinyle, et avance direct tlag (défaut 120 ms)
-    if (prefs.tlagMs) TB.dj.setTlag(prefs.tlagMs);
-    if (prefs.slip) TB.dj.setSlip(true);                    // [DISQUE MAGIQUE · SLIP] préférence conservée d'une séance à l'autre
+    // [DVS] réglages du vinyle : tampon 5 / 10 / 20 ms (défaut 10 ms) respecté aussi en vinyle.
+    // Ni SLIP ni TLAG : le disque A/B n'en a plus besoin (ce qui était enregistré dans les préférences est ignoré).
     if (prefs.rest != null) TB.dj.setVinylRestore(+prefs.rest | 0, !!prefs.riaa);   // [RESTAURATION VINYLE] préférence conservée
     { const NP = NPnative(); if (NP && NP.tcBuffer) { try { NP.tcBuffer({ ms: [5, 10, 20].includes(+prefs.dvsMs) ? +prefs.dvsMs : 10 }).catch(() => {}); } catch (e) { /* rien */ } } }
     const routeAvis = h('div', { class: 'dj-sub', style: 'color:#FFB13D;line-height:1.25;margin-top:4px' }, '');

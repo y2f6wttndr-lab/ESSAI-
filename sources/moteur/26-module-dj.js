@@ -13,6 +13,8 @@ const DJ_QUANTS=[0,1,4,8,16];                             // quantisation (en te
 const DJ_QN=['NON','1 TEMPS','1 MESURE','2 MESURES','4 MESURES'];
 const djNew=()=>({node:null,vg:null,xg:null,name:'',sr:48000,n:0,dur:0,bpm:0,b0:0,b0a:0,bpa:0,bara:0,confa:0,bar:0,barConf:0,
  conf:0,alt:null,wf:null,pos:0,sp:0,tc:0,hz:0,lev:0,ref:0,t:0,tcLock:0,
+ // [TAMBOUR VINYLE · GRAPHE] position/vitesse du disque A et crêtes des disques A/B.
+ vr:0,vlong:0,vsp:0,vver:-1,vmain:0,v2:0,vgraph:null,vlen:0,
  src:0,thru:null,fx:0,dry:null,fxs:null,play:0,pitch:0,vl:1,sync:0,syncM:1,quant:1,cue:0,cueP:0,cues:Array(8).fill(null),pm:0,loop:null,roll:null,corr:1,ss:0,rate:1,dq:null,phc:0,arm:0,
  stretch:0,scratch:0,scratchV:0,scratchPlay:0,fxHold:Array(16).fill(null),
  // [FREEZE] graveur des motifs TAMBOUR VINYLE : sel = pistes à graver, arm = FREEZE armé, rec = capture en cours,
@@ -87,14 +89,19 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
  // [TAMBOUR VINYLE] entrée 0 = entrée audio (timecode), entrée 1 = le mix TAMBOUR en direct (djTamIn)
  const nd=new AudioWorkletNode(c,'tb-deck',{numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'discrete'});
  const vg=c.createGain(),xg=c.createGain(),th=c.createGain();th.gain.value=0;nd.connect(vg);th.connect(vg);vg.connect(xg);const dry=c.createGain(),fxs=c.createGain();fxs.gain.value=0;xg.connect(dry);dry.connect(LIVE.djb||LIVE.sum);xg.connect(fxs);if(LIVE.djfxIn)fxs.connect(LIVE.djfxIn);D.thru=th;D.dry=dry;D.fxs=fxs;
- nd.port.onmessage=e=>{const m=e.data;if(m.y==='st'){D.pos=m.pos;D.sp=m.sp;D.tc=m.tc;D.hz=m.hz;D.lev=m.lev;D.ref=m.ref;D.q=m.q|0;D.t=m.t;
+  nd.port.onmessage=e=>{const m=e.data;if(m.y==='st'){D.pos=m.pos;D.sp=m.sp;D.tc=m.tc;D.hz=m.hz;D.lev=m.lev;D.ref=m.ref;D.q=m.q|0;D.t=m.t;
    // [DVS] premier timecode valide reçu en source 4 : le direct est alors coupé (le vinyle pilote le son) ;
    // tant qu'aucun q > 0 n'est arrivé, le direct reste audible (évite le silence total sans timecode).
    if(D.src===4&&D.q>0&&!D.tcLock){D.tcLock=1;djXf();}
-   if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;if(m.gele!=null)D.gele=!!m.gele;D.tclip=!!m.tclip;}
+   if(m.dq!=null)D.dq=m.dq;if(m.phc!=null)D.phc=m.phc;if(m.toff!=null)D.toff=m.toff;if(m.tam!=null)D.tamOn=!!m.tam;if(m.gele!=null)D.gele=!!m.gele;D.tclip=!!m.tclip;
+   if(m.v2){D.v2=1;D.vr=+m.vr||0;D.vlong=+m.vl||0;D.vsp=+m.vsp||0;D.vver=m.vv|0;D.vmain=m.vmain?1:0;D.vt=+m.t||0;}}
+  else if(m.y==='vcr'){const g={ver:m.v|0,len:+m.len||0,bps:+m.bps||DJ_BPS,cols:m.cols|0,lo:m.lo,mi:m.mi,hi:m.hi,plein:m.plein?1:0,maj:1,pk:1e-6};
+   let pk=0;for(let i=0;i<g.cols;i++){const a=g.lo[i],b=g.mi[i],c=g.hi[i];if(a>pk)pk=a;if(b>pk)pk=b;if(c>pk)pk=c;}g.pk=pk||1e-6;D.vgraph=g;}
+  else if(m.y==='vcu'){const g=D.vgraph;if(g&&g.ver===(m.v|0)){const ix=m.idx,lo=m.lo,mi=m.mi,hi=m.hi;for(let j=0;j<ix.length;j++){const c=ix[j];if(c>=0&&c<g.cols){g.lo[c]=lo[j];g.mi[c]=mi[j];g.hi[c]=hi[j];}}
+    let pk=0;for(let i=0;i<g.cols;i++){const a=g.lo[i],b=g.mi[i],c=g.hi[i];if(a>pk)pk=a;if(b>pk)pk=b;if(c>pk)pk=c;}g.pk=pk||1e-6;g.maj++;}}
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
-  nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
+   nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,tam2:1,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
   djGridSend(k);djSyncSend(k);postClkDj();djVinylSend(k);
   if(DJ.inp)djWire(k);if(D.src===4)djTamIn(k);djXf();
  if(!DJ.timer)DJ.timer=setInterval(djTick,25);
@@ -328,7 +335,18 @@ function djNudge(k,s){const D=DJ.d[k];if(!D.n)return;const d=s*.005;if(D.node)D.
 // restaient calés sur l'ancienne grille et dérivaient à chaque correction.
 function djShiftTransport(dt){if(!playing||!dt)return;master.next+=dt;for(const r of trk)r.next+=dt;for(const A of ARPS)if(A.run)A.next+=dt;postClk();}
 function djTickStop(){if(DJ.timer){clearInterval(DJ.timer);DJ.timer=null;}}
-function djTick(){if(!ctx)return;if(!DJ.d.some(D=>D.node)){djTickStop();return;}const now=ctx.currentTime;djFzMute();
+// [TAMBOUR VINYLE · GRAPHE] longueur du disque = cycle complet du motif au BPM courant
+// (16 pas = une mesure ; 64 pas = 4 mesures ; 16 s maximum à 48 kHz).
+function djTam2Len(){let m=16;for(const T of S.pat.t){const l=(T.len|0)||16;if(l>m)m=l;}const cyc=16*Math.ceil(m/16),sec=cyc*base16(),sr=ctx?ctx.sampleRate:48000;return clamp(Math.round(sec*sr),512,Math.round(sr*16));}
+// Toutes les 25 ms : longueur du motif et phase (début du cycle) horodatée à l'heure audio.
+// La phase est celle de master.tick - master.c0 : le disque et le fantôme partagent le même zéro.
+function djTam2Tick(){if(!ctx)return;const sr=ctx.sampleRate,n=djTam2Len(),loop=n/sr,run=playing?1:0;let p=0;
+ if(playing){p=(master.tick-master.c0)*base16()-(master.next-ctx.currentTime);p%=loop;if(p<0)p+=loop;}
+ const at=ctx.currentTime;
+ for(let k=0;k<2;k++){const D=DJ.d[k];if(D.src!==4||!D.node)continue;
+  if(D.vlen!==n){D.vlen=n;D.node.port.postMessage({y:'tlen',n});}
+  D.node.port.postMessage({y:'tamph',p,at,run});}}
+function djTick(){if(!ctx)return;if(!DJ.d.some(D=>D.node)){djTickStop();return;}const now=ctx.currentTime;djFzMute();djTam2Tick();
  // calibrage du timecode : fréquence de la porteuse mesurée pendant ~1,6 s de lecture normale (33 tours, pitch à 0).
  // On refuse une mesure instable (plat scratchée, aiguille qui saute) et on ne force le sens QUE si le décodage est
  // vraiment stéréo (en mono, la fréquence est toujours positive) et que le sens n'a pas été posé à la main.

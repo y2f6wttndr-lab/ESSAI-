@@ -788,6 +788,151 @@ class TBDisqueMagique{
    this.gele=0;                                      // 1 = boucle figée après un scratch SANS SLIP (la tête lit sans réécriture)
  }
 }
+
+/* ===================== [TAMBOUR VINYLE · DEUX DISQUES A/B] =====================
+ * Le disque que la tête lit (A) n'est JAMAIS réécrit pendant qu'il tourne. Le
+ * séquenceur s'enregistre dans l'autre disque (B), en arrière-plan, indexé sur
+ * la phase du motif : l'index 0 d'un disque est le début du cycle du pattern.
+ *
+ *   A.r       tête de lecture (échantillons, non modulo)
+ *   A.rempli  échantillons écrits dans le tour courant (diagnostic)
+ *   A.vus     nombre de colonnes de crêtes reçues (A est « plein » quand vus === cols)
+ *   phase     p (secondes dans le cycle du motif) et at (heure audio de la mesure)
+ *
+ * Échange : quand A est plein, que B a reçu un tour complet, que la main est
+ * levée et que la tête de A repasse au début en avançant, A et B changent de
+ * rôle sans copie. Un fondu de 12 ms mélange l'ancienne et la nouvelle tête ;
+ * l'ancien disque n'est vidé qu'à la fin du fondu. Aucun SLIP, aucune avance
+ * tlag : le décalage de la tête est conservé.
+ *
+ * Les crêtes (graves / médiums / aigus) sont calculées pendant l'écriture, à
+ * 150 colonnes par seconde, dans des Float32Array préalloués. Aucune allocation
+ * n'a lieu pendant le fonctionnement audio : les deux disques et leurs crêtes
+ * sont réservés à la création (16 s au maximum, soit 4 mesures à 60 BPM).
+ */
+const TV_BPS=150, TV_SECONDES=16;
+class TBVinyleDeuxDisques{
+ constructor(sr,len){
+  this.sr=sr;
+  this.max=Math.max(2048,Math.round(sr*TV_SECONDES));
+  this.maxCols=Math.ceil(this.max*TV_BPS/sr)+1;
+  this.bps=TV_BPS;
+  this.a1=1-Math.exp(-2*Math.PI*200/sr);
+  this.a2=1-Math.exp(-2*Math.PI*2500/sr);
+  this.z1=0;this.z2=0;
+  this.acCol=-1;this.acN=0;this.acLo=0;this.acMi=0;this.acHi=0;
+  this.a=this._disque();
+  this.b=this._disque();
+  this.lenDemande=0;
+  this.fade=null;
+  this.ver=0;
+  this.snap=0;
+  this.dirty=[];
+  this.phSec=0;this.phAt=0;this.phOk=0;
+  this.reinitialiser(len==null?Math.round(sr*2):len);
+ }
+ _disque(){return {dL:new Float32Array(this.max),dR:new Float32Array(this.max),
+  cLo:new Float32Array(this.maxCols),cMi:new Float32Array(this.maxCols),cHi:new Float32Array(this.maxCols),
+  vu:new Uint8Array(this.maxCols),cols:0,vus:0,len:0,rempli:0,r:null,main:0,pret:0,vlent:1,repos:0,gw:1,ancre:0,avance:0};}
+ _flux(){this.z1=0;this.z2=0;this.acCol=-1;this.acN=0;this.acLo=0;this.acMi=0;this.acHi=0;}
+ _vider(d){d.cLo.fill(0,0,this.maxCols);d.cMi.fill(0,0,this.maxCols);d.cHi.fill(0,0,this.maxCols);d.vu.fill(0,0,this.maxCols);d.cols=0;d.vus=0;}
+ _reset(d,len,garderTete){
+  const r=d.r,m=d.main,p=d.pret,v=d.vlent,re=d.repos,g=d.gw;
+  len=Math.max(128,Math.min(this.max,Math.round(len)));
+  d.len=len;d.rempli=0;d.r=null;d.ancre=0;d.avance=0;
+  d.main=0;d.pret=0;d.vlent=1;d.repos=0;d.gw=1;
+  this._vider(d);d.cols=Math.max(1,Math.ceil(len*this.bps/this.sr));
+  if(garderTete&&r!=null){d.r=r;d.main=m;d.pret=p;d.vlent=v;d.repos=re;d.gw=g;}
+ }
+ reinitialiser(len){
+  len=Math.max(128,Math.min(this.max,Math.round(len)));
+  this.lenDemande=len;
+  this._reset(this.a,len,false);this._reset(this.b,len,false);
+  this.fade=null;this._flux();this.dirty.length=0;this.phOk=0;
+  this.ver++;this.snap=1;
+ }
+ plein(d){return !!d&&d.vus>=d.cols&&d.cols>0;}
+ loopSec(){return this.lenDemande/this.sr;}
+ setPhase(p,at){p=+p;at=+at;if(!isFinite(p)||!isFinite(at))return;this.phSec=p;this.phAt=at;this.phOk=1;}
+ phaseAt(t){const L=this.loopSec();if(!(L>0))return 0;let p=(this.phSec+(t-this.phAt))%L;if(p<0)p+=L;return p;}
+ // Changement de tempo / de longueur de motif : A termine son ancienne boucle ;
+ // seul le disque cible (B) est remis à la nouvelle longueur. S'il n'est pas
+ // encore plein, A est encore en train de se remplir : on le réinitialise à la
+ // nouvelle longueur en reportant sa position en proportion.
+ setLen(len){
+  len=Math.max(128,Math.min(this.max,Math.round(len)));
+  if(len===this.lenDemande)return;
+  this.lenDemande=len;this.phOk=0;
+  if(this.fade)return;                      // l'échange en cours finira avec la nouvelle longueur
+  const A=this.a;
+  if(!this.plein(A)){
+   const fr=A.r==null?null:(((A.r%A.len)+A.len)%A.len)/A.len;
+   this._reset(A,len,true);
+   if(fr!=null)A.r=fr*len;
+   this.ver++;this.snap=1;
+  }else this._reset(this.b,len,false);
+  this._flux();this.dirty.length=0;
+ }
+ _finCol(d){if(this.acCol<0||this.acCol>=d.cols||this.acN<1)return;
+  const n=this.acN;d.cLo[this.acCol]=Math.sqrt(this.acLo/n);d.cMi[this.acCol]=Math.sqrt(this.acMi/n);d.cHi[this.acCol]=Math.sqrt(this.acHi/n);
+  if(!d.vu[this.acCol]){d.vu[this.acCol]=1;d.vus++;}
+  if(d===this.a)this.dirty.push(this.acCol);
+  this.acN=0;this.acLo=0;this.acMi=0;this.acHi=0;
+ }
+ // Écrit un bloc dans d, à partir de l'échantillon `start` (index dans le
+ // motif), et met à jour les crêtes de la colonne courante.
+ ecrire(d,at,bt,N,start){
+  const len=d.len;let pos=((start%len)+len)%len;let reste=d.rempli<len;
+  for(let j=0;j<N;j++){
+   const a=at?at[j]:0,b=bt?bt[j]:0;d.dL[pos]=a;d.dR[pos]=b;
+   const col=(pos*this.bps/this.sr)|0;
+   if(col!==this.acCol){this._finCol(d);this.acCol=col;}
+   const v=.5*(a+b);this.z1+=this.a1*(v-this.z1);this.z2+=this.a2*(v-this.z2);
+   const lo=this.z1,mi=this.z2-this.z1,hi=v-this.z2;
+   this.acLo+=lo*lo;this.acMi+=mi*mi;this.acHi+=hi*hi;this.acN++;
+   d.rempli++;reste=1;
+   if(++pos>=len)pos=0;
+  }
+  // Le dernier tour est complet : la dernière colonne n'a pas encore vu de
+  // changement de colonne, on la ferme ici pour qu'elle apparaisse au graphe.
+  if(reste&&d.rempli>=len)this._finCol(d);
+ }
+ // Capture d'un bloc. `start` est l'index du motif au début du bloc (horloge
+ // de phase venue du fil principal) ; sans phase valide, on n'écrit rien.
+ capture(at,bt,N,start,run,main){
+  if(this.fade)return;
+  const A=this.a,B=this.b;
+  if(!run){
+   if(!this.plein(A)&&(A.rempli||A.vus)){this._reset(A,A.len,true);this._flux();this.dirty.length=0;this.ver++;this.snap=1;}
+   else if(B.rempli||B.vus)this._reset(B,B.len,false);
+   return;
+  }
+  if(!this.plein(A)){
+   // Sous la main, on ne réécrit pas ce que la tête lit : on repartira d'un
+   // tour propre au relâchement.
+   if(main){if(A.rempli||A.vus){this._reset(A,A.len,true);this._flux();this.dirty.length=0;this.ver++;this.snap=1;}return;}
+   this.ecrire(A,at,bt,N,start);
+  }else{
+   // B s'enregistre en arrière-plan, y compris pendant qu'une main retient A.
+   this.ecrire(B,at,bt,N,start);
+  }
+ }
+ // Début de l'échange : B devient A immédiatement (la tête de B est posée à
+ // la même fraction de boucle), A reste lu pendant le fondu de 12 ms.
+ echange(frac){
+  const A=this.a,B=this.b;
+  B.r=frac*B.len;B.ancre=B.r;B.avance=0;
+  B.main=A.main;B.pret=A.pret;B.vlent=A.vlent;B.repos=A.repos;B.gw=A.gw;
+  this.fade={vieux:A,r:A.r,t:0,n:Math.max(1,Math.round(this.sr*.012))};
+  this.a=B;this.b=A;this.ver++;this.snap=1;this.dirty.length=0;this._flux();
+ }
+ // Fin du fondu : l'ancien disque devient le disque d'enregistrement.
+ finEchange(){
+  if(!this.fade)return;
+  const V=this.fade.vieux;this.fade=null;
+  this._reset(V,this.lenDemande,false);this._flux();this.dirty.length=0;
+ }
+}
 /* [RESTAURATION VINYLE] Chaîne de restitution pour la source VINYLE (morceau chargé), dans le AudioWorklet.
  *
  * Traitement temps réel, sans allocation dans process(), en float32, à latence nulle (filtres causaux) :
@@ -921,15 +1066,22 @@ class TBDeck extends AudioWorkletProcessor{
   this.tlagMs=120;this.pw=0;this.tpa=null;this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=48000;this.xepoch=0;this.xlock=0;this.xhead=0;this.tcorr=0;
   // [DISQUE MAGIQUE] disque virtuel d'une mesure, slip (retour au temps), recalage demandé par le décodeur natif.
   this.disque=null;this.slip=0;this.dRecal=0;
+  // [TAMBOUR VINYLE · GRAPHE] paire A/B indexée sur le temps du motif (tam2=1) ; tamLen2 est la longueur demandée par le fil principal.
+  this.tam2=0;this.v2=null;this.tamLen2=0;this.tamRun2=0;
   // [RESTAURATION VINYLE] chaîne qualité pour la source VINYLE (morceau chargé), sans effet sur TAMBOUR VINYLE.
   this.vf=new TBVinyleFx(SR);this._vsrc=-1;
   this.port.onmessage=(e)=>{const m=e.data;
    if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);this.vf.reset();}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
-   else if(m.y==='set'){const st=this.stretch,wt=this.tam,ot=this.tlagMs;Object.assign(this,m.o);if(m.o&&m.o.tlagMs!=null&&this.tlagMs!==ot){this.tlagMs=clamp(+this.tlagMs||120,40,1000);this.tlag=Math.max(64,Math.round(SR*this.tlagMs/1000));}if(st!==this.stretch)this.gReset(this.pos);if(this.tam&&!wt)this.tInit();if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
+   else if(m.y==='set'){const st=this.stretch,wt=this.tam,ot=this.tlagMs;Object.assign(this,m.o);if(m.o&&m.o.tlagMs!=null&&this.tlagMs!==ot){this.tlagMs=clamp(+this.tlagMs||120,40,1000);this.tlag=Math.max(64,Math.round(SR*this.tlagMs/1000));}if(st!==this.stretch)this.gReset(this.pos);
+    if(this.tam&&!wt){if(this.tam2){if(!this.v2)this.tInit2();else this.v2.reinitialiser(this.tamLen2||Math.round(SR*2));}else this.tInit();}
+    if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
    // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
+   // [TAMBOUR VINYLE · GRAPHE] longueur du motif en échantillons et phase du motif (horodatée à l'heure audio).
+   else if(m.y==='tlen'){this.tamLen2=Math.max(128,Math.min(Math.round(SR*16),Math.round(+m.n||0)));if(this.v2)this.v2.setLen(this.tamLen2);}
+   else if(m.y==='tamph'){this.tamRun2=m.run?1:0;if(this.v2)this.v2.setPhase(m.p,m.at);}
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
    else if(m.y==='slip'){                                                      // retour au temps après un scratch (SLIP)
     const av=this.slip;this.slip=m.on?1:0;
@@ -975,6 +1127,8 @@ class TBDeck extends AudioWorkletProcessor{
   // tlag/trp/tN restent des diagnostics de compatibilité ; l'anneau de 2^19 échantillons n'est plus alloué.
   tInit(){this.tN=1<<19;this.tw=0;this.trp=0;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;this.tlag=Math.max(64,Math.round(SR*(this.tlagMs||120)/1000));this.tpa=null;this.pw=0;
    this.disque=new TBDisqueMagique(SR);this.dRecal=0;}
+  // [TAMBOUR VINYLE · GRAPHE] deux disques A/B préalloués (16 s max), crêtes et phase du motif.
+  tInit2(){this.v2=new TBVinyleDeuxDisques(SR,this.tamLen2||Math.round(SR*2));this.tw=0;this.tpa=null;this.pw=0;this.tamRun2=0;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
  // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
  // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
@@ -997,7 +1151,84 @@ class TBDeck extends AudioWorkletProcessor{
   const a=Math.abs(m);if(a<.03){this.still++;return m;}
   if(this.ist&&this.still>SR*.15&&m>0)this.obs=Math.round(SR*.015);
   this.still=0;if(a>.85&&a<1.2)this.lr+=2e-5*(a-this.lr);return m;}
- process(ins,outs){const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
+ // ================= [TAMBOUR VINYLE · GRAPHE] nouveau moteur A/B =================
+ // Uniquement quand le fil principal a posé tam2=1. L'ancien moteur (tam2=0) reste
+ // intact pour la compatibilité des essais ; l'application utilise toujours tam2.
+ // Le disque A est lu et dessiné, B enregistre le séquenceur en arrière-plan.
+ // La position d'écriture est indexée sur la phase du motif : l'index 0 d'un
+ // disque est le début du cycle, ce qui permet au fantôme du graphe de s'y
+ // superposer exactement. Aucun SLIP, aucun tlag : la tête garde son décalage.
+ processTam2(ins,outs,N){
+  const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]),P=this.v2;
+  if(!P)return;
+  const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL;
+  const kx=1-Math.exp(-1/(SR*.002)),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),kv=1-Math.exp(-1/(SR*.25)),w=2*Math.PI*this.f0/SR;
+  const xg=(currentTime-this.xt)<(this.xoff!=null?.5:.2)?this.xv:0;
+  // Phase du motif au début de ce bloc → index d'écriture dans le disque cible.
+  let ph=P.phOk?P.phaseAt(currentTime):null,A=P.a,tg=P.plein(A)?P.b:A;
+  let idx=ph==null?0:Math.round(ph*SR)%tg.len;if(idx<0)idx+=tg.len;
+  if(A.r==null&&ph!=null)A.r=idx;
+  P.capture(at,bt,N,idx,!!this.tamRun2&&ph!=null,!!A.main);
+  this.tw+=N;
+  // [DVS·POSITION] position cumulée du décodeur (pour le diagnostic d'ancrage).
+  let xpStep=0,xpOk=false;
+  if(vext){const xx=this.xoff==null?1:currentTime-(this.xhs+this.xoff);if(this.xoff!=null&&xx>=-1e-4&&xx<.5){this.pw=(this.xpos+this.xv*xx)*SR;xpStep=this.xv*SR/this.xsr;xpOk=this.xlock===1;}else{this.pw=this.xpos*SR;xpOk=false;}}
+  else if(vin)xpOk=true;
+  // Échange A/B : B est plein, la main est levée, la tête de A vient de repasser
+  // au début de sa boucle en avançant. Le fondu de 12 ms est géré plus bas.
+  {const A0=P.a,B0=P.b;if(!P.fade&&A0.r!=null&&A0.r>=A0.len&&P.plein(A0)&&P.plein(B0)&&!A0.main){const over=((A0.r%A0.len)+A0.len)%A0.len;if(over<N*2)P.echange(over/A0.len);}}
+  let vspOut=0;
+  for(let j=0;j<N;j++){
+   let pws=0;
+   if(vext){this.tc+=kx*(xg-this.tc);this.hz=this.xhz;this.lev=this.xlev;this.q=this.xq;pws=xpStep;}
+   else if(vin){let l=iL[j],r=iR[j];this.hl+=kh*(l-this.hl);this.hr+=kh*(r-this.hr);l-=this.hl;r-=this.hr;
+    this.el+=ke*(l*l-this.el);this.er+=ke*(r*r-this.er);this.xc+=ke*(l*r-this.xc);const e=this.el+this.er;this.ref=Math.max(e,this.ref+(e-this.ref)*kr);
+    const phv=Math.atan2(l/Math.sqrt(this.el+1e-12),r/Math.sqrt(this.er+1e-12));let dd=phv-this.ph;if(dd>Math.PI)dd-=2*Math.PI;else if(dd<-Math.PI)dd+=2*Math.PI;this.ph=phv;
+    const cr=Math.abs(this.xc)/Math.sqrt(this.el*this.er+1e-24),bl=Math.min(this.el,this.er)/(Math.max(this.el,this.er)+1e-24);
+    this.qs+=ke*((cr<.5&&bl>.1?1:0)-this.qs);const stereo=this.qs>.5;
+    const x=this.el>=this.er?l:r,a=.25*Math.sqrt(Math.max(this.el,this.er));this.ix++;if(x<-a)this.arm=1;
+    if(this.arm&&this.zs<=0&&x>0){const t=this.ix-1+this.zs/(this.zs-x),per=t-this.zt;this.zt=t;this.arm=0;
+     if(per>1.5){const ok=this.zp>0&&Math.abs(per-this.zp)<.2*this.zp,f=SR/per;this.zp=per;if(ok)this.mv=f<3*this.f0&&f>.05*this.f0?f/this.f0:0;}}
+    if(this.ix-this.zt>SR/(.05*this.f0)){this.mv=0;this.zp=0;}this.zs=x;
+    if(this.hold>0)this.hold--;
+    const on=!this.hold&&e>this.ref*3e-4&&e>2e-6,v=stereo?dd/w*this.dir:this.mv,f=stereo?dd*SR/(2*Math.PI):this.mv*this.f0;
+    if(on)pws=v;
+    this.tc+=kt*((on?v:0)-this.tc);this.hz+=ke*((on?f:0)-this.hz);this.lev=e;this.q=on?(stereo?2:this.mv?1:0):0;
+   }else{this.mot=0;this.tc=0;this.q=0;this.hz=0;this.lev=0;}
+   const okVit=vext?xpOk:(vin&&this.q>0);
+   A=P.a;
+   if(A.r==null||!okVit){A.gw=0;if(A.r!=null)A.avance=A.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
+   vspOut=this.tc;
+   // Main sur le disque : même détection que l'ancien moteur (lent ou repos) ;
+   // sans SLIP, le relâchement ne fait que rendre la main à la tête, au point exact.
+   A.vlent+=(this.tc-A.vlent)*kv;if(!A.pret&&Math.abs(this.tc-1)<.06)A.pret=1;
+   let mnt=A.main;
+   if(!mnt){if(A.pret&&(Math.abs(this.tc-1)>.16||(Math.abs(this.tc-1)>.045&&Math.abs(this.tc-A.vlent)>.08))){mnt=1;A.repos=0;}}
+   else if(Math.abs(this.tc-1)<.06){if(++A.repos>=Math.round(SR*.010)){mnt=0;A.repos=0;}}else A.repos=0;
+   if(mnt!==A.main)A.main=mnt;
+   A.gw=Math.min(1,Math.abs(this.tc)*40);
+   const L=A.len;let x=A.r,i=Math.floor(x),f=x-i,a=((i%L)+L)%L,b=a+1;if(b>=L)b=0;
+   let y0=A.dL[a]+(A.dL[b]-A.dL[a])*f,y1=A.dR[a]+(A.dR[b]-A.dR[a])*f;
+   if(P.fade){const F=P.fade,V=F.vieux,VL=V.len,xo=F.r,io=Math.floor(xo),fo=xo-io,ao=((io%VL)+VL)%VL,bo=ao+1;if(bo>=VL)bo=0;
+    const z0=V.dL[ao]+(V.dL[bo]-V.dL[ao])*fo,z1=V.dR[ao]+(V.dR[bo]-V.dR[ao])*fo;
+    const u=F.t/F.n,wo=u*u*(3-2*u);y0=y0*(1-wo)+z0*wo;y1=y1*(1-wo)+z1*wo;
+    F.r+=this.tc;if(++F.t>=F.n)P.finEchange();
+   }
+   const gw=A.gw;oL[j]=y0*gw*this.vol;oR[j]=y1*gw*this.vol;
+   A.r+=this.tc;A.avance=A.r-this.pw;A.ancre=A.r-this.pw;this.pw+=pws;this.sp=this.tc*this.corr;
+  }
+  // Message de position à l'écran, toutes les 8 tranches (≈21 ms à 48 kHz), avec
+  // les crêtes modifiées depuis le message précédent ou un instantané après échange.
+  if(++this.k>=8){this.k=0;A=P.a;
+   const vr=A.r==null?0:(((A.r%A.len)+A.len)%A.len)/A.len;
+   this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC,tam:1,tclip:0,v2:1,vl:A.len,vr,vsp:vspOut,vv:P.ver,vmain:A.main?1:0});
+   if(P.snap){P.snap=0;this.port.postMessage({y:'vcr',v:P.ver,len:A.len,bps:P.bps,cols:A.cols,plein:P.plein(A)?1:0,lo:A.cLo.slice(0,A.cols),mi:A.cMi.slice(0,A.cols),hi:A.cHi.slice(0,A.cols)});P.dirty.length=0;}
+   else if(P.dirty.length){const d=P.dirty.slice(),n=d.length,lo=new Float32Array(n),mi=new Float32Array(n),hi=new Float32Array(n),ix=new Int32Array(n);
+    for(let q=0;q<n;q++){const c=d[q];ix[q]=c;lo[q]=A.cLo[c];mi[q]=A.cMi[c];hi[q]=A.cHi[c];}
+    P.dirty.length=0;this.port.postMessage({y:'vcu',v:P.ver,idx:ix,lo,mi,hi});}
+  }
+ }
+ process(ins,outs){if(this.tam&&this.tam2){this.processTam2(ins,outs,outs[0][0].length);return true;}const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
   // [TAMBOUR VINYLE] entrée 1 = mix TAMBOUR en direct. [DISQUE MAGIQUE] il est recopié dans une boucle d'une mesure ;
   // on n'écrit que si le mix TAMBOUR est audible et qu'aucune main ne retient le disque (la dernière mesure est gardée).
   const IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]);let TW=0;
