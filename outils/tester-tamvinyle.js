@@ -62,9 +62,11 @@ function jouer(total, opt = {}) {
   const inL = new Float32Array(N), inR = new Float32Array(N), outL = new Float32Array(N), outR = new Float32Array(N);
   const sortie = new Float32Array((Math.ceil(total * SR / N) + 2) * N), etats = [];
   let sample = 0, pos = 0, verVue = 0, swap = 0, picR = 0;
+  let actif = 1;
   for (let blk = 0, t = 0; t < total; blk++, t += N / SR) {
     const v = opt.vB ? opt.vB(blk, t) : 1, pv = opt.pvB ? opt.pvB(blk, t) : v;
     wctx.currentTime = t;
+    if (opt.vactif) { const nv = opt.vactif(t) ? 1 : 0; if (nv !== actif) { actif = nv; D.port.onmessage({ data: { y: 'vactif', on: actif } }); } }
     if (blk % 4 === 0) D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (t + 1000) * 1000, sr: SR, epoch: 1 } });
     const nl = opt.tlen ? opt.tlen(t) : len;
     if (nl !== lenEnCours) { len = nl; lenEnCours = nl; D.port.onmessage({ data: { y: 'tlen', n: len } }); }
@@ -166,11 +168,12 @@ function jouer(total, opt = {}) {
 
 /* ============================ 6. variables exposées pour le graphe et le fantôme ============================ */
 {
-  const st = lire('sources/moteur/26-module-dj.js'), ui = lire('interface/ui-dj.js');
+  const st = lire('sources/moteur/26-module-dj.js'), ui = lire('interface/ui-dj.js'), vi = lire('interface/ui-dj-vinyle.js');
   verif('6 · le module DJ demande le nouveau moteur (tam2)', /tam2\s*:\s*1/.test(st), 'tam2:1');
   verif('6 · le module DJ envoie longueur et phase du motif', /y:\s*'tlen'/.test(st) && /y:\s*'tamph'/.test(st), 'tlen + tamph');
   verif('6 · l’interface dessine le disque A et le fantôme', /function laneDisque/.test(ui) && /function marksDisque/.test(ui) && /ghost\(\)\.hits/.test(ui), 'laneDisque + marksDisque');
   verif('6 · plus de réglage SLIP/TLAG à l’écran', !/AVANCE DIRECT \(TLAG\)/.test(ui) && !/SLIP · RETOUR AU TEMPS/.test(ui), 'absent');
+  verif('6 · sélecteur VINYLE → A | B dans la colonne centrale', /DJVINYLE\.selecteur\(TB, UI, AB\)/.test(ui) && /vsel\.el/.test(ui) && /function selecteur/.test(vi), 'A/B');
 }
 
 /* ============================ 7. gigue de l'horloge de phase (vrai PC) ============================ */
@@ -185,6 +188,49 @@ function jouer(total, opt = {}) {
   verif('7 · phase tramée : le disque B est plein après échange', R.D.v2.plein(R.D.v2.a), R.D.v2.a.vus + '/' + R.D.v2.a.cols);
   const vcr = R.recus.filter((m) => m.y === 'vcr');
   verif('7 · phase tramée : l’instantané d’échange annonce un disque plein', vcr.length >= 2 && vcr[vcr.length - 1].plein === 1, vcr.length);
+}
+
+/* ============================ 8. prise en main A/B : la platine libre tourne seule ============================ */
+{
+  // À 2,5 s la main arrête le vinyle ; à 3,0 s on passe la platine en LIBRE, pendant que le vinyle est
+  // toujours « tenu » (vitesse 0) ; à 4,2 s on la reprend en main alors que le vinyle est toujours arrêté.
+  const R = jouer(5.8, { vB: (b, t) => (t >= 2.5 && t < 5 ? 0 : 1), vactif: (t) => !(t >= 3.0 && t < 4.2) });
+  const E = (t) => R.etats[Math.round(t * SR / N)];
+  const a = E(2.7), b = E(3.0);                       // active, main sur le disque : la tête est arrêtée
+  verif('8 · platine ACTIVE pendant le scratch : la tête ne bouge pas', Math.abs(b.r - a.r) < 50, (b.r - a.r).toFixed(2));
+  const c = E(4.1), d = E(4.2);                       // libre : elle tourne à sa vitesse stable malgré tc=0
+  verif('8 · platine LIBRE : elle reprend sa vitesse normale pendant que le vinyle reste à 0', (d.r - c.r) > 0.9 * SR * 0.1, (d.r - c.r).toFixed(0));
+  const e = E(4.5), f = E(4.9);                       // réactivée avec le vinyle toujours arrêté : elle s'arrête
+  verif('8 · reprise en main avec vinyle arrêté : la nouvelle platine active s’arrête', Math.abs(f.r - e.r) < 30, (f.r - e.r).toFixed(2));
+  let pk = 0; for (let i = Math.round(3.2 * SR); i < Math.round(4.1 * SR); i++) pk = Math.max(pk, Math.abs(R.sortie[i]));
+  verif('8 · platine libre : le son sort toujours (elle ne suit pas le silence du timecode)', pk > 0.05, pk.toFixed(3));
+}
+
+/* ============================ 9. source VINYLE classique : libre = mode interne ============================ */
+{
+  const D = new TBDeck(), recus = [];
+  D.port.postMessage = (m) => recus.push(m);
+  D.port.onmessage({ data: { y: 'set', o: { src: 1, tam: 0, tam2: 0, f0: 1000, dir: 1, corr: 1, ist: 1, istp: 1, stretch: 0, play: 1, rate: 1 } } });
+  const n = SR * 8, L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) L[i] = R[i] = 0.2 * Math.sin(2 * Math.PI * 220 * i / SR);
+  D.port.onmessage({ data: { y: 'load', L, R, sr: SR } });
+  const inL = new Float32Array(N), outL = new Float32Array(N), outR = new Float32Array(N), etats = [];
+  const total = 4.1; let pos = 0, actif = 1;
+  for (let blk = 0, t = 0; t < total; blk++, t += N / SR) {
+    const v = t >= 1.5 && t < 3.8 ? 0 : 1;
+    wctx.currentTime = t;
+    if (t >= 2.0 && actif) { actif = 0; D.port.onmessage({ data: { y: 'vactif', on: 0 } }); }
+    if (t >= 3.0 && !actif) { actif = 1; D.port.onmessage({ data: { y: 'vactif', on: 1 } }); }
+    if (blk % 4 === 0) D.port.onmessage({ data: { y: 'ext', on: 1, v, q: 2, hz: 440, lev: 0.1, position: pos, hostTime: (t + 1000) * 1000, sr: SR, epoch: 1 } });
+    D.process([[inL, inL], null], [[outL, outR]]);
+    etats.push({ t, pos: D.pos, sp: D.sp }); pos += v * N / SR;
+  }
+  const E = (t) => etats[Math.round(t * SR / N)];
+  const p1 = E(1.8), p2 = E(2.0), p3 = E(2.1), p4 = E(2.9), p5 = E(3.2), p6 = E(3.8);
+  verif('9 · VINYLE classique ACTIVE, vinyle arrêté : la lecture s’arrête', Math.abs(p2.pos - p1.pos) < 80, (p2.pos - p1.pos).toFixed(2));
+  verif('9 · VINYLE classique LIBRE : la lecture continue seule malgré tc=0', (p4.pos - p3.pos) > 0.9 * SR * 0.8, (p4.pos - p3.pos).toFixed(0));
+  verif('9 · VINYLE classique reprise en main, vinyle arrêté : la lecture s’arrête', Math.abs(p6.pos - p5.pos) < 80, (p6.pos - p5.pos).toFixed(2));
+  verif('9 · VINYLE classique libre : le son sort toujours', Math.abs(outL[32]) > 0.01 || Math.abs(outR[32]) > 0.01, outL[32].toFixed(3));
 }
 
 console.log((echecs ? '✗ ' : '✓ ') + total + ' vérifications, ' + echecs + ' échec(s)');

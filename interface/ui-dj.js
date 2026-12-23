@@ -746,11 +746,11 @@ const DJUI = (() => {
       mfAsk = Date.now(); toast('MIXFADER : ' + (mfS ? MFT[mfS] || mfS.toUpperCase() : 'RECHERCHE…'));
       if (mfS !== 'connecte') { mfS = ''; mfGo(); }
     } });
-    const inK = key(96, 40, 'k_sel', 'k_sel_on', 'ENTRÉE', { aria: 'Entrée audio et timecode' });
+    const inK = key(96, 40, 'k_sel', 'k_sel_on', 'ENTRÉE', { aria: 'Entrée audio et timecode' }); const vsel = DJVINYLE.selecteur(TB, UI, AB);
     press(inK, { tap: () => inputPop(inK) });
     const mid = h('div', { class: 'dj-mid kb-scr' }, h('div', { class: 'kb-t' }, 'MAÎTRE · SYNC'), folOwner, folBox,
       h('div', { class: 'kb-t' }, 'CROSSFADER'), xf, cv, h('div', { class: 'dj-xfk2' }, hamK, mfK),
-      h('div', { class: 'dj-lnrow' }, h('span', { class: 'kb-t' }, 'LANCEMENT'), lnBox), inK, routeAvis, h('div', { class: 'rglass' }));
+      h('div', { class: 'dj-lnrow' }, h('span', { class: 'kb-t' }, 'LANCEMENT'), lnBox), inK, vsel.el, routeAvis, h('div', { class: 'rglass' }));
     const el = h('section', { class: 'scr dj hidden' }, wbox, h('div', { class: 'dj-row' }, A.el, mid, B.el));
     let cSig = '';
     return {
@@ -758,7 +758,7 @@ const DJUI = (() => {
       frame() {
         routeTic();   // [DVS · SORTIE] relit le routage natif toutes les ~1,2 s (entrée USB → iPad ou platine)
         { const a = routeBandeau(); if (routeAvis.textContent !== a) routeAvis.textContent = a; }
-        wv.draw(); A.sync(); B.sync();
+        wv.draw(); A.sync(); B.sync(); vsel.sync();
         const s = TB.dj.followed + '|' + TB.dj.inputOn + '|' + TB.dj.hamster + '|' + TB.dj.launch + '|' + (TB.sync ? TB.sync.owner : '') + '|' + TB.dj.masterRun() + '|' + TB.dj.deck(0).sync + '|' + TB.dj.deck(1).sync;
         if (s !== cSig) {
           cSig = s;

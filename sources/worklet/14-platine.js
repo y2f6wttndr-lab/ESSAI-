@@ -15,6 +15,9 @@ class TBDeck extends AudioWorkletProcessor{
   this.tlagMs=120;this.pw=0;this.tpa=null;this.xpos=0;this.xoff=null;this.xhs=0;this.xarr=0;this.xsr=48000;this.xepoch=0;this.xlock=0;this.xhead=0;this.tcorr=0;
   // [DISQUE MAGIQUE] disque virtuel d'une mesure, slip (retour au temps), recalage demandé par le décodeur natif.
   this.disque=null;this.slip=0;this.dRecal=0;
+  // [VINYLE · PRISE EN MAIN A/B] une seule platine suit le timecode ; l'autre tourne seule à
+  // la dernière vitesse de jeu stable (this.lr), avec un fondu de vitesse de 10 ms.
+  this.vinyleActif=1;this.vlibre=1;this.vlibreCur=1;this.vbase=1;
   // [TAMBOUR VINYLE · GRAPHE] paire A/B indexée sur le temps du motif (tam2=1) ; tamLen2 est la longueur demandée par le fil principal.
   this.tam2=0;this.v2=null;this.tamLen2=0;this.tamRun2=0;
   // [RESTAURATION VINYLE] chaîne qualité pour la source VINYLE (morceau chargé), sans effet sur TAMBOUR VINYLE.
@@ -31,6 +34,11 @@ class TBDeck extends AudioWorkletProcessor{
    // [TAMBOUR VINYLE · GRAPHE] longueur du motif en échantillons et phase du motif (horodatée à l'heure audio).
    else if(m.y==='tlen'){this.tamLen2=Math.max(128,Math.min(Math.round(SR*16),Math.round(+m.n||0)));if(this.v2)this.v2.setLen(this.tamLen2);}
    else if(m.y==='tamph'){this.tamRun2=m.run?1:0;if(this.v2)this.v2.setPhase(m.p,m.at);}
+   // [VINYLE · PRISE EN MAIN A/B] active = suit le timecode ; libre = tourne seule, décodeur toujours allumé.
+   else if(m.y==='vactif'){const av=this.vinyleActif;this.vinyleActif=m.on?1:0;
+    if(av&&!this.vinyleActif){this.vlibre=clamp(this.lr||1,.1,4);this.vlibreCur=this.vbase;}
+    if(!av&&this.vinyleActif&&this.v2){const A=this.v2.a;A.main=0;A.pret=0;A.vlent=this.lr||1;}
+   }
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
    else if(m.y==='slip'){                                                      // retour au temps après un scratch (SLIP)
     const av=this.slip;this.slip=m.on?1:0;
@@ -78,6 +86,8 @@ class TBDeck extends AudioWorkletProcessor{
    this.disque=new TBDisqueMagique(SR);this.dRecal=0;}
   // [TAMBOUR VINYLE · GRAPHE] deux disques A/B préalloués (16 s max), crêtes et phase du motif.
   tInit2(){this.v2=new TBVinyleDeuxDisques(SR,this.tamLen2||Math.round(SR*2));this.tw=0;this.tpa=null;this.pw=0;this.tamRun2=0;}
+  // vitesse libre : fondu de 10 ms vers la dernière vitesse de jeu stable (sans suivre une main sur le vinyle)
+  vLibreTick(){this.vlibreCur+=(this.vlibre-this.vlibreCur)*(1-Math.exp(-1/(SR*.010)));return this.vlibreCur;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
  // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
  // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
@@ -86,7 +96,8 @@ class TBDeck extends AudioWorkletProcessor{
  // ralentirait avec lui. Dès que la vitesse retombe sous 82 % de la vitesse de jeu (lr) — au-delà d'un réglage de pitch ±16 % —
  // c'est un arrêt : le son se coupe en 4 ms (fondu, aucun clic) et reste muet jusqu'à l'arrêt complet du plateau. Une main qui
  // reprend le disque (marche arrière) ou le remet à sa vitesse relâche l'arrêt tout de suite.
- istep(m){
+  istep(m){
+  if(!this.vinyleActif)return m;
   if(this.sbo){// arrêt tenu : muet jusqu'à l'arrêt complet du plateau (ou une main qui le reprend)
    if(Math.abs(m)<1e-4||m<0||m>.82*this.lr)this.sbo=0;
    else{this.still=0;this.pm=m;if(this.sf>0){this.sf--;return m*(this.sf/this.sf0);}return 0;}}
@@ -144,27 +155,33 @@ class TBDeck extends AudioWorkletProcessor{
     if(on)pws=v;
     this.tc+=kt*((on?v:0)-this.tc);this.hz+=ke*((on?f:0)-this.hz);this.lev=e;this.q=on?(stereo?2:this.mv?1:0):0;
    }else{this.mot=0;this.tc=0;this.q=0;this.hz=0;this.lev=0;}
-   const okVit=vext?xpOk:(vin&&this.q>0);
+   const okVit=this.vinyleActif?(vext?xpOk:(vin&&this.q>0)):true;
    A=P.a;
-   if(A.r==null||!okVit){A.gw=0;if(A.r!=null)A.avance=A.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
-   vspOut=this.tc;
-   // Main sur le disque : même détection que l'ancien moteur (lent ou repos) ;
-   // sans SLIP, le relâchement ne fait que rendre la main à la tête, au point exact.
-   A.vlent+=(this.tc-A.vlent)*kv;if(!A.pret&&Math.abs(this.tc-1)<.06)A.pret=1;
-   let mnt=A.main;
-   if(!mnt){if(A.pret&&(Math.abs(this.tc-1)>.16||(Math.abs(this.tc-1)>.045&&Math.abs(this.tc-A.vlent)>.08))){mnt=1;A.repos=0;}}
-   else if(Math.abs(this.tc-1)<.06){if(++A.repos>=Math.round(SR*.010)){mnt=0;A.repos=0;}}else A.repos=0;
-   if(mnt!==A.main)A.main=mnt;
-   A.gw=Math.min(1,Math.abs(this.tc)*40);
+   if(A.r==null||(this.vinyleActif&&!okVit)){A.gw=0;if(A.r!=null)A.avance=A.r-this.tw;this.sp=0;this.pw+=pws;oL[j]=0;oR[j]=0;continue;}
+   // [VINYLE · PRISE EN MAIN A/B] la platine libre avance à sa vitesse stable, pas au timecode
+   // de la platine active ; son décodeur continue de recevoir ext pour reprendre la main sans délai.
+   let vits;
+   if(this.vinyleActif){
+    vits=this.tc;if(Math.abs(vits)>.85&&Math.abs(vits)<1.2)this.lr+=2e-5*(Math.abs(vits)-this.lr);this.vbase=vits;
+    // Main sur le disque : même détection que l'ancien moteur (lent ou repos) ;
+    // sans SLIP, le relâchement ne fait que rendre la main à la tête, au point exact.
+    A.vlent+=(this.tc-A.vlent)*kv;if(!A.pret&&Math.abs(this.tc-1)<.06)A.pret=1;
+    let mnt=A.main;
+    if(!mnt){if(A.pret&&(Math.abs(this.tc-1)>.16||(Math.abs(this.tc-1)>.045&&Math.abs(this.tc-A.vlent)>.08))){mnt=1;A.repos=0;}}
+    else if(Math.abs(this.tc-1)<.06){if(++A.repos>=Math.round(SR*.010)){mnt=0;A.repos=0;}}else A.repos=0;
+    if(mnt!==A.main)A.main=mnt;
+   }else{vits=this.vLibreTick();A.main=0;A.repos=0;}
+   vspOut=vits;
+   A.gw=Math.min(1,Math.abs(vits)*40);
    const L=A.len;let x=A.r,i=Math.floor(x),f=x-i,a=((i%L)+L)%L,b=a+1;if(b>=L)b=0;
    let y0=A.dL[a]+(A.dL[b]-A.dL[a])*f,y1=A.dR[a]+(A.dR[b]-A.dR[a])*f;
    if(P.fade){const F=P.fade,V=F.vieux,VL=V.len,xo=F.r,io=Math.floor(xo),fo=xo-io,ao=((io%VL)+VL)%VL,bo=ao+1;if(bo>=VL)bo=0;
     const z0=V.dL[ao]+(V.dL[bo]-V.dL[ao])*fo,z1=V.dR[ao]+(V.dR[bo]-V.dR[ao])*fo;
     const u=F.t/F.n,wo=u*u*(3-2*u);y0=y0*(1-wo)+z0*wo;y1=y1*(1-wo)+z1*wo;
-    F.r+=this.tc;if(++F.t>=F.n)P.finEchange();
+    F.r+=vits;if(++F.t>=F.n)P.finEchange();
    }
    const gw=A.gw;oL[j]=y0*gw*this.vol;oR[j]=y1*gw*this.vol;
-   A.r+=this.tc;A.avance=A.r-this.pw;A.ancre=A.r-this.pw;this.pw+=pws;this.sp=this.tc*this.corr;
+   A.r+=vits;A.avance=A.r-this.pw;A.ancre=A.r-this.pw;this.pw+=pws;this.sp=vits*this.corr;
   }
   // Message de position à l'écran, toutes les 8 tranches (≈21 ms à 48 kHz), avec
   // les crêtes modifiées depuis le message précédent ou un instantané après échange.
@@ -245,6 +262,8 @@ class TBDeck extends AudioWorkletProcessor{
    // [TAMBOUR VINYLE] vitesse brute du sillon (sans lissage « démarrage/arrêt instantané » des morceaux) : un ralenti à 50 %
    // reste audible, et le plateau qui s'arrête ralentit naturellement jusqu'au silence.
    if(this.tam)sp=this.tc*this.corr;
+   // [VINYLE · PRISE EN MAIN A/B] source VINYLE (morceau chargé) libre : elle continue seule à sa vitesse stable.
+   if(this.src===1&&!this.tam){if(this.vinyleActif)this.vbase=sp/(this.corr||1);else sp=this.vLibreTick()*this.corr;}
    // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
    sp*=pMul;
     // [DISQUE MAGIQUE] la tête avance à la vitesse LISSÉE du décodeur (tc), pas au pas brut du timecode : la position

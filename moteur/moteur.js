@@ -1419,7 +1419,8 @@ const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-
  // [RESTAURATION VINYLE] preset 0 NON / 1 DOUX / 2 STANDARD / 3 FORT · riaa = inverse RIAA pour une prise phono brute.
  // [TIMECODE PAR MIDI] netExt = le timecode décodé sur une autre instance arrive par MIDI (voir DJ.netExt) :
  // aucune entrée audio locale n'est ouverte, les platines VINYLE / TAMBOUR VINYLE reçoivent les événements ext.
- tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0,netExt:0};
+ // [VINYLE · PRISE EN MAIN A/B] une seule platine suit le timecode (0 = A, 1 = B) ; l'autre tourne libre.
+ tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0,netExt:0,vinyleActif:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -1492,6 +1493,7 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
    nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,tam2:1,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
+   nd.port.postMessage({y:'vactif',on:k===DJ.vinyleActif?1:0});
   djGridSend(k);djSyncSend(k);postClkDj();djVinylSend(k);
   if(DJ.inp)djWire(k);if(D.src===4)djTamIn(k);djXf();
  if(!DJ.timer)DJ.timer=setInterval(djTick,25);
@@ -1617,7 +1619,9 @@ function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,4);const was=D.src;if(s>=3)DJ.
  if(!D.node)djNode(k);
  if(s===4)djTamIn(k);
  if(D.sync&&D.bpm){const M=djMatch(D);D.syncM=M.mult;if(s===1)D.corr=M.ratio;else D.corr=1;}else D.corr=1;
- djSend(k,{src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,play:D.play,rate:djRate(k),corr:D.corr});djGridSend(k);djSyncSend(k);djXf();djFzMute();emit({type:'dj',k});djAuto();}
+ djSend(k,{src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,play:D.play,rate:djRate(k),corr:D.corr});djGridSend(k);djSyncSend(k);djXf();djFzMute();
+ if(s===1||s===4)djVinyleDeck(k);      // [VINYLE · PRISE EN MAIN A/B] choisir VINYLE / TAMBOUR VINYLE sur une platine la prend en main
+ emit({type:'dj',k});djAuto();}
 function djHam(on){DJ.ham=on==null?(DJ.ham?0:1):(on?1:0);djXf();emit({type:'dj'});}
 function djPitch(k,p){const D=DJ.d[k];D.pitch=clamp(p,-DJ.range,DJ.range);djSend(k,{rate:djRate(k)});}
 // [TIME STRETCH] 0 = PITCH (vitesse = hauteur, comportement d'origine) · 1 = HAUTEUR CONSERVÉE (granulaire dans tb-deck)
@@ -1849,6 +1853,10 @@ function djInstant(on){DJ.inst=on?1:0;for(let k=0;k<2;k++)djSend(k,{ist:DJ.inst}
 // arrêt instantané du vinyle (voir istep, tb-deck) : allumé par défaut
 function djInstantStop(on){DJ.istp=on?1:0;for(let k=0;k<2;k++)djSend(k,{istp:DJ.istp});emit({type:'dj'});}
 function djNative(pv){DJ.nat=pv||null;}
+// [VINYLE · PRISE EN MAIN A/B] une seule platine suit le timecode ; l'autre continue à sa vitesse stable.
+function djVinyleDeck(k){k=k|0;if(k!==0&&k!==1)return DJ.vinyleActif;const av=DJ.vinyleActif;DJ.vinyleActif=k;
+ for(let i=0;i<2;i++){const D=DJ.d[i];if(D.node)D.node.port.postMessage({y:'vactif',on:i===k?1:0});}
+ if(av!==k)emit({type:'dj'});return k;}
 function djExtSend(m){DJ.d.forEach(D=>{if(D.node)D.node.port.postMessage(m);});}
 // [TIMECODE PAR MIDI] la réception réseau remplace l'entrée audio locale : on referme l'entrée native en cours si besoin.
 function djSetNetExt(on){on=on?1:0;if(DJ.netExt===on)return;DJ.netExt=on;
@@ -2293,6 +2301,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn||!!DJ.netExt},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,get instantStop(){return DJ.istp==null?1:DJ.istp},setInstantStop:djInstantStop,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||(DJ.netExt?'TIMECODE PAR MIDI':"")},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch||(DJ.netExt?2:0)},
   // [TIMECODE PAR MIDI] recevoir le timecode d'une autre instance (iPad mini via passerelle) au lieu de l'entrée audio locale
   setNetExt:djSetNetExt,get netExt(){return !!DJ.netExt},
+  // [VINYLE · PRISE EN MAIN A/B] platine qui suit le timecode (0 = A, 1 = B) ; l'autre continue seule
+  get vinyleDeck(){return DJ.vinyleActif|0},setVinyleDeck:djVinyleDeck,
   // [DVS] tlag réglable (ms) · gain de crossfader par platine (explications du silence dans l'interface) · session native (autorité)
   get tlag(){return DJ.tlagMs||120},setTlag:djTlag,get slip(){return !!DJ.slip},setSlip:djSlip,get vinylPreset(){return DJ.vinylPreset|0},get vinylRiaa(){return !!DJ.vinylRiaa},setVinylRestore:djVinylRestore,xfGain:djXfGain,tamGain:djTamGain,get nativeSession(){return !!DJ.tcNat},
   freeze:{arm:djFzArm,start:djFzStart,pad:djFzPad,stop:djFzStop,clear:djFzClear,state:k=>DJ.d[k].fz,get mute(){return SEQ_FREEZE_MUTE},get ticks(){return trk.map(r=>r.tick)},get bus(){return DJFZ_BUSMASK},get cuts(){return DJFZ_CUT.map(x=>!!x)}},

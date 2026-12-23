@@ -55,5 +55,15 @@ const DJVINYLE = (() => {
     let p = (d.vr || 0) + (d.vsp || 0) * dt * (TB.ctx ? TB.ctx.sampleRate : 48000) / d.vlong;
     return p - Math.floor(p);
   }
-  return { ghost, disquePos };
+  // [VINYLE · PRISE EN MAIN A/B] bouton de la colonne centrale : une seule platine suit le timecode.
+  function selecteur(TB, UI, AB) {
+    const bs = [0, 1].map((k) => UI.pbtn(AB[k], () => { if (TB.dj.setVinyleDeck) TB.dj.setVinyleDeck(k); sync(); UI.toast('VINYLE · PLATINE ' + AB[k] + ' EN PRISE EN MAIN'); }, ''));
+    const el = UI.h('div', { class: 'pop-row dj-vsel', style: 'gap:6px;align-items:center' }, UI.h('span', { class: 'pop-s' }, 'VINYLE →'), ...bs);
+    function sync() {
+      const a = TB.dj.vinyleDeck | 0;
+      bs.forEach((b, k) => { b.classList.toggle('on', a === k); b.setAttribute('aria-pressed', a === k ? 'true' : 'false'); b.setAttribute('aria-label', 'Prise en main vinyle platine ' + AB[k]); });
+    }
+    sync(); return { el, sync };
+  }
+  return { ghost, disquePos, selecteur };
 })();
