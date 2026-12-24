@@ -259,6 +259,7 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(debutTc > 0 && tcCorps.length > 0, 'tcOpen doit exister');
  assert.ok(tcCorps.includes('func entreeUsbActive()') && tcCorps.includes('RunLoop.current.run'), 'tcOpen doit attendre la route réelle USB avant de créer AVAudioEngine');
  assert.ok(tcCorps.includes('ENTRÉE USB NON SÉLECTIONNÉE') && tcCorps.includes('LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE'), 'jamais de repli silencieux sur le micro de l’iPad');
+ assert.ok(tcCorps.includes('av.mode != .measurement') && tcCorps.includes('mode: .measurement'), 'tcOpen doit imposer le mode measurement (sinon le micro intégré reste l’entrée)');
 }
 // N. [DISQUE MAGIQUE · SLIP] interrupteur global TAMBOUR VINYLE : API, message worklet et état par défaut
 {

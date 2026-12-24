@@ -1259,17 +1259,17 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
-        // [DVS · SESSION] RETOUR À L'ÉTAT QUI MARCHAIT (archive « TAMBOUR vinyle natif », 5 déc.) : la page vient de poser
-        // navigator.audioSession.type = « play-and-record » juste avant tcStart. Si la catégorie est déjà playAndRecord,
-        // on ne la repose PAS en .measurement : ce setCategory par-dessus la session WebKit interrompt son contexte audio
-        // et plus aucun son ne sort de l'iPad (le timecode continue d'arriver). On ne corrige que si elle n'est pas posée.
-        if av.category != .playAndRecord || av.mode == .voiceChat || av.mode == .videoChat {
+        // [DVS · ENTRÉE USB] Mode measurement TOUJOURS imposé, même si WebKit a déjà posé playAndRecord : en mode
+        // .default, iPadOS garde le micro intégré comme entrée réelle malgré setPreferredInput(USB) quand aucun
+        // casque n'est branché. Le contexte Web Audio est relancé par le guetteur statechange de djOpen.
+        if av.category != .playAndRecord || av.mode != .measurement {
             try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
         }
         // [DVS · TAMPON] le tampon du vinyle vient du réglage 5 / 10 / 20 ms (défaut 10) : plus de 5 ms forcés pour toute la session.
         try? av.setPreferredSampleRate(48000)
         try? av.setPreferredIOBufferDuration(dvsBuffer)
         try av.setActive(true)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))   // laisse iOS appliquer catégorie + mode avant le choix de l'entrée
         guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else {
             throw NSError(domain: "TAMBOUR", code: 1, userInfo: [NSLocalizedDescriptionKey: "PLATINE USB NON TROUVÉE"])
         }
