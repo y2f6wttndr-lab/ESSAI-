@@ -16,6 +16,7 @@ const suites = [
   ['socle', ['outils/tester-socle.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
   ['DVS (position, tampon, session)', ['outils/tester-dvs.js']],
+  ['latence DVS (horodatage capture → JS → worklet → bloc)', ['outils/tester-latence-dvs.js']],
   ['DVS branchement (question OUI/NON, VINYLE, Chrome)', ['outils/tester-dvs-branchement.js']],
   ['disque virtuel (scratch temps réel)', ['outils/tester-disque.js']],
   ['TAMBOUR VINYLE · graphe, disques A/B et crêtes', ['outils/tester-tamvinyle.js']],

@@ -1744,6 +1744,11 @@ class TBDeck extends AudioWorkletProcessor{
   this.tam2=0;this.v2=null;this.tamLen2=0;this.tamRun2=0;
   // [RESTAURATION VINYLE] chaîne qualité pour la source VINYLE (morceau chargé), sans effet sur TAMBOUR VINYLE.
   this.vf=new TBVinyleFx(SR);this._vsrc=-1;
+  // [LATENCE DVS] horodatage de la chaîne timecode → audio (mesure seule, aucun effet sur le son).
+  // Pour chaque message 'ext' horodaté : rx = âge à la réception dans le worklet, blk = âge au début du premier
+  // bloc de rendu qui le consomme, att = attente réception → bloc (ms). L'âge est ramené au meilleur trajet
+  // observé (xoff) : c'est un excédent ; la latence absolue se mesure en boucle physique (entrée + sortie).
+  this.lat={cap:2048,n:0,i:0,rx:new Float32Array(2048),blk:new Float32Array(2048),att:new Float32Array(2048),tot:0,hs:0,rxT:0,pend:0,pi:-1};
   this.port.onmessage=(e)=>{const m=e.data;
    if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);this.vf.reset();}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
@@ -1772,6 +1777,8 @@ class TBDeck extends AudioWorkletProcessor{
    else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
    else if(m.y==='loop'){this.lp=m.a==null?null:{a:m.a,b:m.b};this.gReset(this.pos);}
    else if(m.y==='tcreset'){this.tcReset();this.phC=0;}                        // tête de lecture réinitialisée : la PLL repart de zéro
+   // [LATENCE DVS] lecture / remise à zéro des anneaux d'horodatage (réponse à la demande du fil principal).
+   else if(m.y==='lat'){if(m.reset)this.latVide();if(m.get!=null){const L=this.lat;this.port.postMessage({y:'lat',id:m.get,n:L.n,tot:L.tot,rx:L.rx.slice(0,L.cap),blk:L.blk.slice(0,L.cap),att:L.att.slice(0,L.cap)});}}
    // [DVS] timecode lu ailleurs (module natif de l'iPad) : ~100 fois par seconde arrivent la VITESSE et la POSITION cumulée
    // du sillon (m.position en secondes, m.hostTime en ms, m.sr, m.epoch). On ne se contente plus de la vitesse : chaque
    // message retardé ou perdu ferait dériver la lecture par rapport au disque.
@@ -1785,10 +1792,15 @@ class TBDeck extends AudioWorkletProcessor{
       // (message le moins retardé) et dérive lentement ; il sert à extrapoler la position entre deux messages.
       const hs=(+m.hostTime||0)*.001,dt=Math.max(0,currentTime-this.xarr);
       if(hs>0){const o=currentTime-hs;if(this.xoff==null||o<this.xoff)this.xoff=o;else this.xoff=Math.min(o,this.xoff+dt*1e-4);this.xhs=hs;}else{this.xoff=null;this.xhs=0;}
+      if(hs>0)this.latRecoit(hs);
      }else{this.xlock=0;this.xhead=0;}
      this.xarr=currentTime;
     }else{this.tc=0;this.xlock=0;this.xhead=0;this.xoff=null;this.tpa=null;if(this.disque){this.disque.r=null;this.disque.rVieux=null;this.disque.fondu=0;}}
    }};}
+ // [LATENCE DVS] anneau des âges (fil audio : aucune allocation, quelques écritures par message).
+ latVide(){const L=this.lat;L.n=0;L.i=0;L.tot=0;L.pend=0;L.pi=-1;}
+ latRecoit(hs){const L=this.lat;if(!(hs>0)||this.xoff==null)return;let a=(currentTime-hs-this.xoff)*1000;if(a<0)a=0;const i=L.i;L.rx[i]=a;L.blk[i]=-1;L.att[i]=-1;L.pi=i;L.i=i+1>=L.cap?0:i+1;if(L.n<L.cap)L.n++;L.tot++;L.hs=hs;L.rxT=currentTime;L.pend=1;}
+ latBloc(){const L=this.lat;if(!L.pend)return;L.pend=0;let a=(currentTime-L.hs-this.xoff)*1000;if(a<0)a=0;let w=(currentTime-L.rxT)*1000;if(w<0)w=0;const i=L.pi;if(i>=0&&i<L.cap){L.blk[i]=a;L.att[i]=w;}}
  // décodeur remis à zéro (entrée branchée, débranchée ou changée) ; ~40 ms sans décoder, le temps que le signal se pose
  tcReset(){this.ph=0;this.tc=0;this.hz=0;this.hl=0;this.hr=0;this.el=1e-6;this.er=1e-6;this.xc=0;this.qs=.5;this.ref=1e-6;this.lev=0;this.q=0;
   this.ix=0;this.zs=0;this.zt=0;this.zp=0;this.arm=0;this.mv=0;this.hold=Math.round(SR*.04);this.ext=0;this.xv=0;this.xt=0;
@@ -1841,6 +1853,7 @@ class TBDeck extends AudioWorkletProcessor{
  // disque est le début du cycle, ce qui permet au fantôme du graphe de s'y
  // superposer exactement. Aucun SLIP, aucun tlag : la tête garde son décalage.
  processTam2(ins,outs,N){
+  this.latBloc();
   const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]),P=this.v2;
   if(!P)return;
   const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL;
@@ -1916,7 +1929,7 @@ class TBDeck extends AudioWorkletProcessor{
     P.dirty.length=0;this.port.postMessage({y:'vcu',v:P.ver,idx:ix,lo,mi,hi});}
   }
  }
- process(ins,outs){if(this.tam&&this.tam2){this.processTam2(ins,outs,outs[0][0].length);return true;}const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
+ process(ins,outs){if(this.tam&&this.tam2){this.processTam2(ins,outs,outs[0][0].length);return true;}this.latBloc();const O=outs[0],oL=O[0],oR=O[1]||O[0],I=ins[0],N=oL.length,L=this.L,R=this.R,n=this.n;
   // [TAMBOUR VINYLE] entrée 1 = mix TAMBOUR en direct. [DISQUE MAGIQUE] il est recopié dans une boucle d'une mesure ;
   // on n'écrit que si le mix TAMBOUR est audible et qu'aucune main ne retient le disque (la dernière mesure est gardée).
   const IT=ins[1],at=IT&&IT[0],bt=IT&&(IT[1]||IT[0]);let TW=0;

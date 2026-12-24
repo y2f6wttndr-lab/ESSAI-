@@ -290,6 +290,48 @@ const DEV = (() => {
     return { secondes: 20, phases, methode: 'motif en lecture, écran allumé 2 s puis coupé 2 s, dix phases' };
   }
 
+  // ---------- [LATENCE DVS] Lot 0 du brief : âges des messages tc, au repos puis en gestes ----------
+  // Mesure seule, aucun effet sur le son. Les horloges natif / JS / audio n'ont pas la même origine : chaque âge
+  // est ramené au meilleur trajet observé (minimum JS depuis le reset, xoff du worklet). La latence absolue capture → sortie se mesure en
+  // boucle physique (même carte, deux canaux), pas ici.
+  const latMs = (x) => (x == null ? '—' : (+x).toFixed(2));
+  const latLigne = (r) => r ? r.n + ' éch. · min ' + latMs(r.min) + ' · méd ' + latMs(r.med) + ' · p95 ' + latMs(r.p95) + ' · p99 ' + latMs(r.p99) + ' · max ' + latMs(r.max) + ' ms' : '—';
+  function resumeLatenceDVS(R) {
+    if (!R) return 'LATENCE DVS : AUCUNE MESURE';
+    if (R.erreur) return 'LATENCE DVS : ' + R.erreur;
+    const l = [];
+    for (const [nom, ph] of [['AU REPOS', R.repos], ['EN GESTES', R.gestes]]) {
+      if (!ph) continue;
+      const w = ph.worklet || {};
+      l.push(nom + ' · ' + ph.duree + ' s · ' + ph.touches + ' toucher(s)');
+      l.push('  JS (réception) : ' + latLigne(ph.js) + (ph.js && ph.js.maxIntervalle != null ? ' · intervalle max ' + latMs(ph.js.maxIntervalle) + ' ms' : ''));
+      l.push('  worklet (réception) : ' + latLigne(w.rx));
+      l.push('  worklet (bloc rendu) : ' + latLigne(w.blk));
+      l.push('  worklet (réception → bloc) : ' + latLigne(w.att));
+    }
+    return l.join('\n');
+  }
+  async function latenceDVS(sec, say) {
+    sec = Math.max(2, +sec || 10);
+    if (!TB.dj || !TB.dj.on || !TB.dj.latence) return { erreur: 'MODULE DJ ÉTEINT' };
+    let dvs = false;
+    for (let k = 0; k < 2; k++) { const d = TB.dj.deck(k); if (d && d.node && (d.src === 1 || d.src === 4)) dvs = true; }
+    if (!dvs) return { erreur: 'AUCUNE PLATINE EN VINYLE / TAMBOUR VINYLE ACTIVE' };
+    if (!TB.dj.inputOn) return { erreur: 'ENTRÉE TIMECODE FERMÉE' };
+    const L = TB.dj.latence;
+    const phase = async (label, consigne) => {
+      L.reset(); await wait(250);   // le reset atteint le worklet ; le premier message repose le meilleur trajet
+      let touches = 0; const tch = () => touches++; document.addEventListener('pointerdown', tch, true);
+      try { for (let s = sec; s > 0; s--) { say(label + ' · ' + consigne + ' · ' + s + ' s'); await wait(1000); } }
+      finally { document.removeEventListener('pointerdown', tch, true); say(''); }
+      const st = await L.stats();
+      return { duree: sec, touches, js: st.js, worklet: st.worklet };
+    };
+    const repos = await phase('LATENCE DVS · AU REPOS', 'NE TOUCHEZ À RIEN');
+    const gestes = await phase('LATENCE DVS · EN GESTES', 'TOUCHEZ, GLISSEZ, CHANGEZ D’ÉCRAN');
+    return { secondes: sec, repos, gestes, methode: 'âges en ms au-dessus du meilleur trajet observé depuis le reset (pas une latence absolue)' };
+  }
+
   // ---------- déroulé, résumé, rapport ----------
   let busy = false, rapport = null, etape = '', ban = null;
   function say(t) {
@@ -309,6 +351,12 @@ const DEV = (() => {
       await pas('lectureAuRepos', () => lecture(30, say, 'LECTURE · NE TOUCHEZ À RIEN'));
       if (complet) {
         await pas('lectureEnTouchant', () => lecture(30, say, 'LECTURE · TOUCHEZ, GLISSEZ, CHANGEZ D’ÉCRAN, TOURNEZ DES POTARDS'));
+        // [LATENCE DVS] Lot 0 : seulement si une platine vinyle tourne (sinon aucun test en plus)
+        if (TB.dj && TB.dj.on && TB.dj.inputOn) {
+          let dvs = false;
+          for (let k = 0; k < 2; k++) { const d = TB.dj.deck(k); if (d && d.node && (d.src === 1 || d.src === 4)) dvs = true; }
+          if (dvs) await pas('latenceDVS', () => latenceDVS(10, say));
+        }
         await pas('monteeEnCharge', () => montee(say));
         await pas('ecranParAccoups', () => ecran(say));
       }
@@ -346,6 +394,7 @@ const DEV = (() => {
       const sh = E.phases.filter((p) => !p.visible).reduce((x, p) => x + p.reveilsEnRetard, 0);
       L.push('écran par accoups : ' + sv + ' trous écran allumé · ' + sh + ' coupé (2 s / 2 s)');
     }
+    if (T.latenceDVS) L.push(...resumeLatenceDVS(T.latenceDVS).split('\n'));
     return L.join('\n');
   }
   const nomFichier = (R) => 'test-' + (String((R.appareil && R.appareil.modele) || 'appareil').replace(/[^A-Za-z0-9,_-]+/g, '') || 'appareil') + '-' + R.date.slice(0, 16).replace(/[:T]/g, '-') + '.json';
@@ -369,6 +418,7 @@ const DEV = (() => {
     const { h, seg, toast } = UI;
     const etat = h('span', { class: 'rtxt' }, '');
     const res = h('pre', { class: 'dev-res' }, rapport ? resume(rapport) + (rapport.fichier ? '\n\n' + rapport.fichier : '') : 'AUCUN TEST POUR L’INSTANT');
+    const latRes = h('pre', { class: 'dev-res' }, 'LATENCE DVS : AUCUNE MESURE');
     const direct = h('span', { class: 'rtxt' }, '');
     const jl = h('pre', { class: 'dev-res dev-journal' });
     const showJ = () => { jl.textContent = J.slice(-60).reverse().map((e) => e.t.slice(5, 19).replace('T', ' ') + '  ' + e.type.toUpperCase() + '  ' + e.msg).join('\n') || 'JOURNAL VIDE'; };
@@ -416,6 +466,15 @@ const DEV = (() => {
       K.line('ÉCRAN', K.btn('PLEIN ÉCRAN', () => { if (typeof FULL !== 'undefined') FULL.toggle(); else toast('PLEIN ÉCRAN INDISPONIBLE'); }), h('span', { class: 'rnote' }, 'Bascule l’interface en plein écran ; recalcul automatique de l’échelle.')),
       K.line('SON SIGNATURE', seg(['OUI','NON'], ETAT.kit.sig && ETAT.kit.sig.on === 0 ? 1 : 0, (x) => { ETAT.kit.sig = Object.assign({ on: 1, vol: .6, voix: 1, note: 0 }, ETAT.kit.sig || {}); ETAT.kit.sig.on = x ? 0 : 1; try { STORE.retirer('tambour5.signature'); } catch (e) { /* rien */ } TB.commit(); TB.save(); toast(x ? 'SON SIGNATURE COUPÉ' : 'SON SIGNATURE ACTIVÉ'); })),
       ...(typeof FONTS !== 'undefined' ? FONTS.panel(K) : []),
+      K.line('LATENCE DVS · LOT 0', K.btn('MESURER · 2 × 10 s', async () => {
+        if (busy) { toast('TESTS EN COURS'); return; }
+        if (!TB.ctx) { toast('LANCEZ LE SON D’ABORD'); return; }
+        busy = true;
+        try { const R = await latenceDVS(10, say); latRes.textContent = resumeLatenceDVS(R); toast(R.erreur || 'LATENCE DVS MESURÉE'); }
+        catch (e) { latRes.textContent = 'ÉCHEC : ' + e.message; }
+        finally { busy = false; say(''); }
+      }), h('span', { class: 'rnote' }, 'HORODATE LA CAPTURE NATIVE, LA RÉCEPTION JS, LA RÉCEPTION WORKLET ET LE BLOC RENDU : MÉDIANE / P95 / P99 / ÂGE MAX. 10 s AU REPOS PUIS 10 s EN TOUCHANT L’ÉCRAN. À LANCER AVEC UNE PLATINE VINYLE OU TAMBOUR VINYLE ACTIVE. ÂGES RELATIFS AU MEILLEUR TRAJET OBSERVÉ ; LA LATENCE ABSOLUE SE MESURE EN BOUCLE PHYSIQUE (MÊME CARTE, DEUX CANAUX).')),
+      latRes,
       K.line('TESTS', K.btn('LANCER TOUS LES TESTS', () => lancer(true)), K.btn('TEST RAPIDE', () => lancer(false)),
         h('span', { class: 'rnote' }, 'TOUS LES TESTS (~4 MIN 30) : APPAREIL · BANC D’ESSAI · PROCESSEURS · 30 s DE LECTURE SANS TOUCHER · 30 s EN TOUCHANT L’ÉCRAN · MONTÉE EN CHARGE (CHAQUE PALIER = 2 s TACTILE PUIS 2 s TACTILE COUPÉ) · ÉCRAN PAR ACCOUPS (2 s ALLUMÉ / 2 s COUPÉ, 20 s). TEST RAPIDE (~1 MIN) : SANS LES TROIS DERNIERS. LE MOTIF EN COURS EST JOUÉ : GARDEZ LE MÊME POUR COMPARER LES iPAD.')),
       K.line('ÉTAPE', etat),
@@ -448,5 +507,5 @@ const DEV = (() => {
     ];
   }
 
-  return { panel, note, coupe, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume } };
+  return { panel, note, coupe, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume, latenceDVS } };
 })();

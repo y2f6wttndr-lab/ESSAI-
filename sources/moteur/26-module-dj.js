@@ -30,7 +30,7 @@ const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-
  // [TIMECODE PAR MIDI] netExt = le timecode décodé sur une autre instance arrive par MIDI (voir DJ.netExt) :
  // aucune entrée audio locale n'est ouverte, les platines VINYLE / TAMBOUR VINYLE reçoivent les événements ext.
  // [VINYLE · PRISE EN MAIN A/B] une seule platine suit le timecode (0 = A, 1 = B) ; l'autre tourne libre.
- tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0,netExt:0,vinyleActif:0};
+ tlagMs:120,tcNat:0,slip:0,vinylPreset:1,vinylRiaa:0,netExt:0,vinyleActif:0,latQ:null,latId:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
@@ -100,7 +100,8 @@ function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node
    let pk=0;for(let i=0;i<g.cols;i++){const a=g.lo[i],b=g.mi[i],c=g.hi[i];if(a>pk)pk=a;if(b>pk)pk=b;if(c>pk)pk=c;}g.pk=pk||1e-6;D.vgraph=g;}
   else if(m.y==='vcu'){const g=D.vgraph;if(g&&g.ver===(m.v|0)){const ix=m.idx,lo=m.lo,mi=m.mi,hi=m.hi;for(let j=0;j<ix.length;j++){const c=ix[j];if(c>=0&&c<g.cols){g.lo[c]=lo[j];g.mi[c]=mi[j];g.hi[c]=hi[j];}}
     let pk=0;for(let i=0;i<g.cols;i++){const a=g.lo[i],b=g.mi[i],c=g.hi[i];if(a>pk)pk=a;if(b>pk)pk=b;if(c>pk)pk=c;}g.pk=pk||1e-6;g.maj++;}}
-  else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
+   else if(m.y==='lat'){const q=DJ.latQ&&DJ.latQ[m.id];if(q)q(m);}
+   else if(m.y==='end'){D.play=0;emit({type:'dj',k,end:1});}};
  D.node=nd;D.vg=vg;D.xg=xg;vg.gain.value=D.vl;
    nd.port.postMessage({y:'set',o:{f0:DJ.f0,dir:DJ.dir,src:(D.src===1||D.src===4)?1:0,tam:D.src===4?1:0,tam2:1,rate:djRate(k),corr:D.corr,play:D.play,ist:DJ.inst==null?1:DJ.inst,istp:DJ.istp==null?1:DJ.istp,stretch:D.stretch?1:0,tlagMs:DJ.tlagMs,slip:DJ.slip?1:0}});
    nd.port.postMessage({y:'vactif',on:k===DJ.vinyleActif?1:0});
@@ -474,11 +475,63 @@ function djVinyleDeck(k){k=k|0;if(k!==0&&k!==1)return DJ.vinyleActif;const av=DJ
  for(let i=0;i<2;i++){const D=DJ.d[i];if(D.node)D.node.port.postMessage({y:'vactif',on:i===k?1:0});}
  if(av!==k)emit({type:'dj'});return k;}
 function djExtSend(m){DJ.d.forEach(D=>{if(D.node)D.node.port.postMessage(m);});}
+/* ===================== [LATENCE DVS] MESURER LE TRAJET TIMECODE → AUDIO =====================
+ * Mesure seule, aucun effet sur le son. Quatre points sont horodatés :
+ *   capture native    : hostTime (mach_absolute_time en ms), déjà joint à chaque message 'tc' ;
+ *   réception JS      : performance.now() au début de djExt -> âge JS (dvLatTick) ;
+ *   réception worklet : currentTime à l'arrivée du message 'ext' (tb-deck, latRecoit) ;
+ *   bloc rendu        : currentTime au début du process qui consomme le message (latBloc).
+ * Les horloges mach, performance.now et currentTime n'ont pas la même origine : chaque âge est ramené au
+ * meilleur trajet observé (minimum depuis le reset côté JS, offset xoff du worklet). C'est un excédent de
+ * latence, pas une latence absolue : celle-ci se mesure en boucle physique (entrée + sortie sur la même carte).
+ * Les anneaux du worklet reviennent sur demande : {y:'lat', get:id} -> {y:'lat', id, n, tot, rx, blk, att}.
+ */
+const DVLAT={cap:2048,n:0,i:0,ages:new Float32Array(2048),dts:new Float32Array(2048),off:null,lastP:0,maxAge:0};
+function dvLatReset(){
+ const L=DVLAT;L.n=0;L.i=0;L.off=null;L.lastP=0;L.maxAge=0;
+ for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node&&D.node.port)D.node.port.postMessage({y:'lat',reset:1});}
+}
+function dvLatTick(e,now){
+ const hs=+e.hostTime||0;if(!(hs>0))return;
+ const d=now-hs;if(DVLAT.off==null||d<DVLAT.off)DVLAT.off=d;   // meilleur trajet observé depuis le reset
+ let a=d-DVLAT.off;if(a<0)a=0;if(a>DVLAT.maxAge)DVLAT.maxAge=a;
+ const i=DVLAT.i;DVLAT.ages[i]=a;DVLAT.dts[i]=DVLAT.lastP>0?now-DVLAT.lastP:0;
+ DVLAT.i=i+1>=DVLAT.cap?0:i+1;if(DVLAT.n<DVLAT.cap)DVLAT.n++;DVLAT.lastP=now;
+}
+function dvLatQ(s,p){if(!s.length)return null;const i=(s.length-1)*p,f=Math.floor(i),c=Math.ceil(i);return s[f]+(s[c]-s[f])*(i-f);}
+// n · min · médiane · p95 · p99 · max (ms), percentile interpolé ; null si aucune mesure.
+function dvLatResume(a){
+ if(!a||!a.length)return null;
+ const s=Array.prototype.slice.call(a).sort((x,y)=>x-y),n=s.length;
+ return {n,min:+s[0].toFixed(2),med:+dvLatQ(s,.5).toFixed(2),p95:+dvLatQ(s,.95).toFixed(2),p99:+dvLatQ(s,.99).toFixed(2),max:+s[n-1].toFixed(2)};
+}
+function dvLatJsResume(){
+ const n=DVLAT.n;if(!n)return null;let maxDt=0;
+ for(let j=0;j<n;j++)if(DVLAT.dts[j]>maxDt)maxDt=DVLAT.dts[j];
+ const r=dvLatResume(DVLAT.ages.subarray(0,n));r.maxIntervalle=+maxDt.toFixed(2);return r;
+}
+// Demande aux tb-deck leurs anneaux (réception worklet, bloc rendu, attente) ; fuseau de sécurité 600 ms.
+function djLatStats(){
+ const js=dvLatJsResume(),nodes=[];for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node&&D.node.port)nodes.push(D.node);}
+ if(!nodes.length)return Promise.resolve({js,worklet:null});
+ return new Promise((resolve)=>{
+  const id=++DJ.latId;if(!DJ.latQ)DJ.latQ={};
+  let reste=nodes.length,fini=0,tot=0,tm=0;const rx=[],blk=[],att=[];
+  const terminer=()=>{if(fini)return;fini=1;clearTimeout(tm);delete DJ.latQ[id];
+   resolve({js,worklet:tot||rx.length?{n:rx.length,recus:tot,rx:dvLatResume(rx),blk:dvLatResume(blk),att:dvLatResume(att)}:null});};
+  DJ.latQ[id]=(m)=>{tot+=m.tot|0;const lim=Math.min(m.n|0,(m.rx&&m.rx.length)||0);
+   for(let j=0;j<lim;j++){rx.push(+m.rx[j]);if(m.blk[j]>=0)blk.push(+m.blk[j]);if(m.att[j]>=0)att.push(+m.att[j]);}
+   if(--reste<=0)terminer();};
+  tm=setTimeout(terminer,600);
+  nodes.forEach(nd=>nd.port.postMessage({y:'lat',get:id}));
+ });
+}
 // [TIMECODE PAR MIDI] la réception réseau remplace l'entrée audio locale : on referme l'entrée native en cours si besoin.
 function djSetNetExt(on){on=on?1:0;if(DJ.netExt===on)return;DJ.netExt=on;
  if(on&&(DJ.natOn||DJ.opening||DJ.stream)){const p=djInput(false);if(p&&p.catch)p.catch(()=>{});}
  emit({type:'dj'});}
 function djExt(e){if(!e||(!DJ.natOn&&!DJ.netExt))return;
+ const now=performance.now();dvLatTick(e,now);   // [LATENCE DVS] âge du message à la réception JS
  // [DVS] en plus de la vitesse : position cumulée du sillon (s), horodatage (ms), fréquence du décodeur et époque.
  const m={y:'ext',on:1,v:+e.v||0,q:e.q|0,hz:+e.hz||0,lev:+e.lev||0};
  if(e.position!=null){m.position=+e.position||0;m.hostTime=+e.hostTime||0;m.sr=+e.sr||48000;m.epoch=e.epoch|0;}
