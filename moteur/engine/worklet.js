@@ -1742,6 +1742,8 @@ class TBDeck extends AudioWorkletProcessor{
   this.vinyleActif=1;this.vlibre=1;this.vlibreCur=1;this.vbase=1;
   // [TAMBOUR VINYLE · GRAPHE] paire A/B indexée sur le temps du motif (tam2=1) ; tamLen2 est la longueur demandée par le fil principal.
   this.tam2=0;this.v2=null;this.tamLen2=0;this.tamRun2=0;
+  // [TAMBOUR VINYLE · CHANGEMENT DE SONG] instant (heure audio) du prochain lancement et longueur du motif.
+  this.tamGoT=null;this.tamGoN=0;
   // [RESTAURATION VINYLE] chaîne qualité pour la source VINYLE (morceau chargé), sans effet sur TAMBOUR VINYLE.
   this.vf=new TBVinyleFx(SR);this._vsrc=-1;
   // [LATENCE DVS] horodatage de la chaîne timecode → audio (mesure seule, aucun effet sur le son).
@@ -1753,7 +1755,7 @@ class TBDeck extends AudioWorkletProcessor{
    if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);this.vf.reset();}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
    else if(m.y==='set'){const st=this.stretch,wt=this.tam,ot=this.tlagMs;Object.assign(this,m.o);if(m.o&&m.o.tlagMs!=null&&this.tlagMs!==ot){this.tlagMs=clamp(+this.tlagMs||120,40,1000);this.tlag=Math.max(64,Math.round(SR*this.tlagMs/1000));}if(st!==this.stretch)this.gReset(this.pos);
-    if(this.tam&&!wt){if(this.tam2){if(!this.v2)this.tInit2();else this.v2.reinitialiser(this.tamLen2||Math.round(SR*2));}else this.tInit();}
+    if(this.tam&&!wt){this.tamGoT=null;this.tamGoN=0;if(this.tam2){if(!this.v2)this.tInit2();else this.v2.reinitialiser(this.tamLen2||Math.round(SR*2));}else this.tInit();}
     if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
    // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
@@ -1761,6 +1763,8 @@ class TBDeck extends AudioWorkletProcessor{
    // [TAMBOUR VINYLE · GRAPHE] longueur du motif en échantillons et phase du motif (horodatée à l'heure audio).
    else if(m.y==='tlen'){this.tamLen2=Math.max(128,Math.min(Math.round(SR*16),Math.round(+m.n||0)));if(this.v2)this.v2.setLen(this.tamLen2);}
    else if(m.y==='tamph'){this.tamRun2=m.run?1:0;if(this.v2)this.v2.setPhase(m.p,m.at);}
+   // [TAMBOUR VINYLE · CHANGEMENT DE SONG] le fil principal annonce l'instant (heure audio) du nouveau motif.
+   else if(m.y==='tamgo'){this.tamGoT=+m.t||0;this.tamGoN=Math.max(128,Math.min(Math.round(SR*16),Math.round(+m.n||0)));}
    // [VINYLE · PRISE EN MAIN A/B] active = suit le timecode ; libre = tourne seule, décodeur toujours allumé.
    else if(m.y==='vactif'){const av=this.vinyleActif;this.vinyleActif=m.on?1:0;
     if(av&&!this.vinyleActif){this.vlibre=clamp(this.lr||1,.1,4);this.vlibreCur=this.vbase;}
@@ -1819,7 +1823,7 @@ class TBDeck extends AudioWorkletProcessor{
   tInit(){this.tN=1<<19;this.tw=0;this.trp=0;this.tlock=0;this.tfade=0;this.tfade0=0;this.tstill=0;this.twait=0;this.tclip=0;this.tlag=Math.max(64,Math.round(SR*(this.tlagMs||120)/1000));this.tpa=null;this.pw=0;
    this.disque=new TBDisqueMagique(SR);this.dRecal=0;}
   // [TAMBOUR VINYLE · GRAPHE] deux disques A/B préalloués (16 s max), crêtes et phase du motif.
-  tInit2(){this.v2=new TBVinyleDeuxDisques(SR,this.tamLen2||Math.round(SR*2));this.tw=0;this.tpa=null;this.pw=0;this.tamRun2=0;}
+  tInit2(){this.v2=new TBVinyleDeuxDisques(SR,this.tamLen2||Math.round(SR*2));this.tw=0;this.tpa=null;this.pw=0;this.tamRun2=0;this.tamGoT=null;this.tamGoN=0;}
   // vitesse libre : fondu de 10 ms vers la dernière vitesse de jeu stable (sans suivre une main sur le vinyle)
   vLibreTick(){this.vlibreCur+=(this.vlibre-this.vlibreCur)*(1-Math.exp(-1/(SR*.010)));return this.vlibreCur;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
@@ -1859,6 +1863,18 @@ class TBDeck extends AudioWorkletProcessor{
   const iL=I&&I[0],iR=I&&(I[1]||I[0]),vext=this.src===1&&!!this.ext,vin=this.src===1&&!vext&&!!iL;
   const kx=1-Math.exp(-1/(SR*.002)),kt=1-Math.exp(-1/(SR*.003)),kh=1-Math.exp(-2*Math.PI*40/SR),ke=1-Math.exp(-1/(SR*.01)),kr=1-Math.exp(-1/(SR*4)),kv=1-Math.exp(-1/(SR*.25)),w=2*Math.PI*this.f0/SR;
   const xg=(currentTime-this.xt)<(this.xoff!=null?.5:.2)?this.xv:0;
+  // [TAMBOUR VINYLE · CHANGEMENT DE SONG] Au lancement annoncé (tamgo), le séquenceur écrit déjà le nouveau
+  // motif. On vide le disque cible à la nouvelle longueur, ancré sur la phase courante, puis on échange avec
+  // fondu : le nouveau motif est lu immédiatement au lieu d'attendre que B soit plein et que A reboucle.
+  if(this.tamGoT!=null&&P.phOk&&this.tamRun2&&currentTime+N/SR>this.tamGoT){
+   this.tamGoT=null;
+   const NL=clamp(Math.round(this.tamGoN||P.lenDemande),128,P.max);this.tamGoN=0;
+   if(P.fade)P.finEchange();
+   P.lenDemande=NL;
+   P._reset(P.b,NL,false);
+   const ls=P.loopSec();
+   P.echange(ls>0?P.phaseAt(currentTime)/ls:0);
+  }
   // Phase du motif au début de ce bloc → index d'écriture dans le disque cible.
   let ph=P.phOk?P.phaseAt(currentTime):null,A=P.a,tg=P.plein(A)?P.b:A;
   let idx=ph==null?0:Math.round(ph*SR)%tg.len;if(idx<0)idx+=tg.len;
@@ -1910,9 +1926,9 @@ class TBDeck extends AudioWorkletProcessor{
    A.gw=Math.min(1,Math.abs(vits)*40);
    const L=A.len;let x=A.r,i=Math.floor(x),f=x-i,a=((i%L)+L)%L,b=a+1;if(b>=L)b=0;
    let y0=A.dL[a]+(A.dL[b]-A.dL[a])*f,y1=A.dR[a]+(A.dR[b]-A.dR[a])*f;
-   if(P.fade){const F=P.fade,V=F.vieux,VL=V.len,xo=F.r,io=Math.floor(xo),fo=xo-io,ao=((io%VL)+VL)%VL,bo=ao+1;if(bo>=VL)bo=0;
+   if(P.fade){const F=P.fade,V=F.vieux,VL=V.len,xo=F.r,io=Math.floor(xo),fo=xo-io,ao=((io%VL)+VL)%VL;let bo=ao+1;if(bo>=VL)bo=0;
     const z0=V.dL[ao]+(V.dL[bo]-V.dL[ao])*fo,z1=V.dR[ao]+(V.dR[bo]-V.dR[ao])*fo;
-    const u=F.t/F.n,wo=u*u*(3-2*u);y0=y0*(1-wo)+z0*wo;y1=y1*(1-wo)+z1*wo;
+    const u=F.t/F.n,wo=u*u*(3-2*u);y0=z0+(y0-z0)*wo;y1=z1+(y1-z1)*wo;
     F.r+=vits;if(++F.t>=F.n)P.finEchange();
    }
    const gw=A.gw;oL[j]=y0*gw*this.vol;oR[j]=y1*gw*this.vol;

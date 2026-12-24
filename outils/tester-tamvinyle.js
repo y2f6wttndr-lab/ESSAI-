@@ -233,5 +233,63 @@ function jouer(total, opt = {}) {
   verif('9 · VINYLE classique libre : le son sort toujours', Math.abs(outL[32]) > 0.01 || Math.abs(outR[32]) > 0.01, outL[32].toFixed(3));
 }
 
+/* ============================ 10. changement de song : appliqué au lancement (tamgo) ============================ */
+// Le fil principal envoie tlen (si la longueur change), tamph (nouvelle ancre), puis tamgo {t: tb, n} au
+// moment où swapPat() est appelé (avec l'avance du scheduler). Audio : ancien song = 110 Hz, nouveau = 660 Hz.
+function jouerSong(opt = {}) {
+  const D = new TBDeck(), recus = [];
+  D.port.postMessage = (m) => recus.push(m);
+  D.port.onmessage({ data: { y: 'set', o: { src: 1, tam: 1, tam2: 1, f0: 1000, dir: 1, corr: 1, ist: 1, istp: 1, stretch: 0 } } });
+  const L1 = opt.len1 || LEN, L2 = opt.len2 || LEN;
+  D.port.onmessage({ data: { y: 'tlen', n: L1 } });
+  const tb = opt.tb == null ? 4 : opt.tb, look = opt.look == null ? .18 : opt.look, tSwap = tb - look;
+  const total = opt.total || tb + L2 / SR + 1;
+  const inL = new Float32Array(N), inR = new Float32Array(N), outL = new Float32Array(N), outR = new Float32Array(N);
+  const sortie = new Float32Array((Math.ceil(total * SR / N) + 2) * N), etats = [];
+  let sample = 0, lenEnCours = L1, envoye = 0;
+  for (let blk = 0, t = 0; t < total; blk++, t += N / SR) {
+    wctx.currentTime = t;
+    const len = t < tSwap ? L1 : L2;
+    if (len !== lenEnCours) { lenEnCours = len; D.port.onmessage({ data: { y: 'tlen', n: len } }); }
+    let p;
+    if (t < tSwap) p = t % (L1 / SR);
+    else p = ((t - tb) % (L2 / SR) + L2 / SR) % (L2 / SR);
+    D.port.onmessage({ data: { y: 'tamph', p, at: t, run: 1 } });
+    if (t >= tSwap && !envoye) { envoye = 1; D.port.onmessage({ data: { y: 'tamgo', t: tb, n: L2 } }); }
+    if (blk % 4 === 0) D.port.onmessage({ data: { y: 'ext', on: 1, v: 1, q: 2, hz: 440, lev: 0.1, position: t, hostTime: (t + 1000) * 1000, sr: SR, epoch: 1 } });
+    for (let j = 0; j < N; j++) { const n = sample + j, x = 0.3 * Math.sin(2 * Math.PI * (t < tb ? 110 : 660) * n / SR); inL[j] = x; inR[j] = x; }
+    D.process([null, [inL, inR]], [[outL, outR]]);
+    sortie.set(outL, blk * N);
+    const A = D.v2.a;
+    etats.push({ t, len: A.len, lenB: D.v2.b.len, ver: D.v2.ver, vus: A.vus, cols: A.cols, plein: D.v2.plein(A) });
+    sample += N;
+  }
+  return { D, recus, sortie, etats, tb };
+}
+{
+  for (const [nom, L2] of [['2 s', LEN], ['4 mesures (8 s)', SR * 8]]) {
+    const R = jouerSong({ len2: L2 });
+    const nouveau = (i) => 0.3 * Math.sin(2 * Math.PI * 660 * i / SR);
+    // premier échantillon où la sortie est exactement le nouveau song (fin du fondu de 12 ms)
+    let first = -1;
+    for (let i = Math.round((R.tb - 0.01) * SR); i < Math.round((R.tb + 0.1) * SR); i++) if (Math.abs(R.sortie[i] - nouveau(i)) < 1e-5) { first = i; break; }
+    const latMs = first < 0 ? 1e9 : (first / SR - R.tb) * 1000;
+    verif('10 · changement de song (' + nom + ') : nouveau motif audible après le fondu, sans attendre une boucle (ms)', latMs >= 0 && latMs < 20, latMs.toFixed(2));
+    // fondu : on part de l'ancien disque, puis le nouveau prend toute la place (pas l'inverse)
+    const iTb = Math.round(R.tb * SR);
+    verif('10 · ' + nom + ' : le fondu part de l’ancien disque puis arrive sur le nouveau', Math.abs(R.sortie[iTb] - nouveau(iTb)) > 0.1 && Math.abs(R.sortie[Math.round((R.tb + 0.011) * SR)] - nouveau(Math.round((R.tb + 0.011) * SR))) < 1e-5, 'ok');
+    // et il reste le seul entendu jusqu'à la fin du premier tour du nouveau motif
+    let md = 0; for (let i = first; i < Math.round((R.tb + L2 / SR) * SR); i++) md = Math.max(md, Math.abs(R.sortie[i] - nouveau(i)));
+    verif('10 · ' + nom + ' : la sortie suit le nouveau song (pas l’ancien) jusqu’au bout du tour', md < 1e-5, md.toExponential(1));
+    const e = R.etats[Math.round((R.tb + 0.05) * SR / N)];
+    verif('10 · ' + nom + ' : disque réancré à la longueur du nouveau motif', e.len === L2 && e.ver > 1, e.len + ' · ver ' + e.ver);
+    // le disque se remplit à la nouvelle longueur (le moteur continue après la reprise)
+    let plein = false; for (const x of R.etats) if (x.t > R.tb + L2 / SR && x.plein && x.len === L2) { plein = true; break; }
+    verif('10 · ' + nom + ' : le disque se remplit à la nouvelle longueur après la reprise', plein, 'ok');
+  }
+  const st = lire('sources/moteur/26-module-dj.js'), tr = lire('sources/moteur/11-transport.js'), w = lire('sources/worklet/14-platine.js');
+  verif('10 · le transport annonce le lancement (sched + play) et la platine le reçoit (tamgo)', /djTam2Go\(tb\)/.test(tr) && /djTam2Go\(master\.next\)/.test(tr) && /function djTam2Go/.test(st) && /m\.y==='tamgo'/.test(w), 'oui');
+}
+
 console.log((echecs ? '✗ ' : '✓ ') + total + ' vérifications, ' + echecs + ' échec(s)');
 process.exitCode = echecs ? 1 : 0;

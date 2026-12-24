@@ -354,6 +354,10 @@ function djTam2Tick(){if(!ctx)return;const sr=ctx.sampleRate,n=djTam2Len(),loop=
  for(let k=0;k<2;k++){const D=DJ.d[k];if(D.src!==4||!D.node)continue;
   if(D.vlen!==n){D.vlen=n;D.node.port.postMessage({y:'tlen',n});}
   D.node.port.postMessage({y:'tamph',p,at,run});}}
+// [TAMBOUR VINYLE · CHANGEMENT DE SONG] Quand le motif en attente devient le motif courant (lancement à tb, heure
+// audio), la platine est prévenue : elle reprend le direct sur le nouveau song au lieu d'attendre que le disque B
+// soit plein et que A reboucle. Appelé par sched() (transport) au moment exact du lancement et par play().
+function djTam2Go(t,n){const N=n==null?djTam2Len():n;for(let k=0;k<2;k++){const D=DJ.d[k];if(D.src===4&&D.node)D.node.port.postMessage({y:'tamgo',t:+t||0,n:N});}}
 function djTick(){if(!ctx)return;if(!DJ.d.some(D=>D.node)){djTickStop();return;}const now=ctx.currentTime;djFzMute();djTam2Tick();
  // calibrage du timecode : fréquence de la porteuse mesurée pendant ~1,6 s de lecture normale (33 tours, pitch à 0).
  // On refuse une mesure instable (plat scratchée, aiguille qui saute) et on ne force le sens QUE si le décodage est
