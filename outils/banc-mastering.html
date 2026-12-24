@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>TAMBOUR·5 — banc de mesures mastering</title>
+<style>
+  body { background: #16110c; color: #f3e6cf; font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+  pre { white-space: pre-wrap; background: #241b12; padding: 16px; border: 1px solid #4a3a26; }
+  code { color: #ffb13d; }
+</style>
+</head>
+<body>
+<h1>TAMBOUR·5 — banc de mesures mastering</h1>
+<p>Page pilotée par <code>outils/mesurer-mastering.js</code>. Elle rend les stimuli avec le vrai moteur audio, dans un <code>OfflineAudioContext</code>, sans entrée temps réel.</p>
+<pre id="etat">Chargement du moteur audio…</pre>
+<script>
+  window.__bancErreurs = [];
+  window.addEventListener('error', (e) => window.__bancErreurs.push(String(e.message || e.error || e)));
+  window.addEventListener('unhandledrejection', (e) => window.__bancErreurs.push('promesse : ' + String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+</script>
+<script src="../interface/outils-communs.js"></script>
+<script src="../moteur/engine/tambour-audio.js"></script>
+<script src="banc-mastering.js"></script>
+</body>
+</html>

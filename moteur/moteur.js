@@ -62,23 +62,29 @@ const FXDEF={lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,
 // envoi aux effets de jeu (8 pistes + retours delay/réverb), mastering, jeu des effets : ajoutés aux anciens kits ;
 // les sons B d'un essai de morphing audio (abandonné : trop lourd pour l'iPad) sont retirés des sauvegardes
 const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,att:.35,hum:.5,sw:1});
+// [MASTERING] version de la loi de gain du kit. Un kit sans marqueur vient d'avant ce champ :
+// il reste en version 1. On ne remplace pas ici une version positive par la version courante ;
+// les conversions de DSP sont explicites et pourront ainsi lire la version d'origine.
+const KIT_DSP_ACTUEL=2;
+function kitDspVersion(k){const n=Number(k&&k.dsp);return Number.isFinite(n)&&n>=1?Math.trunc(n):1;}
+function kitAutoMakeup(k){return kitDspVersion(k)>=2?0:1;}
 // [ARPÈGE] réglages de l'arpège de chaque piste (voir 21-arpege.js) : rangés dans le kit, ils suivent l'annulation et les sauvegardes
 // dest : '' = l'arpège égrène les notes ; sinon identifiant d'un réglage (« cut:5 », « morph:5 », « p:5:atk »…)
 // que l'arpège fait monter et descendre de lo à hi (0..1) au lieu de jouer des notes.
 const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0,dest:'',lo:0,hi:1});
 // [SON SIGNATURE] petit accord + voix au démarrage : réglable dans le menu GLOBAL (sig.on / vol / voix / note)
 const sigDef=()=>({on:1,vol:.6,voix:1,note:0});
-function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{if(MODS[kv.type]&&MODS[kv.type].defaults)kv.p=Object.assign(DEFS[kv.type](),kv.p||{});kv.fx=Object.assign(fxDef(),kv.fx||{});
+function fixKit(k){if(k){k.dsp=kitDspVersion(k);if(k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{if(MODS[kv.type]&&MODS[kv.type].defaults)kv.p=Object.assign(DEFS[kv.type](),kv.p||{});kv.fx=Object.assign(fxDef(),kv.fx||{});
  // [PRESETS] un son enregistré avant les styles de preset retrouve le sien au chargement
  if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
  // [ENVOIS] une piste sans valeur d'envoi démarre en DIRECT (0) ; seule la ligne RETOURS (9e) reste aux effets de jeu
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?(j<8?0:1):ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
- const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));k.sig=Object.assign(sigDef(),k.sig||{});k.dmq=Object.assign(dmqDef(),k.dmq||{});}return k;}
+  const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));k.sig=Object.assign(sigDef(),k.sig||{});k.dmq=Object.assign(dmqDef(),k.dmq||{});}return k;}}
 function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:0,poly:1,style:'',char:'',fx:fxDef(),
  p:Object.assign({tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,velb:0,pan:0,cutoff:1,drive:0,send:0,level:.8},p)};}
 function synthDef(kind,root,mix){return{type:kind,root,mix:Object.assign({drive:0,send:0,level:.7},mix),p:DEFS[kind](),fx:fxDef()};}
-const defKit=()=>({v:[
+const defKit=()=>({dsp:KIT_DSP_ACTUEL,v:[
  drumDef('fold',0,0,{tune:.2,decay:.4,p1:.25,p2:.55,click:.25,punch:.55,pcurve:.35,sat:.25,var:.08,cutoff:.9,drive:.08,send:0,level:.8}),
  drumDef('complex',0,0,{tune:.35,decay:.4,p1:.25,p2:.45,click:.15,punch:.15,pcurve:.55,sat:.1,noise:.03,ndec:.25,ncol:.6,cutoff:.85,drive:.05,send:.05,level:.75}),
  drumDef('reso',0,0,{tune:.48,decay:.35,p1:.55,p2:.35,click:.2,punch:.25,pcurve:.5,sat:.12,noise:.4,ndec:.24,ncol:.68,cutoff:.9,drive:.05,send:.08,level:.8}),
@@ -175,12 +181,17 @@ function applyParams(){
  m.regler('retours',{gain:1,fx:K.pfxs&&K.pfxs[8]?1:0});
  m.regler('fx.jeu',K.pfxp||{});
  const ms=K.mst||{},r=1+(ms.amt||0)*11;
- m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20)});
+  // [MASTERING] v1 garde le make-up interne historique en plus du makeup explicite ;
+  // v2 n’en a qu’un : le nœud makeup explicite ci-dessous. Le limiteur de sortie v2
+  // reste à gain unitaire (le limiteur final est alors celui de tb-mst).
+ const autoMakeup=kitAutoMakeup(K);
+ m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20),autoMakeup});
  m.regler('master.drive','drive',ms.drive||0);
  m.regler('master.mst',Object.assign({on:1},K.mstr||{}));
  m.regler('master.vol','gain',Math.pow(ms.vol==null?.78:ms.vol,2)*1.1);
  const bu=K.bus||{},br=1+(bu.amt||0)*7;
- for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20)});
+ for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20),autoMakeup});
+ m.regler('master.lim',{autoMakeup});
  postMst();postPfxCfg();G.last.forEach(l=>{for(const x in l)delete l[x]});applyCont(ctx.currentTime);
 }
 // latence demandée : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par défaut),

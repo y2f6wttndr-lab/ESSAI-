@@ -113,7 +113,7 @@ for (const f of ['interface/journal.js', 'interface/store.js', 'interface/outils
   if (f === 'moteur/moteur.js') {
     assert.ok(source.includes(ANCRE_API), 'API du moteur inattendue : le crochet de test du cache ne peut pas être posé');
     source = source.replace(ANCRE_API,
-      "self.__TB_TEST__={putBuf,vider(){CACHE.clear();cacheOctets=0;},get octets(){return cacheOctets;}};\n" + ANCRE_API);
+      "self.__TB_TEST__={putBuf,vider(){CACHE.clear();cacheOctets=0;},get octets(){return cacheOctets;},kitAutoMakeup};\n" + ANCRE_API);
   }
   vm.runInContext(source, ctx, { filename: f });
 }
@@ -130,6 +130,42 @@ const reset = () => { TB.load(defauts()); TB.commit(); };
   assert.strictEqual(typeof TB.precharger, 'function');
   assert.strictEqual(typeof TB.devst.froid, 'number');
   assert.strictEqual(TB.precharger(), 0, 'sans contexte audio le préchargement ne fait rien');
+  // [MASTERING] Le marqueur de version DSP suit le kit sans être écrasé par fixKit().
+  // Un ancien kit (sans marqueur) est un kit v1 ; une version future reste lisible telle quelle.
+  reset();
+  assert.strictEqual(TB.defaults.kit().dsp, 2, 'un nouveau kit doit porter la version DSP courante (v2)');
+  const kitSansVersion = TB.defaults.kit();
+  delete kitSansVersion.dsp;
+  TB.load({ bpm: 120, quant: 0, kit: kitSansVersion, pat: TB.defaults.pat() });
+  assert.strictEqual(TB.S.kit.dsp, 1, 'un kit sans marqueur doit être lu en version 1');
+  const kitVersionInvalide = TB.defaults.kit();
+  kitVersionInvalide.dsp = 0;
+  TB.load({ bpm: 120, quant: 0, kit: kitVersionInvalide, pat: TB.defaults.pat() });
+  assert.strictEqual(TB.S.kit.dsp, 1, 'une version DSP nulle ou invalide doit retomber en version 1');
+  assert.strictEqual(vm.runInContext('__TB_TEST__.kitAutoMakeup({ dsp: 1 })', ctx), 1, 'le kit v1 doit garder le make-up interne');
+  assert.strictEqual(vm.runInContext('__TB_TEST__.kitAutoMakeup({ dsp: 2 })', ctx), 0, 'le kit v2 ne doit pas doubler le make-up');
+  TB.S.kit.dsp = 2;
+  TB.commit();
+  const kitV2 = JSON.parse(TB.toJSON());
+  assert.strictEqual(kitV2.kit.dsp, 2, 'la version DSP doit être sérialisée avec le projet');
+  TB.load(kitV2);
+  assert.strictEqual(TB.S.kit.dsp, 2, 'fixKit ne doit pas écraser une version DSP positive');
+  TB.S.kit.dsp = 3;
+  TB.commit();
+  assert.strictEqual(TB.undo(), true, 'annulation indisponible');
+  assert.strictEqual(TB.S.kit.dsp, 2, 'l’historique doit restaurer la version DSP du kit');
+  assert.strictEqual(TB.redo(), true, 'rétablissement indisponible');
+  assert.strictEqual(TB.S.kit.dsp, 3, 'le rétablissement doit restaurer la version DSP du kit');
+  await TB.lib.save('kit', 'KIT DSP V2');
+  TB.S.kit.dsp = 1;
+  await TB.lib.load('kit', 'KIT DSP V2');
+  assert.strictEqual(TB.S.kit.dsp, 3, 'un kit relu depuis la bibliothèque doit garder sa version DSP');
+  TB.bank.store(0);
+  TB.S.kit.dsp = 1;
+  TB.bank.store(1);
+  TB.bank.load(0, false);
+  assert.strictEqual(TB.S.kit.dsp, 3, 'une séquence relue avec ses sons doit garder la version DSP');
+  reset();
   // [CACHE] le plafond en octets évince les plus anciens tampons, même sous la limite de 160 entrées.
   const CT = vm.runInContext('__TB_TEST__', ctx);
   assert.strictEqual(typeof TB.cache.octets, 'number');

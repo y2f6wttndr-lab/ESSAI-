@@ -7,6 +7,8 @@
  *
  * tb-dyn expose les mêmes AudioParams que DynamicsCompressorNode :
  *   threshold (dB), knee (dB), ratio, attack (s), release (s)
+ * et autoMakeup (0/1), qui conserve le rattrapage interne des kits DSP v1. Les kits v2
+ * le laissent à 0 et n’utilisent que l’étage makeup explicite du graphe.
  * Le limiteur ajoute clip:true : écrêtage doux au-dessus de -1 dB.
  *
  * Licence : GPL-3.0 (voir CREDITS.md).
@@ -15,17 +17,17 @@
   'use strict';
   const TA = G.TB_AUDIO = G.TB_AUDIO || {};
   const { lisser } = TA.parametres;
-  const NOMS = ['threshold', 'knee', 'ratio', 'attack', 'release'];
+  const NOMS = ['threshold', 'knee', 'ratio', 'attack', 'release', 'autoMakeup'];
 
   function creer(ctx, options, defauts, clip) {
-    const params = Object.assign({}, defauts, options.params || {});
+    const params = Object.assign({ autoMakeup: 1 }, defauts, options.params || {});
     const node = new AudioWorkletNode(ctx, 'tb-dyn', {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [2],
       channelCount: 2,
       channelCountMode: 'explicit',
-      processorOptions: { clip: !!clip },
+      processorOptions: { clip: !!clip, autoMakeup: params.autoMakeup },
     });
     for (const k of NOMS) node[k] = node.parameters.get(k);
     const attente = ctx.createGain(); // gain de rattrapage (make-up)
@@ -72,6 +74,7 @@
       attack: { defaut: 0.003, min: 0, max: 1, unite: 's' },
       release: { defaut: 0.25, min: 0, max: 1, unite: 's' },
       makeup: { defaut: 1, min: 0, max: 8 },
+      autoMakeup: { defaut: 1, min: 0, max: 1 },
     },
     creer(ctx, options) {
       return creer(ctx, options, { threshold: -24, knee: 30, ratio: 12, attack: 0.003, release: 0.25, makeup: 1 }, false);
@@ -92,10 +95,10 @@
       attack: { defaut: 0.002, min: 0, max: 1, unite: 's' },
       release: { defaut: 0.12, min: 0, max: 1, unite: 's' },
       makeup: { defaut: 1, min: 0, max: 8 },
+      autoMakeup: { defaut: 1, min: 0, max: 1 },
     },
     creer(ctx, options) {
       return creer(ctx, options, { threshold: -1.5, knee: 0, ratio: 20, attack: 0.002, release: 0.12, makeup: 1 }, true);
     },
   });
 })(globalThis);
-

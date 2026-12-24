@@ -67,11 +67,11 @@
     noeuds.push({ id: 'bus.batterie.fx', brique: 'bus.somme' });
     noeuds.push({
       id: 'comp.batterie', brique: 'traitement.compresseur',
-      params: { threshold: -9, knee: 4, ratio: 3.1, attack: 0.006, release: 0.12, makeup: 1.32 },
+      params: { threshold: -9, knee: 4, ratio: 3.1, attack: 0.006, release: 0.12, makeup: 1.32, autoMakeup: 0 },
     });
     noeuds.push({
       id: 'comp.batterie.fx', brique: 'traitement.compresseur',
-      params: { threshold: -9, knee: 4, ratio: 3.1, attack: 0.006, release: 0.12, makeup: 1.32 },
+      params: { threshold: -9, knee: 4, ratio: 3.1, attack: 0.006, release: 0.12, makeup: 1.32, autoMakeup: 0 },
     });
     noeuds.push({ id: 'bus.fx', brique: 'bus.somme' });
     noeuds.push({ id: 'fx.jeu', brique: 'traitement.effets-jeu', params: { mix: 0.8, att: 0.35, hum: 0.5, sw: 1 } });
@@ -86,13 +86,13 @@
     noeuds.push({ id: 'somme', brique: 'bus.somme' });
     noeuds.push({
       id: 'comp.master', brique: 'traitement.compresseur',
-      params: { threshold: -12, knee: 8, ratio: 4.85, attack: 0.015, release: 0.35, makeup: 1.64 },
+      params: { threshold: -12, knee: 8, ratio: 4.85, attack: 0.015, release: 0.35, makeup: 1.64, autoMakeup: 0 },
     });
     noeuds.push({ id: 'master.mk', brique: 'bus.gain', params: { gain: 1 } });
     noeuds.push({ id: 'master.drive', brique: 'traitement.drive', params: { drive: 0.1 } });
     noeuds.push({ id: 'master.mst', brique: 'traitement.mastering', params: { on: 1, pre: 0, m0: 0.5, m1: 0.5, m2: 0.5, m3: 0.5 } });
     noeuds.push({ id: 'master.vol', brique: 'bus.gain', params: { gain: 0.704 } });
-    noeuds.push({ id: 'master.lim', brique: 'traitement.limiteur' });
+    noeuds.push({ id: 'master.lim', brique: 'traitement.limiteur', params: { autoMakeup: 0 } });
     noeuds.push({ id: 'master.vu', brique: 'analyse.vu', params: { fft: 1024 } });
     noeuds.push({ id: 'sortie', brique: 'bus.sortie', params: { gain: 1 } });
 
@@ -144,4 +144,3 @@
   TA.plan.KINDS = KINDS;
   TA.plan.PANS = PANS;
 })(globalThis);
-

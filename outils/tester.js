@@ -21,6 +21,7 @@ const suites = [
   ['TAMBOUR VINYLE · graphe, disques A/B et crêtes', ['outils/tester-tamvinyle.js']],
   ['calibration DVS (graphe)', ['outils/tester-calibration-dvs.js']],
   ['restauration vinyle (DSP)', ['outils/tester-restauration-vinyle.js']],
+  ['mesures mastering (LUFS, true peak 4×)', ['outils/tester-mastering.js']],
   ['midi', ['outils/tester-midi.js']],
   ['timecode DJ par MIDI', ['outils/tester-dj-midi.js']],
   ['mapping SMC', ['outils/tester-smc-mapping.js']],

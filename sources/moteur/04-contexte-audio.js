@@ -55,12 +55,17 @@ function applyParams(){
  m.regler('retours',{gain:1,fx:K.pfxs&&K.pfxs[8]?1:0});
  m.regler('fx.jeu',K.pfxp||{});
  const ms=K.mst||{},r=1+(ms.amt||0)*11;
- m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20)});
+  // [MASTERING] v1 garde le make-up interne historique en plus du makeup explicite ;
+  // v2 n’en a qu’un : le nœud makeup explicite ci-dessous. Le limiteur de sortie v2
+  // reste à gain unitaire (le limiteur final est alors celui de tb-mst).
+ const autoMakeup=kitAutoMakeup(K);
+ m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20),autoMakeup});
  m.regler('master.drive','drive',ms.drive||0);
  m.regler('master.mst',Object.assign({on:1},K.mstr||{}));
  m.regler('master.vol','gain',Math.pow(ms.vol==null?.78:ms.vol,2)*1.1);
  const bu=K.bus||{},br=1+(bu.amt||0)*7;
- for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20)});
+ for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20),autoMakeup});
+ m.regler('master.lim',{autoMakeup});
  postMst();postPfxCfg();G.last.forEach(l=>{for(const x in l)delete l[x]});applyCont(ctx.currentTime);
 }
 // latence demandée : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par défaut),
