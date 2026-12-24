@@ -1279,6 +1279,32 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         // cet override impose le micro intégré et le timecode cessait d'être lu sur l'entrée USB.
         try av.setPreferredInput(usb)
         try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
+        // [DVS · ENTRÉE USB] setPreferredInput ne change pas la route instantanément : currentRoute.inputs peut rester
+        // sur le micro intégré quelques dizaines de ms. Or AVAudioEngine fige son entrée à sa création : créé trop tôt,
+        // il restait branché sur le micro de l'iPad même quand preferredInput était bien l'USB. On attend donc la route
+        // RÉELLE (pas seulement preferredInput) avant de créer le moteur.
+        func entreeUsbActive() -> Bool {
+            av.currentRoute.inputs.contains { $0.portType == .usbAudio }
+        }
+        var attente = Date()
+        while !entreeUsbActive() && Date().timeIntervalSince(attente) < 0.6 {
+            _ = reaffirmerEntreeUSB()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        if !entreeUsbActive() {
+            // Dernier recours : reprendre la session en mode measurement (sans traitement de voix), puis redemander l'USB.
+            try? av.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothA2DP, .mixWithOthers])
+            try? av.setActive(true)
+            try? av.setPreferredInput(usb)
+            attente = Date()
+            while !entreeUsbActive() && Date().timeIntervalSince(attente) < 0.6 {
+                _ = reaffirmerEntreeUSB()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
+        }
+        guard entreeUsbActive() else {
+            throw NSError(domain: "TAMBOUR", code: 4, userInfo: [NSLocalizedDescriptionKey: "ENTRÉE USB NON SÉLECTIONNÉE : LE MICRO DE L’IPAD EST RESTÉ ACTIF"])
+        }
         let eng = AVAudioEngine()
         let input = eng.inputNode
         let fmt = input.outputFormat(forBus: 0)
@@ -1306,6 +1332,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         eng.attach(sink)
         eng.connect(input, to: sink, format: fmt)
         try eng.start()
+        // [DVS · ENTRÉE USB] si le démarrage du moteur a fait retomber l'entrée sur le micro intégré, on refuse ce
+        // moteur (sinon le timecode serait lu par le micro de l'iPad). Jamais de repli silencieux sur le micro.
+        if !entreeUsbActive() {
+            eng.stop()
+            throw NSError(domain: "TAMBOUR", code: 5, userInfo: [NSLocalizedDescriptionKey: "LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE"])
+        }
         tcEngine = eng
         journaliserTampon("vinyle (démarrage)")
         scheduleRoute()   // [DVS · ENTRÉE USB] réévalue la route : réaffirme l'entrée USB (jamais override speaker pendant le timecode)

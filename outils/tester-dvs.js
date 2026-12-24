@@ -252,6 +252,13 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  const finPresence = sw.indexOf('private func applyRoute()', debutPresence);
  assert.ok(debutPresence > 0 && finPresence > debutPresence, 'usbPresent doit précéder applyRoute');
  assert.ok(sw.slice(debutPresence, finPresence).includes('currentRoute.outputs'), 'usbPresent doit lire aussi currentRoute.outputs (catégorie playback)');
+ // [DVS · ENTRÉE USB] le moteur n'est créé qu'une fois la route RÉELLE passée à l'USB (sinon il reste sur le micro de l'iPad)
+ const debutTc = sw.indexOf('private func tcOpen()');
+ const finTc = sw.indexOf('// la page change la session', debutTc);
+ const tcCorps = sw.slice(debutTc, finTc);
+ assert.ok(debutTc > 0 && tcCorps.length > 0, 'tcOpen doit exister');
+ assert.ok(tcCorps.includes('func entreeUsbActive()') && tcCorps.includes('RunLoop.current.run'), 'tcOpen doit attendre la route réelle USB avant de créer AVAudioEngine');
+ assert.ok(tcCorps.includes('ENTRÉE USB NON SÉLECTIONNÉE') && tcCorps.includes('LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE'), 'jamais de repli silencieux sur le micro de l’iPad');
 }
 // N. [DISQUE MAGIQUE · SLIP] interrupteur global TAMBOUR VINYLE : API, message worklet et état par défaut
 {
