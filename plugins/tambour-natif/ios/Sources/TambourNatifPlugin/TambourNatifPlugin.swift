@@ -1279,28 +1279,31 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         // cet override impose le micro intégré et le timecode cessait d'être lu sur l'entrée USB.
         try av.setPreferredInput(usb)
         try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
-        // [DVS · ENTRÉE USB] setPreferredInput ne change pas la route instantanément : currentRoute.inputs peut rester
-        // sur le micro intégré quelques dizaines de ms. Or AVAudioEngine fige son entrée à sa création : créé trop tôt,
-        // il restait branché sur le micro de l'iPad même quand preferredInput était bien l'USB. On attend donc la route
-        // RÉELLE (pas seulement preferredInput) avant de créer le moteur.
+        // [DVS · ENTRÉE USB] setPreferredInput ne change pas la route instantanément, et AVAudioEngine fige son entrée
+        // à sa création. On laisse donc iOS basculer SANS re-toucher preferredInput (le reaffirmer toutes les 20 ms
+        // remettait nil et annulait la bascule en cours), puis on attend la route RÉELLE avant de créer le moteur.
         func entreeUsbActive() -> Bool {
             av.currentRoute.inputs.contains { $0.portType == .usbAudio }
         }
-        var attente = Date()
-        while !entreeUsbActive() && Date().timeIntervalSince(attente) < 0.6 {
-            _ = reaffirmerEntreeUSB()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        func attendreUsb(_ secondes: TimeInterval) {
+            let fin = Date().addingTimeInterval(secondes)
+            while !entreeUsbActive() && Date() < fin {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
+        }
+        attendreUsb(1.5)
+        if !entreeUsbActive() {
+            // Deuxième tentative : relâcher puis redemander l'USB une seule fois, puis laisser basculer.
+            try? av.setPreferredInput(nil)
+            try? av.setPreferredInput(usb)
+            attendreUsb(1.5)
         }
         if !entreeUsbActive() {
             // Dernier recours : reprendre la session en mode measurement (sans traitement de voix), puis redemander l'USB.
             try? av.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothA2DP, .mixWithOthers])
             try? av.setActive(true)
             try? av.setPreferredInput(usb)
-            attente = Date()
-            while !entreeUsbActive() && Date().timeIntervalSince(attente) < 0.6 {
-                _ = reaffirmerEntreeUSB()
-                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            }
+            attendreUsb(1.0)
         }
         guard entreeUsbActive() else {
             throw NSError(domain: "TAMBOUR", code: 4, userInfo: [NSLocalizedDescriptionKey: "ENTRÉE USB NON SÉLECTIONNÉE : LE MICRO DE L’IPAD EST RESTÉ ACTIF"])
