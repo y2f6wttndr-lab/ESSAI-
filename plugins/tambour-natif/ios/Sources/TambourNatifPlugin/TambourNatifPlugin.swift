@@ -86,6 +86,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var tcDernierForcage = Date.distantPast
     // [DVS · ENTRÉE USB] après démarrage : instant où la route réelle a quitté l'USB (nil = elle est sur USB).
     private var tcEntreePerdueDepuis: Date?
+    // [DVS · SORTIE IPAD] true : l’iPad a refusé « entrée USB + haut-parleur » (defaultToSpeaker) et on est repassé
+    // sans cette option — l’entrée USB marche alors, la sortie suit le périphérique USB (SORTIE SUR LA PLATINE).
+    private var dvsSansHautParleur = false
     // [DVS · MICRO] réponse en attente de la demande d’autorisation microphone (demanderPermissionMicro / tcOpen).
     private var permissionMicroReponse: Bool?
     // [DVS · iPADOS 26] sélecteur d'entrée système (AVInputPickerInteraction) gardé le temps qu'il est affiché.
@@ -828,7 +831,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "preferredInputType": av.preferredInput?.portType.rawValue ?? "",
             "speakerRefused": spkFail,
             "sortieIpadForcee": sortieIpadForcee,
-            "sortieIpadRefusee": sortieIpadRefusee,
+            "sortieIpadRefusee": sortieIpadRefusee || dvsSansHautParleur,
             "sortieSurPlatine": deckOut(),
             "tamponMs": av.ioBufferDuration * 1000,
             "frequence": av.sampleRate,
@@ -944,12 +947,13 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func configurerVinyle(_ av: AVAudioSession) -> Bool {
-        // [DVS · ENTRÉE USB] PAS de defaultToSpeaker : cette option demande à iOS de rester sur le haut-parleur intégré
-        // (donc sur le micro intégré) même quand une platine USB est branchée. WebKit la pose lui-même avec
-        // « navigator.audioSession.type = play-and-record » : c'est elle qui gardait le micro actif malgré
-        // setPreferredInput(USB). Sans elle, iOS prend le périphérique USB ; la sortie le suit (SORTIE SUR LA PLATINE).
-        let options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
-        if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) {
+        // [DVS · SORTIE IPAD] defaultToSpeaker est tenté d’abord (son sur l’iPad). S’il empêche l’entrée USB,
+        // dvsSansHautParleur est vrai et on le retire : l’entrée USB passe, la sortie suit le périphérique USB.
+        let veutSpeaker = !dvsSansHautParleur
+        let options: AVAudioSession.CategoryOptions = veutSpeaker
+            ? [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
+            : [.allowBluetoothA2DP, .mixWithOthers]
+        if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) != veutSpeaker {
             do { try av.setCategory(.playAndRecord, mode: .measurement, options: options) } catch { return false }
             try? av.setActive(true)
         }
@@ -1383,12 +1387,16 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         // [DVS · ENTRÉE USB] Mode measurement TOUJOURS imposé, même si WebKit a déjà posé playAndRecord : en mode
         // .default, iPadOS garde le micro intégré comme entrée réelle malgré setPreferredInput(USB) quand aucun
         // casque n'est branché. Le contexte Web Audio est relancé par le guetteur statechange de djOpen.
-        // Et SANS defaultToSpeaker : WebKit la pose avec navigator.audioSession.type = « play-and-record », et cette
-        // option demande à iOS de rester sur le haut-parleur ET le micro intégrés même avec une platine USB branchée.
-        // C'était la cause du micro actif après le message DVS : setPreferredInput(USB) ne peut alors rien changer.
-        let optionsDvs: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
-        if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) {
-            try av.setCategory(.playAndRecord, mode: .measurement, options: optionsDvs)
+        //
+        // [DVS · SORTIE IPAD] On tente D’ABORD le son sur l’iPad : measurement + defaultToSpeaker. (Le micro restait
+        // actif auparavant surtout à cause des réaffirmations qui annulaient setPreferredInput(USB).) Si iPadOS refuse
+        // cette combinaison, on repasse SANS defaultToSpeaker : l’entrée USB marche alors, la sortie suit l’USB
+        // (SORTIE SUR LA PLATINE : enceintes ou casque sur la platine).
+        dvsSansHautParleur = false
+        let optionsAvecHP: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
+        let optionsSansHP: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
+        if av.category != .playAndRecord || av.mode != .measurement || !av.categoryOptions.contains(.defaultToSpeaker) {
+            try av.setCategory(.playAndRecord, mode: .measurement, options: optionsAvecHP)
         }
         // [DVS · TAMPON] le tampon du vinyle vient du réglage 5 / 10 / 20 ms (défaut 10) : plus de 5 ms forcés pour toute la session.
         try? av.setPreferredSampleRate(48000)
@@ -1420,6 +1428,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             attendreUsb(1.5)
         }
         if !entreeUsbActive() {
+            // [DVS · SORTIE IPAD] defaultToSpeaker n’a pas laissé iPadOS prendre l’USB en entrée : on le retire.
+            // L’entrée USB passe (c’est elle qui porte le timecode) ; la sortie suit le périphérique USB.
+            dvsSansHautParleur = true
+            try? av.setCategory(.playAndRecord, mode: .measurement, options: optionsSansHP)
+            try? av.setActive(true)
+            try? av.setPreferredInput(usb)
+            attendreUsb(1.5)
+        }
+        if !entreeUsbActive() {
             // Deuxième tentative : relâcher puis redemander l'USB une seule fois, puis laisser basculer.
             try? av.setPreferredInput(nil)
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -1428,7 +1445,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if !entreeUsbActive() {
             // Dernier recours : reprendre la session en mode measurement (sans traitement de voix), puis redemander l'USB.
-            try? av.setCategory(.playAndRecord, mode: .measurement, options: optionsDvs)
+            dvsSansHautParleur = true
+            try? av.setCategory(.playAndRecord, mode: .measurement, options: optionsSansHP)
             try? av.setActive(true)
             try? av.setPreferredInput(usb)
             attendreUsb(1.0)

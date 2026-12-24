@@ -86,6 +86,8 @@ const DJUI = (() => {
   // bandeau visible au milieu de l'écran DJ quand le son sort par la platine
   function routeBandeau() {
     if (!ROUTE.lu) return '';
+    // [DVS · SORTIE IPAD] repli : iPadOS n’a pas gardé le haut-parleur avec l’entrée USB (dvsSansHautParleur côté natif).
+    if (ROUTE.refuse && ROUTE.surPlatine) return 'SORTIE SUR LA PLATINE · L’IPAD N’A PAS PU GARDER SON HAUT-PARLEUR AVEC L’ENTRÉE USB · BRANCHEZ DES ENCEINTES OU UN CASQUE SUR LA SORTIE DE LA PLATINE (OU CENTRE DE CONTRÔLE → TAMBOUR → SORTIE AUDIO → IPAD)';
     if (ROUTE.surPlatine) return 'SORTIE SUR LA PLATINE · iOS ENVOIE LE SON À LA PLATINE, PAS À L’IPAD · BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB ENTRÉES + SORTIES)';
     if (ROUTE.forcee) return 'SORTIE IPAD FORCÉE · ENTRÉE USB TIMECODE CONSERVÉE';
     if (ROUTE.refuse) return 'SORTIE SUR LA PLATINE · BRANCHEZ DES ENCEINTES SUR SA SORTIE';

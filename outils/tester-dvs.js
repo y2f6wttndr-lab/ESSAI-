@@ -274,8 +274,9 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(tcCorps.includes('ENTRÉE USB NON SÉLECTIONNÉE') && tcCorps.includes('LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE'), 'jamais de repli silencieux sur le micro de l’iPad');
   assert.ok(tcCorps.includes('av.mode != .measurement') && tcCorps.includes('mode: .measurement'), 'tcOpen doit imposer le mode measurement (sinon le micro intégré reste l’entrée)');
 }
-// M2. [DVS · ENTRÉE USB] ni defaultToSpeaker (il colle le micro intégré) ni réaffirmation pendant la bascule :
-// c'était la bascule annulée toutes les 250 ms qui laissait le micro actif après le message DVS.
+// M2. [DVS · ENTRÉE USB] réaffirmation pendant la bascule interdite, et sortie iPad tentée d'abord :
+//   1) measurement + defaultToSpeaker (son sur l’iPad) ; 2) si iPadOS refuse l’entrée USB avec cette option,
+//      repli sans defaultToSpeaker (l’entrée USB marche, la sortie suit le périphérique USB).
 {
   const sw = lire('plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift');
   const debutApp = sw.indexOf('private func applyRoute()');
@@ -294,15 +295,19 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
   const finTc = sw.indexOf('// la page change la session', debutTc);
   const tc = sw.slice(debutTc, finTc);
   assert.ok(tc.includes('tcEntreeEnCours = true') && tc.includes('defer { tcEntreeEnCours = false }'), 'tcOpen verrouille la bascule pendant toute sa durée');
-  assert.ok(tc.includes('let optionsDvs: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]'), 'options DVS sans defaultToSpeaker');
-  assert.ok(!/setCategory\([^\n]*\.defaultToSpeaker/.test(tc), 'tcOpen ne doit plus poser defaultToSpeaker (il colle le micro intégré)');
+  assert.ok(tc.includes('let optionsAvecHP: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]'), '1er essai : measurement + defaultToSpeaker (son sur l’iPad)');
+  assert.ok(tc.includes('let optionsSansHP: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]'), 'repli sans defaultToSpeaker (entrée USB garantie)');
+  const repli = tc.indexOf('dvsSansHautParleur = true');
+  assert.ok(repli > 0 && tc.indexOf('try? av.setPreferredInput(usb)', repli) > repli, 'le repli retire defaultToSpeaker et redemande l’USB');
+  assert.ok(tc.indexOf('optionsAvecHP') < repli, 'le son iPad est tenté avant le repli');
+  assert.ok(sw.includes('private var dvsSansHautParleur = false'), 'état du repli conservé pour configurerVinyle');
   assert.ok(!/reaffirmerEntreeUSB\(\)/.test(tc.slice(0, tc.indexOf('let eng = AVAudioEngine()'))), 'tcOpen ne se réaffirme pas lui-même pendant l’attente');
   const veille = tc.slice(tc.indexOf('w.setEventHandler'));
   assert.ok(veille.includes('reaffirmerEntreeUSB(forcer: true)') && veille.includes('> 1.5') && veille.includes('> 6'), 'la veille laisse basculer, force une fois après 1,5 s, puis s’arrête à 6 s');
 
   const cv = sw.slice(finRe, sw.indexOf('@objc func usbState', finRe));
-  assert.ok(cv.includes('let options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]'), 'configurerVinyle sans defaultToSpeaker');
-  assert.ok(cv.includes('av.mode != .measurement') && cv.includes('contains(.defaultToSpeaker)'), 'configurerVinyle rétablit measurement et retire un defaultToSpeaker résiduel');
+  assert.ok(cv.includes('veutSpeaker') && cv.includes('dvsSansHautParleur'), 'configurerVinyle applique l’option selon l’essai réussi');
+  assert.ok(cv.includes('av.mode != .measurement') && cv.includes('contains(.defaultToSpeaker) != veutSpeaker'), 'configurerVinyle rétablit la combinaison measurement/defaultToSpeaker choisie');
 
   assert.ok(sw.includes('@objc func choisirEntree') && sw.includes('#available(iOS 26.0, *)'), 'sélecteur d’entrée système iPadOS 26');
   assert.ok(sw.includes('AVInputPickerInteraction(audioSession: av)') && sw.includes('vc.view.addInteraction(inter)'), 'AVInputPickerInteraction présenté sur la vue de l’app');
