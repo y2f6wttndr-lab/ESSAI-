@@ -11,6 +11,7 @@ import UIKit
 import CoreMIDI
 import AVFoundation
 import AudioToolbox
+import AVKit
 import Capacitor
 import GameController
 import LinkKit
@@ -38,6 +39,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "tcSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcBuffer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "usbState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "choisirEntree", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "permissionMicro", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "demanderPermissionMicro", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "djSession", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sessionPlayback", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "devInfo", returnType: CAPPluginReturnPromise),
@@ -74,6 +78,18 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var tcUsbTimer: DispatchSourceTimer?
     private var mfx: TBMixfader?
     private var tcWanted = false
+    // [DVS · ENTRÉE USB] tcOpen conduit lui-même la bascule vers l'USB (setPreferredInput, attentes, seconde tentative).
+    // Tant que ce drapeau est levé, AUCUNE réaffirmation de route ne doit toucher preferredInput : remettre nil puis
+    // USB toutes les 250 ms annulait la bascule qu'iOS était justement en train de faire (l'entrée restait le micro).
+    private var tcEntreeEnCours = false
+    // [DVS · ENTRÉE USB] après démarrage : date du dernier « relâcher puis redemander l'USB » tenté par la veille.
+    private var tcDernierForcage = Date.distantPast
+    // [DVS · ENTRÉE USB] après démarrage : instant où la route réelle a quitté l'USB (nil = elle est sur USB).
+    private var tcEntreePerdueDepuis: Date?
+    // [DVS · MICRO] réponse en attente de la demande d’autorisation microphone (demanderPermissionMicro / tcOpen).
+    private var permissionMicroReponse: Bool?
+    // [DVS · iPADOS 26] sélecteur d'entrée système (AVInputPickerInteraction) gardé le temps qu'il est affiché.
+    private var selecteurEntree: AnyObject?
     private var micExterne = false   // [FREDONNE] prise au micro externe en cours : l'entrée reste sur l'appareil externe
     // [FREDONNE] verrou d'entrée : le port choisi par la page (nom iOS), réaffirmé tant que la prise dure.
     // iOS remet preferredInput à zéro à chaque changement de catégorie / de route, et WebKit (getUserMedia) peut
@@ -862,6 +878,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     //    (voir configurerVinyle : defaultToSpeaker réaffirmé, puis override speaker vérifié si iOS gardait la sortie USB).
     private func applyRoute() {
         let av = AVAudioSession.sharedInstance()
+        // [DVS · ENTRÉE USB] tcOpen conduit la bascule USB : ne rien réaffirmer pendant qu'il attend la route réelle.
+        // Un setPreferredInput(nil) → USB à ce moment-là remettait le compteur à zéro et la bascule n'aboutissait jamais.
+        if tcEntreeEnCours { return }
         if micActif { _ = appliquerMicro(); return }   // [FREDONNE] l'entrée verrouillée est prioritaire, pas de haut-parleur forcé
         if tcWanted {
             // [VINYLE · SORTIE IPAD] on laisse la catégorie posée par WebKit (play-and-record) et on règle seulement
@@ -900,35 +919,37 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // [VINYLE · SORTIE IPAD] La page a posé « play-and-record » via navigator.audioSession avant tcStart. On ne repose
-    // donc pas setCategory(.measurement) à chaque réévaluation de route : c'est ce setCategory par-dessus la session
-    // WebKit qui rendait le contexte muet. On ne répare la catégorie que si WebKit ne l'a pas laissée en playAndRecord.
-    //
     // [DVS · ENTRÉE USB] On n'appelle PLUS overrideOutputAudioPort(.speaker) pendant le timecode : sur iPad, forcer le
     // haut-parleur en playAndRecord impose le micro intégré, et c'est ce micro qui pilotait le vinyle au sifflement.
     // On réaffirme seulement l'entrée USB après chaque changement de route. Si iOS garde la sortie sur la platine,
     // l'interface l'affiche (SORTIE SUR LA PLATINE) : il faut alors des enceintes sur la platine, un casque ou une
     // interface audio USB, pas un override du haut-parleur.
-    // [DVS · ENTRÉE USB] Réaffirme le port USB comme entrée et dit si la route RÉELLE est l'USB (pas seulement preferredInput).
+    //
+    // [DVS · ENTRÉE USB] Réaffirme le port USB et dit si la route RÉELLE est l'USB (pas seulement preferredInput).
+    // « forcer » n'est utilisé qu'APRÈS avoir laissé iOS basculer : quand preferredInput vaut déjà USB mais que la route
+    // est restée sur le micro, on relâche puis on redemande l'USB UNE fois. Appelé à chaque tour de veille (250 ms),
+    // ce couple nil → USB annulait la bascule en cours : c'est lui qui laissait le micro de l'iPad actif.
     @discardableResult
-    private func reaffirmerEntreeUSB() -> Bool {
+    private func reaffirmerEntreeUSB(forcer: Bool = false) -> Bool {
         let av = AVAudioSession.sharedInstance()
         guard let usb = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return false }
-        // [DVS · ENTRÉE USB] preferredInput peut déjà valoir USB alors que currentRoute est retombé sur le micro
-        // (override speaker). Dans ce cas setPreferredInput(usb) avec la même valeur ne change rien : on repart de nil.
-        let usbActif = av.currentRoute.inputs.contains { $0.uid == usb.uid }
+        if av.currentRoute.inputs.contains(where: { $0.portType == .usbAudio }) { return true }
         if av.preferredInput?.uid != usb.uid {
-            try? av.setPreferredInput(usb)
-        } else if !usbActif {
-            try? av.setPreferredInput(nil)
-            try? av.setPreferredInput(usb)
+            try? av.setPreferredInput(usb)          // préférence perdue : on la remet, sans toucher à une bascule en cours
+        } else if forcer {
+            try? av.setPreferredInput(nil)          // déjà demandé USB mais bloqué : relâcher une seule fois…
+            try? av.setPreferredInput(usb)          // …puis redemander
         }
         return av.currentRoute.inputs.contains { $0.portType == .usbAudio }
     }
 
     private func configurerVinyle(_ av: AVAudioSession) -> Bool {
-        let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
-        if av.category != .playAndRecord || av.mode == .voiceChat || av.mode == .videoChat {
+        // [DVS · ENTRÉE USB] PAS de defaultToSpeaker : cette option demande à iOS de rester sur le haut-parleur intégré
+        // (donc sur le micro intégré) même quand une platine USB est branchée. WebKit la pose lui-même avec
+        // « navigator.audioSession.type = play-and-record » : c'est elle qui gardait le micro actif malgré
+        // setPreferredInput(USB). Sans elle, iOS prend le périphérique USB ; la sortie le suit (SORTIE SUR LA PLATINE).
+        let options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
+        if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) {
             do { try av.setCategory(.playAndRecord, mode: .measurement, options: options) } catch { return false }
             try? av.setActive(true)
         }
@@ -937,6 +958,74 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func usbState(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["on": self.usbPresent(), "speakerRefused": self.spkFail]) }
+    }
+
+    // [DVS · MICRO] Comme le dit l’aide Serato : l’accès « microphone » exigé par le système couvre TOUTE entrée audio,
+    // y compris la platine USB. Sans lui, aucun timecode n’arrive ; le voyant orange est normal et ne signifie pas que
+    // le micro intégré est utilisé. On vérifie donc l’autorisation avant d’ouvrir l’entrée (et on la demande après le OUI).
+    private func etatPermissionMicro() -> String {
+        if #available(iOS 17.0, *) {
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted: return "granted"
+            case .denied: return "denied"
+            default: return "undetermined"
+            }
+        } else {
+            switch AVAudioSession.sharedInstance().recordPermission {
+            case .granted: return "granted"
+            case .denied: return "denied"
+            default: return "undetermined"
+            }
+        }
+    }
+
+    @objc func permissionMicro(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["etat": self.etatPermissionMicro()]) }
+    }
+
+    @objc func demanderPermissionMicro(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.etatPermissionMicro() != "undetermined" { call.resolve(["etat": self.etatPermissionMicro()]); return }
+            if #available(iOS 17.0, *) {
+                AVAudioApplication.requestRecordPermission { [weak self] accorde in
+                    DispatchQueue.main.async {
+                        self?.permissionMicroReponse = accorde
+                        call.resolve(["etat": self?.etatPermissionMicro() ?? (accorde ? "granted" : "denied"), "accorde": accorde])
+                    }
+                }
+            } else {
+                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] accorde in
+                    DispatchQueue.main.async {
+                        self?.permissionMicroReponse = accorde
+                        call.resolve(["etat": self?.etatPermissionMicro() ?? (accorde ? "granted" : "denied"), "accorde": accorde])
+                    }
+                }
+            }
+        }
+    }
+
+    // [DVS · iPADOS 26] Depuis iPadOS 26, le système gère aussi l'entrée audio par app (Centre de contrôle → TAMBOUR →
+    // Entrée audio) et setPreferredInput peut être ignoré. On présente alors le sélecteur officiel AVInputPickerInteraction
+    // (AVKit) : l'utilisateur touche la platine USB, iOS applique la route, puis la page relance l'ouverture.
+    @objc func choisirEntree(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if #available(iOS 26.0, *) {
+                guard let vc = self.bridge?.viewController else { call.reject("FENÊTRE DE L’APP INTROUVABLE"); return }
+                let av = AVAudioSession.sharedInstance()
+                // Le sélecteur n'affiche des entrées que si la session peut enregistrer (pas en « playback »).
+                if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) {
+                    try? av.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothA2DP, .mixWithOthers])
+                    try? av.setActive(true)
+                }
+                let inter = AVInputPickerInteraction(audioSession: av)
+                vc.view.addInteraction(inter)
+                self.selecteurEntree = inter
+                inter.present()
+                call.resolve(["ok": true])
+            } else {
+                call.reject("SÉLECTEUR D’ENTRÉE SYSTÈME : iPADOS 26 REQUIS")
+            }
+        }
     }
 
     // route audio du moment, pour la fenêtre ENTRÉE (diagnostic platine USB) et le bandeau SORTIE SUR LA PLATINE
@@ -1247,11 +1336,16 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         tcUsbTimer?.cancel(); tcUsbTimer = nil
         if let e = tcEngine { e.stop() }
         tcEngine = nil
+        tcEntreeEnCours = false; tcEntreePerdueDepuis = nil; tcDernierForcage = Date.distantPast
         applyBuffer()   // [DVS · TAMPON] le vinyle avait le sien (5/10/20 ms) : on rend le tampon demandé par la page pour le moteur web
     }
 
     private func tcOpen() throws -> [String: Any] {
         tcClose()
+        // [DVS · ENTRÉE USB] tcOpen est SEUL à conduire la bascule vers l'USB : applyRoute et la veille ne doivent pas
+        // toucher preferredInput pendant qu'il attend la route réelle (setPreferredInput(nil) → USB annulerait la bascule).
+        tcEntreeEnCours = true
+        defer { tcEntreeEnCours = false }
         // Un refus d'iOS (override speaker qui prend le micro intégré) reste acquis jusqu'à tcStop : sinon chaque
         // redémarrage du moteur relançait l'essai en boucle et la sortie ne se stabilisait jamais.
         sortieIpadForcee = false; sortieIpadEssai = false
@@ -1259,11 +1353,42 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
+        // [DVS · MICRO] L’autorisation « microphone » (Réglages → Confidentialité et sécurité → Microphone → TAMBOUR)
+        // est exigée pour TOUTE entrée audio, USB comprise (cf. l’aide Serato sur le sujet) : sans elle, aucun timecode
+        // n’arrive, et le voyant orange est normal. Jamais accordée : on la demande maintenant, l’utilisateur vient de
+        // dire OUI. Refusée : message clair plutôt qu’une entrée silencieuse.
+        let perm = etatPermissionMicro()
+        if perm == "denied" {
+            throw NSError(domain: "TAMBOUR", code: 6, userInfo: [NSLocalizedDescriptionKey: "MICROPHONE DÉSACTIVÉ POUR TAMBOUR : RÉGLAGES → CONFIDENTIALITÉ ET SÉCURITÉ → MICROPHONE → TAMBOUR (À ACTIVER). L’ACCÈS MICROPHONE COUVRE AUSSI L’ENTRÉE USB."])
+        }
+        if perm == "undetermined" {
+            permissionMicroReponse = nil
+            if #available(iOS 17.0, *) {
+                AVAudioApplication.requestRecordPermission { [weak self] ok in
+                    DispatchQueue.main.async { self?.permissionMicroReponse = ok }
+                }
+            } else {
+                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] ok in
+                    DispatchQueue.main.async { self?.permissionMicroReponse = ok }
+                }
+            }
+            let finPermission = Date().addingTimeInterval(30)
+            while permissionMicroReponse == nil && Date() < finPermission { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            let accorde = permissionMicroReponse ?? false
+            permissionMicroReponse = nil
+            if !accorde {
+                throw NSError(domain: "TAMBOUR", code: 6, userInfo: [NSLocalizedDescriptionKey: "MICROPHONE NON AUTORISÉ POUR TAMBOUR : RÉGLAGES → CONFIDENTIALITÉ ET SÉCURITÉ → MICROPHONE → TAMBOUR (À ACTIVER). L’ACCÈS MICROPHONE COUVRE AUSSI L’ENTRÉE USB."])
+            }
+        }
         // [DVS · ENTRÉE USB] Mode measurement TOUJOURS imposé, même si WebKit a déjà posé playAndRecord : en mode
         // .default, iPadOS garde le micro intégré comme entrée réelle malgré setPreferredInput(USB) quand aucun
         // casque n'est branché. Le contexte Web Audio est relancé par le guetteur statechange de djOpen.
-        if av.category != .playAndRecord || av.mode != .measurement {
-            try av.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+        // Et SANS defaultToSpeaker : WebKit la pose avec navigator.audioSession.type = « play-and-record », et cette
+        // option demande à iOS de rester sur le haut-parleur ET le micro intégrés même avec une platine USB branchée.
+        // C'était la cause du micro actif après le message DVS : setPreferredInput(USB) ne peut alors rien changer.
+        let optionsDvs: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
+        if av.category != .playAndRecord || av.mode != .measurement || av.categoryOptions.contains(.defaultToSpeaker) {
+            try av.setCategory(.playAndRecord, mode: .measurement, options: optionsDvs)
         }
         // [DVS · TAMPON] le tampon du vinyle vient du réglage 5 / 10 / 20 ms (défaut 10) : plus de 5 ms forcés pour toute la session.
         try? av.setPreferredSampleRate(48000)
@@ -1277,11 +1402,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         // [DVS · SORTIE LIBRE] aucun casque obligatoire : la sortie reste celle qu'iOS choisit (haut-parleur de
         // l'iPad, casque branché, ou sortie de la carte USB). On n'essaie pas de forcer le haut-parleur : sur iPad
         // cet override impose le micro intégré et le timecode cessait d'être lu sur l'entrée USB.
-        try av.setPreferredInput(usb)
-        try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
         // [DVS · ENTRÉE USB] setPreferredInput ne change pas la route instantanément, et AVAudioEngine fige son entrée
-        // à sa création. On laisse donc iOS basculer SANS re-toucher preferredInput (le reaffirmer toutes les 20 ms
-        // remettait nil et annulait la bascule en cours), puis on attend la route RÉELLE avant de créer le moteur.
+        // à sa création. On demande l'USB s'il n'est pas déjà la route réelle, puis on laisse iOS basculer SANS
+        // re-toucher preferredInput (le reaffirmer remettait nil et annulait la bascule en cours), et on attend la
+        // route RÉELLE avant de créer le moteur.
         func entreeUsbActive() -> Bool {
             av.currentRoute.inputs.contains { $0.portType == .usbAudio }
         }
@@ -1291,16 +1415,20 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.02))
             }
         }
-        attendreUsb(1.5)
+        if !entreeUsbActive() {
+            try av.setPreferredInput(usb)
+            attendreUsb(1.5)
+        }
         if !entreeUsbActive() {
             // Deuxième tentative : relâcher puis redemander l'USB une seule fois, puis laisser basculer.
             try? av.setPreferredInput(nil)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             try? av.setPreferredInput(usb)
             attendreUsb(1.5)
         }
         if !entreeUsbActive() {
             // Dernier recours : reprendre la session en mode measurement (sans traitement de voix), puis redemander l'USB.
-            try? av.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothA2DP, .mixWithOthers])
+            try? av.setCategory(.playAndRecord, mode: .measurement, options: optionsDvs)
             try? av.setActive(true)
             try? av.setPreferredInput(usb)
             attendreUsb(1.0)
@@ -1308,6 +1436,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         guard entreeUsbActive() else {
             throw NSError(domain: "TAMBOUR", code: 4, userInfo: [NSLocalizedDescriptionKey: "ENTRÉE USB NON SÉLECTIONNÉE : LE MICRO DE L’IPAD EST RESTÉ ACTIF"])
         }
+        // le nombre de canaux d'entrée se préfère une fois la route USB réellement en place
+        try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
         let eng = AVAudioEngine()
         let input = eng.inputNode
         let fmt = input.outputFormat(forBus: 0)
@@ -1342,6 +1472,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             throw NSError(domain: "TAMBOUR", code: 5, userInfo: [NSLocalizedDescriptionKey: "LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE"])
         }
         tcEngine = eng
+        tcEntreePerdueDepuis = nil
+        tcDernierForcage = Date.distantPast
         journaliserTampon("vinyle (démarrage)")
         scheduleRoute()   // [DVS · ENTRÉE USB] réévalue la route : réaffirme l'entrée USB (jamais override speaker pendant le timecode)
         // [DVS · MINUTERIE] file dédiée .userInteractive : la cadence de 10 ms ne dépend plus de la file principale.
@@ -1369,7 +1501,23 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self = self, self.tcWanted, self.tcEngine === eng else { return }
             // [DVS · SORTIE LIBRE] le débranchement d'un casque ne coupe plus le timecode : le son suit simplement
             // la nouvelle route d'iOS (haut-parleur de l'iPad ou autre sortie). On ne surveille que l'entrée USB.
-            _ = self.reaffirmerEntreeUSB()
+            if self.reaffirmerEntreeUSB() { self.tcEntreePerdueDepuis = nil; return }
+            let maintenant = Date()
+            if self.tcEntreePerdueDepuis == nil { self.tcEntreePerdueDepuis = maintenant }
+            let depuis = self.tcEntreePerdueDepuis ?? maintenant
+            // La route réelle n'est pas USB. On laisse d'abord iOS basculer, puis on ne relâche/redemande l'USB qu'UNE
+            // fois toutes les 2,5 s : le faire toutes les 250 ms annulait chaque bascule en cours.
+            if maintenant.timeIntervalSince(depuis) > 1.5, maintenant.timeIntervalSince(self.tcDernierForcage) > 2.5 {
+                self.tcDernierForcage = maintenant
+                _ = self.reaffirmerEntreeUSB(forcer: true)
+            }
+            if maintenant.timeIntervalSince(depuis) > 6 {
+                // Au bout de 6 s sans USB on s'arrête, plutôt que de continuer à lire le micro intégré en silence.
+                self.tcWanted = false
+                self.tcClose()
+                self.notifyListeners("tcerr", data: ["err": "L’ENTRÉE USB A ÉTÉ PERDUE : LE MICRO DE L’IPAD A REPRIS L’ENTRÉE"])
+                self.scheduleRoute()
+            }
         }
         w.resume()
         tcUsbTimer = w

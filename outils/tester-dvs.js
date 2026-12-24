@@ -217,6 +217,19 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
   assert.strictEqual(TB.dj.nativeSession, false);
   T.DJ.tcNat = 1; assert.strictEqual(TB.dj.nativeSession, true); T.DJ.tcNat = 0;
 }
+// J2. [DVS · ENTRÉE USB] « usbOut » (posé au OUI) ne retient plus la session en play-and-record quand aucune entrée
+// n'est ouverte : après un échec d'ouverture le micro de l'iPad restait actif (voyant orange) à cause de ce drapeau.
+{
+  const nav = ectx.navigator.audioSession;
+  T.DJ.tcNat = 0; T.DJ.usbOut = 1;
+  T.djSess(false);
+  assert.strictEqual(nav.type, 'playback', 'usbOut=1 sans entrée ouverte ne doit plus imposer play-and-record');
+  T.djSess(true);
+  assert.strictEqual(nav.type, 'play-and-record', 'entrée ouverte (rec=true) : play-and-record');
+  T.djSess(false);
+  assert.strictEqual(nav.type, 'playback');
+  T.DJ.usbOut = 0;
+}
 // K. gains de crossfader : aux extrémités, un seul côté est audible (sert à expliquer le silence dans l'interface)
 {
   TB.dj.setCut(1); TB.dj.setXf(0);
@@ -259,7 +272,47 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(debutTc > 0 && tcCorps.length > 0, 'tcOpen doit exister');
  assert.ok(tcCorps.includes('func entreeUsbActive()') && tcCorps.includes('RunLoop.current.run'), 'tcOpen doit attendre la route réelle USB avant de créer AVAudioEngine');
  assert.ok(tcCorps.includes('ENTRÉE USB NON SÉLECTIONNÉE') && tcCorps.includes('LE MICRO DE L’IPAD A REPRIS L’ENTRÉE AU DÉMARRAGE'), 'jamais de repli silencieux sur le micro de l’iPad');
- assert.ok(tcCorps.includes('av.mode != .measurement') && tcCorps.includes('mode: .measurement'), 'tcOpen doit imposer le mode measurement (sinon le micro intégré reste l’entrée)');
+  assert.ok(tcCorps.includes('av.mode != .measurement') && tcCorps.includes('mode: .measurement'), 'tcOpen doit imposer le mode measurement (sinon le micro intégré reste l’entrée)');
+}
+// M2. [DVS · ENTRÉE USB] ni defaultToSpeaker (il colle le micro intégré) ni réaffirmation pendant la bascule :
+// c'était la bascule annulée toutes les 250 ms qui laissait le micro actif après le message DVS.
+{
+  const sw = lire('plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift');
+  const debutApp = sw.indexOf('private func applyRoute()');
+  const finApp = sw.indexOf('private func checkRoute', debutApp);
+  const app = sw.slice(debutApp, finApp);
+  assert.ok(app.includes('if tcEntreeEnCours { return }'), 'applyRoute doit s’abstenir pendant que tcOpen conduit la bascule');
+
+  const debutRe = sw.indexOf('private func reaffirmerEntreeUSB');
+  const finRe = sw.indexOf('private func configurerVinyle', debutRe);
+  const re = sw.slice(debutRe, finRe);
+  assert.ok(re.includes('(forcer: Bool = false)'), 'la réaffirmation garde un mode « forcer » explicite');
+  assert.ok(re.includes('} else if forcer {'), 'relâcher/redemander l’USB n’est fait que si forcer');
+  assert.ok(!/else\s*\{[^}]*setPreferredInput\(nil\)/s.test(re), 'plus de setPreferredInput(nil) à chaque passage quand preferredInput vaut déjà USB');
+
+  const debutTc = sw.indexOf('private func tcOpen()');
+  const finTc = sw.indexOf('// la page change la session', debutTc);
+  const tc = sw.slice(debutTc, finTc);
+  assert.ok(tc.includes('tcEntreeEnCours = true') && tc.includes('defer { tcEntreeEnCours = false }'), 'tcOpen verrouille la bascule pendant toute sa durée');
+  assert.ok(tc.includes('let optionsDvs: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]'), 'options DVS sans defaultToSpeaker');
+  assert.ok(!/setCategory\([^\n]*\.defaultToSpeaker/.test(tc), 'tcOpen ne doit plus poser defaultToSpeaker (il colle le micro intégré)');
+  assert.ok(!/reaffirmerEntreeUSB\(\)/.test(tc.slice(0, tc.indexOf('let eng = AVAudioEngine()'))), 'tcOpen ne se réaffirme pas lui-même pendant l’attente');
+  const veille = tc.slice(tc.indexOf('w.setEventHandler'));
+  assert.ok(veille.includes('reaffirmerEntreeUSB(forcer: true)') && veille.includes('> 1.5') && veille.includes('> 6'), 'la veille laisse basculer, force une fois après 1,5 s, puis s’arrête à 6 s');
+
+  const cv = sw.slice(finRe, sw.indexOf('@objc func usbState', finRe));
+  assert.ok(cv.includes('let options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]'), 'configurerVinyle sans defaultToSpeaker');
+  assert.ok(cv.includes('av.mode != .measurement') && cv.includes('contains(.defaultToSpeaker)'), 'configurerVinyle rétablit measurement et retire un defaultToSpeaker résiduel');
+
+  assert.ok(sw.includes('@objc func choisirEntree') && sw.includes('#available(iOS 26.0, *)'), 'sélecteur d’entrée système iPadOS 26');
+  assert.ok(sw.includes('AVInputPickerInteraction(audioSession: av)') && sw.includes('vc.view.addInteraction(inter)'), 'AVInputPickerInteraction présenté sur la vue de l’app');
+  assert.ok(sw.includes('CAPPluginMethod(name: "choisirEntree"'), 'méthode choisirEntree exposée à la page');
+  assert.ok(sw.includes('@objc func permissionMicro') && sw.includes('@objc func demanderPermissionMicro'), 'état + demande d’autorisation microphone exposés');
+  assert.ok(sw.includes('AVAudioApplication.shared.recordPermission') && sw.includes('requestRecordPermission'), 'autorisation lue via AVAudioApplication (iOS 17+)');
+  assert.ok(tc.includes('let perm = etatPermissionMicro()') && tc.includes('MICROPHONE DÉSACTIVÉ POUR TAMBOUR'), 'tcOpen vérifie l’autorisation micro (USB comprise)');
+  const ctxSrc = lire('sources/moteur/04-contexte-audio.js');
+  const ligne = ctxSrc.split('\n').find((l) => l.includes('function sessionEnregistrement')) || '';
+  assert.ok(ligne && !ligne.includes('usbOut'), 'sessionEnregistrement ne doit plus retenir la session pour usbOut');
 }
 // N. [DISQUE MAGIQUE · SLIP] interrupteur global TAMBOUR VINYLE : API, message worklet et état par défaut
 {

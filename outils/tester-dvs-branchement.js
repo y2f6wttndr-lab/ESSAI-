@@ -161,6 +161,59 @@ async function attendre() { await new Promise((r) => setTimeout(r, 0)); await ne
     await attendre();
     const tx = m.ui.last ? texteDes(m.ui.last.body, []).join(' | ') : '';
     verifier('échec : boîte MODE VINYLE NON ACTIVÉ avec le motif', () => { if (!tx.includes('MODE VINYLE NON ACTIVÉ') || !tx.includes('PLATINE USB NON TROUVÉE')) throw new Error(tx.slice(0, 200)); });
+    verifier('échec : usbOut relâché → la session revient en playback, le micro ne reste pas actif', () => { if (m.appels.usb[m.appels.usb.length - 1] !== false) throw new Error(JSON.stringify(m.appels.usb)); });
+  }
+
+  /* ---------- 6 bis. iPadOS 26 : échec → CHOISIR L’ENTRÉE USB (sélecteur système) → nouvelle tentative ---------- */
+  {
+    const m = monde({ srcs: [0, 0], reponse: { ok: false, err: 'ENTRÉE USB NON SÉLECTIONNÉE : LE MICRO DE L’IPAD EST RESTÉ ACTIF' } });
+    let choix = 0;
+    let route = { entreeUsbActive: false, inputs: [{ type: 'AVAudioSessionPortBuiltInMic' }] };
+    const nat = {
+      usbState: async () => ({ on: true }),
+      addListener: () => {},
+      choisirEntree: async () => { choix++; return { ok: true }; },
+      audioRoute: async () => route,
+    };
+    m.DVSB.brancher(nat);
+    await attendre(); await attendre();
+    verifier('iPad : usbState → question CONTRÔLEUR DVS RECONNU', () => { if (m.ui.pops !== 1) throw new Error('pops=' + m.ui.pops); });
+    bouton(m.ui.last, 'OUI').fn();
+    await attendre();
+    const pop = m.ui.last;
+    const tx = pop ? texteDes(pop.body, []).join(' | ') : '';
+    verifier('iPad : échec entrée USB → boîte MODE VINYLE NON ACTIVÉ', () => { if (!tx.includes('MODE VINYLE NON ACTIVÉ')) throw new Error(tx.slice(0, 200)); });
+    const ch = bouton(pop, 'CHOISIR L’ENTRÉE USB');
+    verifier('iPadOS 26 : bouton CHOISIR L’ENTRÉE USB proposé quand le natif sait présenter le sélecteur', () => { if (!ch) throw new Error('bouton absent'); });
+    m.rep.actuel = { ok: true, ch: 2, label: 'USB AUDIO CODEC · NATIF' };
+    route = { entreeUsbActive: true, inputs: [{ type: 'AVAudioSessionPortUSBAudio' }] };
+    if (ch) ch.fn();
+    await new Promise((r) => setTimeout(r, 560));
+    await attendre(); await attendre();
+    verifier('iPadOS 26 : le sélecteur système est présenté', () => { if (choix !== 1) throw new Error('choix=' + choix); });
+    verifier('iPadOS 26 : après choix de l’USB, l’entrée est rouverte', () => { if (m.appels.input !== 2) throw new Error('input=' + m.appels.input); });
+    verifier('iPadOS 26 : la boîte d’erreur est refermée après succès', () => { if (m.ui.last && m.ui.last.isConnected) throw new Error('encore ouverte'); });
+    verifier('iPadOS 26 : réessai avec les mêmes sources (VINYLE sur A)', () => { if (m.appels.src.length !== 1 || m.appels.src[0][1] !== 1) throw new Error(JSON.stringify(m.appels.src)); });
+  }
+
+  /* ---------- 6 ter. iPad : l’accès microphone est exigé pour toute entrée audio, USB comprise ---------- */
+  {
+    const m = monde({ srcs: [0, 0] });
+    let demande = 0;
+    const nat = {
+      usbState: async () => ({ on: true }),
+      addListener: () => {},
+      permissionMicro: async () => ({ etat: 'undetermined' }),
+      demanderPermissionMicro: async () => { demande++; return { etat: 'denied' }; },
+    };
+    m.DVSB.brancher(nat);
+    await attendre(); await attendre();
+    bouton(m.ui.last, 'OUI').fn();
+    await attendre(); await attendre();
+    verifier('iPad : permission indéterminée → la demande système est faite après OUI', () => { if (demande !== 1) throw new Error('demandes=' + demande); });
+    verifier('iPad : permission refusée → aucune entrée ni source ouverte', () => { if (m.appels.input !== 0 || m.appels.src.length) throw new Error(JSON.stringify(m.appels)); });
+    const tx = m.ui.last ? texteDes(m.ui.last.body, []).join(' | ') : '';
+    verifier('iPad : permission refusée → message RÉGLAGES → MICROPHONE → TAMBOUR', () => { if (!tx.includes('AUTORISEZ LE MICROPHONE POUR TAMBOUR') || !tx.includes('MICROPHONE → TAMBOUR')) throw new Error(tx.slice(0, 200)); });
   }
 
   /* ---------- 7. Chrome : devicechange + enumerateDevices (noms visibles) ---------- */

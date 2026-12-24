@@ -43,6 +43,7 @@ let package = Package(
                 .linkedLibrary("c++"),
                 .linkedFramework("CoreMIDI"),
                 .linkedFramework("AudioToolbox"),
+                .linkedFramework("AVKit"),
                 .linkedFramework("GameController")
             ]
         )

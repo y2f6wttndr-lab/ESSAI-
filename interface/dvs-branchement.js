@@ -40,14 +40,39 @@ const DVSB = (() => {
     boite = null;
   }
 
+  // [DVS · iPADOS 26] Depuis iPadOS 26, le système gère aussi l’entrée audio par app (Centre de contrôle → TAMBOUR →
+  // Entrée audio) et setPreferredInput peut être ignoré. Le natif présente alors le sélecteur officiel
+  // (AVInputPickerInteraction) ; on attend que la route RÉELLE passe à l’USB, puis on relance l’ouverture.
+  async function choisirEntreeSysteme() {
+    if (!natif || typeof natif.choisirEntree !== 'function') return { ok: false, err: 'SÉLECTEUR SYSTÈME INDISPONIBLE' };
+    try { await natif.choisirEntree(); } catch (e) { montrerErreur((e && e.message) || String(e)); return { ok: false }; }
+    let vuUsb = false;
+    for (let i = 0; i < 60 && !vuUsb; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const r = await natif.audioRoute();
+        vuUsb = !!(r && (r.entreeUsbActive || (r.inputs || []).some((x) => /usb/i.test(String((x && x.type) || '')))));
+      } catch (e) { vuUsb = false; }
+    }
+    return activer();     // l’entrée USB est devenue la route réelle : tcOpen la trouve toute prête
+  }
+
   function montrerErreur(err) {
     if (typeof UI === 'undefined' || !UI.app) return;
     try {
       UI.pop(null, (b) => {
+        const systeme = !!(natif && typeof natif.choisirEntree === 'function');
+        const rangee = [];
+        if (systeme) rangee.push(UI.pbtn('CHOISIR L’ENTRÉE USB', () => { UI.closePop(); choisirEntreeSysteme(); }));
+        rangee.push(UI.pbtn('RÉESSAYER', () => { UI.closePop(); activer(); }));
+        rangee.push(UI.pbtn('OK', () => UI.closePop()));
         b.append(
           UI.h('div', { class: 'pop-t' }, 'MODE VINYLE NON ACTIVÉ'),
           UI.h('div', { class: 'pop-v' }, String(err || 'ENTRÉE USB INDISPONIBLE').toUpperCase()),
-          UI.h('div', { class: 'pop-row' }, UI.pbtn('OK', () => UI.closePop()))
+          systeme
+            ? UI.h('div', { class: 'pop-s' }, 'SUR iPADOS 26, LE SYSTÈME CHOISIT L’ENTRÉE : TOUCHEZ « CHOISIR L’ENTRÉE USB », PUIS LA PLATINE USB. SINON : CENTRE DE CONTRÔLE → TAMBOUR → ENTRÉE AUDIO → USB AUDIO CODEC.')
+            : UI.h('div', { class: 'pop-s' }, 'VÉRIFIEZ QUE LA PLATINE EST BRANCHÉE EN USB, PUIS TOUCHEZ RÉESSAYER.'),
+          UI.h('div', { class: 'pop-row' }, ...rangee)
         );
       }, { cls: 'wide', sansSilence: true });
     } catch (e) { /* l’erreur ne doit jamais bloquer */ }
@@ -86,9 +111,27 @@ const DVSB = (() => {
     proposer();
   }
 
+  // [DVS · MICRO] Sur iPad, l’accès « microphone » (Réglages → Confidentialité et sécurité → Microphone → TAMBOUR) est
+  // exigé pour TOUTE entrée audio, USB de la platine comprise : sans lui, pas de timecode. Le voyant orange est normal
+  // et ne signifie pas que le micro intégré est utilisé (cf. l’aide Serato sur macOS, même principe côté iOS).
+  async function permissionMicroOk() {
+    if (!natif || typeof natif.permissionMicro !== 'function') return true;
+    let etat = 'granted';
+    try { etat = ((await natif.permissionMicro()) || {}).etat || 'granted'; } catch (e) { return true; }
+    if (etat === 'undetermined' && typeof natif.demanderPermissionMicro === 'function') {
+      try { etat = ((await natif.demanderPermissionMicro()) || {}).etat || 'denied'; } catch (e) { etat = 'denied'; }
+    }
+    if (etat !== 'granted') {
+      montrerErreur('AUTORISEZ LE MICROPHONE POUR TAMBOUR : RÉGLAGES → CONFIDENTIALITÉ ET SÉCURITÉ → MICROPHONE → TAMBOUR. L’ACCÈS « MICROPHONE » COUVRE AUSSI L’ENTRÉE USB DE LA PLATINE (VOYANT ORANGE NORMAL).');
+      return false;
+    }
+    return true;
+  }
+
   // [DVS] OUI : la platine A (ou la première libre) passe en source VINYLE (1), puis l’entrée USB s’ouvre.
-  function activer() {
-    if (!usb || !actif()) return Promise.resolve({ ok: false, err: 'AUCUNE PLATINE USB' });
+  async function activer() {
+    if (!usb || !actif()) return { ok: false, err: 'AUCUNE PLATINE USB' };
+    if (!(await permissionMicroOk())) return { ok: false, err: 'MICROPHONE NON AUTORISÉ' };
     let k = 0;
     try {
       const src = [0, 1].map((i) => +TB.dj.deck(i).src || 0);
@@ -103,15 +146,17 @@ const DVSB = (() => {
       try { if (TB.dj.setUsbOut) TB.dj.setUsbOut(true); } catch (e) { /* rien */ }
       if (!(src[k] === 1 || src[k] === 4)) TB.dj.src(k, 1);
     } catch (e) { return Promise.resolve({ ok: false, err: (e && e.message) || String(e) }); }
-    return Promise.resolve().then(() => TB.dj.autoInput()).then((r) => {
-      if (r && r.ok) return r;
+    // [DVS · ENTRÉE USB] en cas d’échec, relâcher usbOut : sinon la page restait en « play-and-record » et le micro
+    // de l’iPad restait actif (voyant orange) alors que le mode vinyle n’était pas activé.
+    const echec = (r) => {
+      try { if (TB.dj.setUsbOut) TB.dj.setUsbOut(false); } catch (e) { /* rien */ }
       montrerErreur(r && r.err);
       return r || { ok: false };
-    }, (e) => {
-      const r = { ok: false, err: (e && e.message) || String(e) };
-      montrerErreur(r.err);
-      return r;
-    });
+    };
+    return Promise.resolve().then(() => TB.dj.autoInput()).then((r) => {
+      if (r && r.ok) return r;
+      return echec(r);
+    }, (e) => echec({ ok: false, err: (e && e.message) || String(e) }));
   }
 
   async function lireWeb() {
@@ -165,7 +210,7 @@ const DVSB = (() => {
     // la liste audio de Chrome pouvait clignoter (prompt en boucle). La présence est relue au chargement et sur « devicechange ».
   }
 
-  return { brancher, presence, activer, candidat,
+  return { brancher, presence, activer, candidat, choisirEntreeSysteme,
     arreterSondage() { clearInterval(minuteur); minuteur = 0; },
     get etat() { return usb; } };
 })();

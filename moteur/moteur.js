@@ -216,7 +216,9 @@ const LOAD={v:0,src:'',lag:0};
 function loadRC(c){try{if(c&&c.renderCapacity&&c.renderCapacity.start){c.renderCapacity.addEventListener('update',e=>{LOAD.rc=1;LOAD.v=Math.max(e.averageLoad||0,0);LOAD.src='audio';});c.renderCapacity.start({updateInterval:.5});}}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04-contexte-audio', e); }}
 // [SESSION] le WebView iOS remet l'AVAudioSession en SoloAmbient au lancement (son coupé par le commutateur silencieux)
 // et parfois après une reprise. On réaffirme « playback » avant chaque lecture ; jamais pendant une entrée micro/vinyle.
-function sessionEnregistrement(){try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return true;}catch(e){/* module absent */}try{if(DJ_ON&&(DJ.natOn||DJ.stream||DJ.opening||DJ.usbOut))return true;}catch(e){/* DJ absent */}return false;}
+// [DVS · ENTRÉE USB] plus de DJ.usbOut ici : ce drapeau restait à 1 après un échec d'ouverture ou un retour en MORCEAU,
+// et la session restait alors « enregistrement » (micro actif) sans que sessionLecture puisse la remettre en playback.
+function sessionEnregistrement(){try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return true;}catch(e){/* module absent */}try{if(DJ_ON&&(DJ.natOn||DJ.stream||DJ.opening))return true;}catch(e){/* DJ absent */}return false;}
 let sessionEnCours=null;
 async function sessionLecture(){
  if(sessionEnregistrement())return false;
@@ -1846,8 +1848,11 @@ function djLiveTick(){if(!ctx||!G||!G.an)return;const an=G.an,L=djLiveBuf();
 async function djDevices(){try{const L=await navigator.mediaDevices.enumerateDevices();return L.filter(d=>d.kind==='audioinput').map(d=>({id:d.deviceId,label:d.label||'Entrée audio'}));}catch(e){return[];}}
 // [VINYLE] iOS : la page tourne en session « playback » (son gardé en mode silencieux), qui interdit l'enregistrement.
 // Le temps que l'entrée sert, on passe en « play-and-record », puis on revient en « playback ».
-// app iPad : un appareil USB branché (platine) prend aussi la sortie ; en « play-and-record », le module natif peut la ramener sur le haut-parleur
-function djSessType(rec){return rec||DJ.usbOut?'play-and-record':'playback';}
+// [DVS · ENTRÉE USB] Le type de session suit UNIQUEMENT l'entrée réellement ouverte (rec). « usbOut » servait avant le
+// OUI/NON à passer en play-and-record dès qu'une platine était branchée : il restait à 1 après un échec d'ouverture
+// (ou un retour en MORCEAU) et le micro de l'iPad restait actif, voyant orange compris. La page ouvre déjà
+// « play-and-record » dans djOpen (djSess(1)) juste avant tcStart : l'ordre qui marchait est conservé.
+function djSessType(rec){return rec?'play-and-record':'playback';}
 function djSess(rec){if(!DJ_ON)return;
  // [DVS · SESSION] la bascule initiale en « play-and-record » est faite par djOpen AVANT tcNat (état qui marchait : c'est
  // WebKit qui garde le contexte audio vivant). Ensuite tcNat gèle la catégorie : les événements usb ne la reposent plus.
