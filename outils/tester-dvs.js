@@ -9,7 +9,7 @@
  *    quand la position brute annoncée est bruitée (cas réel du PCM2900), la tête suit la vitesse lissée et non ce bruit ;
  *  - retour arrière (vitesse négative) : la tête recule, puis SLIP la ramène au direct (sans SLIP, le décalage reste) ;
  *  - tlag reste exposé et réglable (60 / 120 / 200 ms → échantillons), pour VINYLE (morceau) ;
- *  - moteur : le direct reste audible en source 4 tant que tcLock = 0, il est coupé dès tcLock = 1, un reset d'entrée
+ *  - moteur : en source 4 (TAMBOUR VINYLE) le direct est toujours coupé (aiguille levée = muet), un reset d'entrée
  *    ou de source remet tcLock à 0 ; djExt transmet position / hostTime / sr / epoch ;
  *  - session : pendant le vinyle natif (tcNat), la page ne touche plus à navigator.audioSession ; tlag/xfGain/slip exposés.
  *  - les mesures détaillées du scratch temps réel (relance, dérive, réaction, SLIP, disque tenu) sont dans outils/tester-disque.js.
@@ -160,17 +160,18 @@ assert.ok(TB && TB.dj, 'TB.dj doit exister');
 const D0 = TB.dj.deck(0);
 assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
 
-// G. [DVS] direct conservé tant qu'aucun q > 0 n'est reçu, coupé après le premier verrouillage, réarmé au reset d'entrée
+// G. [DVS · AIGUILLE] TAMBOUR VINYLE n'est jamais audible en direct : sans timecode valide (aiguille levée) → muet ;
+// le direct ne revient ni après le premier verrouillage, ni après un reset d'entrée.
 {
   T.DJ.natOn = true;   // pas d'ouverture d'entrée réelle (djAuto) : ce contexte VM n'a pas d'AudioContext
   TB.dj.src(0, 4);
   assert.strictEqual(D0.src, 4);
-  assert.strictEqual(T.djTamGain(), 1, 'source 4 sans timecode valide : le direct reste audible');
+  assert.strictEqual(T.djTamGain(), 0, 'source 4 sans timecode valide : TAMBOUR VINYLE muet (pas de direct)');
   D0.tcLock = 1;
   assert.strictEqual(T.djTamGain(), 0, 'après le premier verrouillage (tcLock=1) : le direct est coupé');
   T.djTcReset();
   assert.strictEqual(D0.tcLock, 0, 'un reset d’entrée oublie le verrou de timecode');
-  assert.strictEqual(T.djTamGain(), 1, 'après reset : le direct revient tant que q = 0');
+  assert.strictEqual(T.djTamGain(), 0, 'après reset : le direct ne revient pas sans aiguille sur le vinyle');
   TB.dj.src(0, 4); D0.tcLock = 1; T.DJ.natOn = false; TB.dj.src(0, 3);
   assert.strictEqual(D0.tcLock, 0, 'un changement de source oublie le verrou de timecode');
   assert.strictEqual(T.djTamGain(), T.djXfGain(0), 'source 3 : le crossfader contrôle le direct comme avant');
@@ -244,8 +245,13 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
  assert.ok(corps.length > 0 && !corps.includes('overrideOutputAudioPort(.speaker)'), 'configurerVinyle ne doit pas forcer .speaker (micro intégré)');
  assert.ok(corps.includes('reaffirmerEntreeUSB()'), 'configurerVinyle doit réaffirmer l’entrée USB');
  assert.ok(sw.includes('tcUsbTimer') && sw.includes('private func reaffirmerEntreeUSB'), 'la veille d’entrée USB doit exister');
- assert.ok(sw.includes('private func casqueBranche()') && sw.includes('CASQUE OBLIGATOIRE'), 'le mode timecode doit exiger un casque');
- assert.ok(sw.includes('if !self.casqueBranche()'), 'le casque débranché doit couper le moteur timecode');
+ assert.ok(!sw.includes('casqueBranche'), 'aucune exigence de casque ne doit subsister dans le module natif');
+ assert.ok(!sw.includes('CASQUE OBLIGATOIRE'), 'le mode timecode ne doit plus exiger de casque');
+ assert.ok(!sw.includes('CASQUE DÉBRANCHÉ'), 'un casque débranché ne doit plus couper le timecode');
+ const debutPresence = sw.indexOf('private func usbPresent()');
+ const finPresence = sw.indexOf('private func applyRoute()', debutPresence);
+ assert.ok(debutPresence > 0 && finPresence > debutPresence, 'usbPresent doit précéder applyRoute');
+ assert.ok(sw.slice(debutPresence, finPresence).includes('currentRoute.outputs'), 'usbPresent doit lire aussi currentRoute.outputs (catégorie playback)');
 }
 // N. [DISQUE MAGIQUE · SLIP] interrupteur global TAMBOUR VINYLE : API, message worklet et état par défaut
 {
@@ -273,6 +279,6 @@ assert.strictEqual(D0.tcLock, 0, 'tcLock est à 0 au départ');
   D0.node = null;
 }
 
-console.log('✓ DVS : disque virtuel (position, scratch, SLIP), direct avant verrouillage, tlag, session native, gains');
+console.log('✓ DVS : disque virtuel (position, scratch, SLIP), aiguille hors sillon = muet, tlag, session native, gains');
 // le moteur laisse des minuteries (djPlug…) derrière lui : fin explicite du test
 process.exit(0);

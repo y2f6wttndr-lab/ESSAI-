@@ -196,8 +196,8 @@ const UI = (() => {
   // plus de fenêtre flottante : la bulle occupe tout l'écran, son contenu défile, une croix ferme.
   function pop(anchor, build, o = {}) {
     closePop();
-    // [SÉCURITÉ] ouvrir une bulle coupe les notes en cours (plus de son qui reste)
-    try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ }
+    // [SÉCURITÉ] ouvrir une bulle coupe les notes en cours (plus de son qui reste) ; [DVS · BRANCHEMENT] la proposition d’activer une platine branchée peut surgir en pleine écoute : elle ne coupe pas le son.
+    if (!o.sansSilence) { try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ } }
     const p = h('div', { class: 'pop ' + (o.cls || ''), role: 'dialog' });
     const body = h('div', { class: 'pop-body' });
     build(body);

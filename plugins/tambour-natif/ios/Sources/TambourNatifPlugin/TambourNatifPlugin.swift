@@ -810,7 +810,6 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "entreeUsbActive": av.currentRoute.inputs.contains { $0.portType == .usbAudio },
             "preferredInput": av.preferredInput?.portName ?? "",
             "preferredInputType": av.preferredInput?.portType.rawValue ?? "",
-            "casqueBranche": casqueBranche(),
             "speakerRefused": spkFail,
             "sortieIpadForcee": sortieIpadForcee,
             "sortieIpadRefusee": sortieIpadRefusee,
@@ -836,12 +835,6 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // sortie de la platine : iOS l'annonce en « USB », ou en « casque » / « sortie ligne » quand la carte son de la platine
     // se déclare ainsi. On ne retient QUE le port dont le nom correspond à celui de l'entrée USB : un casque filaire
     // de l'utilisateur n'est pas la platine (sinon on forçait le haut-parleur pendant qu'il écoute son casque).
-    // [DVS · CASQUE OBLIGATOIRE] Casque filaire branché sur l'iPad : c'est la seule sortie autorisée en mode timecode.
-    // Le haut-parleur intégré, la sortie USB de la platine ou le Bluetooth ne sont pas considérés comme un casque.
-    private func casqueBranche() -> Bool {
-        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .headphones }
-    }
-
     private func deckOut() -> Bool {
         let av = AVAudioSession.sharedInstance()
         guard let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio }) else { return false }
@@ -851,12 +844,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // [DVS · BRANCHEMENT] présence d'un périphérique audio USB, même quand l'app est en catégorie « playback »
+    // (cas normal hors vinyle) : availableInputs est alors vide, mais le périphérique USB apparaît dans
+    // currentRoute.outputs. Sans cette lecture, brancher la platine ne déclenchait rien tant que l'entrée n'était
+    // pas ouverte à la main. La page ne change désormais de session qu'après le OUI de l'utilisateur.
     private func usbPresent() -> Bool {
         let av = AVAudioSession.sharedInstance()
-        // [BOUCLE] ne plus lire currentRoute.outputs : l'override de la sortie modifie cette route, ce qui faisait
-        // repartir l'événement « usb » (bascule play-and-record ↔ playback en boucle avec un DAC de sortie seule)
         return av.currentRoute.inputs.contains { $0.portType == .usbAudio }
             || (av.availableInputs?.contains { $0.portType == .usbAudio } ?? false)
+            || av.currentRoute.outputs.contains { $0.portType == .usbAudio }
     }
 
     // platine USB branchée : iOS envoie aussi le son vers elle (elle a une sortie), d'où le son coupé. En « play-and-record »
@@ -1278,10 +1274,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             throw NSError(domain: "TAMBOUR", code: 1, userInfo: [NSLocalizedDescriptionKey: "PLATINE USB NON TROUVÉE"])
         }
         try? av.overrideOutputAudioPort(.none)   // haut-parleur forcé = micro de l'iPad en entrée : on le lâche d'abord
-        // [DVS · CASQUE OBLIGATOIRE] pas de moteur timecode sans casque : sinon iOS joue sur le haut-parleur intégré.
-        guard casqueBranche() else {
-            throw NSError(domain: "TAMBOUR", code: 3, userInfo: [NSLocalizedDescriptionKey: "CASQUE OBLIGATOIRE : BRANCHEZ UN CASQUE SUR L’IPAD — SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE"])
-        }
+        // [DVS · SORTIE LIBRE] aucun casque obligatoire : la sortie reste celle qu'iOS choisit (haut-parleur de
+        // l'iPad, casque branché, ou sortie de la carte USB). On n'essaie pas de forcer le haut-parleur : sur iPad
+        // cet override impose le micro intégré et le timecode cessait d'être lu sur l'entrée USB.
         try av.setPreferredInput(usb)
         try? av.setPreferredInputNumberOfChannels(min(2, av.maximumInputNumberOfChannels))
         let eng = AVAudioEngine()
@@ -1337,14 +1332,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         w.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(250), leeway: .milliseconds(30))
         w.setEventHandler { [weak self] in
             guard let self = self, self.tcWanted, self.tcEngine === eng else { return }
-            // [DVS · CASQUE OBLIGATOIRE] casque débranché en cours de lecture : couper le moteur timecode tout de suite
-            // pour que le son ne bascule pas sur le haut-parleur intégré.
-            if !self.casqueBranche() {
-                self.tcWanted = false
-                self.tcClose()
-                self.notifyListeners("tcerr", data: ["err": "CASQUE DÉBRANCHÉ — BRANCHEZ UN CASQUE SUR L’IPAD (SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE)"])
-                return
-            }
+            // [DVS · SORTIE LIBRE] le débranchement d'un casque ne coupe plus le timecode : le son suit simplement
+            // la nouvelle route d'iOS (haut-parleur de l'iPad ou autre sortie). On ne surveille que l'entrée USB.
             _ = self.reaffirmerEntreeUSB()
         }
         w.resume()

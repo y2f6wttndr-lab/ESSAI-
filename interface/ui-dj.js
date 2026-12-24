@@ -33,18 +33,8 @@ const DJUI = (() => {
     if (!TB.dj.on || !NP || !NP.tcStart || !NP.addListener || !TB.dj.useNative) return;   // [MODULE DJ] coupé : ni timecode ni platine USB
     try { NP.addListener('tc', (e) => TB.dj.ext(e)); NP.addListener('tcerr', (e) => TB.dj.extErr(e)); } catch (e) { return; }
     // [DVS · SORTIE] état de routage natif : entrée USB → sortie iPad ou SORTIE SUR LA PLATINE (relu à chaque changement)
-    // [DVS · CASQUE] le casque vient d'être branché et une platine attend le timecode : rouvrir l'entrée native.
-    const routeAudio = (e) => {
-      routePrendre(e);
-      if (e && e.casqueBranche && !TB.dj.inputOn && !TB.dj.inputOpening) {
-        const attend = [0, 1].some((k) => { const s = TB.dj.deck(k).src; return s === 1 || s === 2 || s === 4; });
-        if (attend) Promise.resolve(TB.dj.autoInput()).catch(() => {});
-      }
-    };
-    try { if (NP.audioRoute && NP.addListener) NP.addListener('audioRoute', routeAudio); } catch (e) { /* rien */ }
-    // platine branchée : la page passe en « play-and-record » pour que le module natif ramène le son sur le haut-parleur
-    if (NP.usbState) { try { NP.addListener('usb', (e) => { TB.dj.setUsbOut(!!(e && e.on)); routeLire(); }); } catch (e) { /* rien */ }
-      NP.usbState().then((r) => TB.dj.setUsbOut(!!(r && r.on)), () => {}); }
+    // [DVS · BRANCHEMENT] la détection USB et la question OUI / NON sont dans interface/dvs-branchement.js (DVSB).
+    try { if (NP.audioRoute && NP.addListener) NP.addListener('audioRoute', (e) => routePrendre(e)); } catch (e) { /* rien */ }
     setTimeout(routeLire, 0);
     // ancienne app sans cette fonction : on retombe sur l'entrée de la page (fallback)
     const old = (e) => e && (e.code === 'UNIMPLEMENTED' || /not implemented|unimplemented|n.est pas implément/i.test(e.message || ''));
@@ -59,6 +49,12 @@ const DJUI = (() => {
       set: (o) => NP.tcSet(o).catch(() => {}),
     });
   })();
+  // [DVS · BRANCHEMENT SIMPLE] platine USB branchée → « CONTRÔLEUR DVS RECONNU — VOULEZ-VOUS L’ACTIVER ? OUI / NON ».
+  // Le module gère les deux mondes : module natif iPad (usbState/usb) et Chrome (navigator.mediaDevices).
+  if (typeof DVSB !== 'undefined' && TB.dj.on) {
+    const NPb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
+    DVSB.brancher(NPb && NPb.usbState && NPb.addListener ? NPb : null);
+  }
   const prefs = (() => { try { return JSON.parse(STORE.lireTexte(PREF)) || {}; } catch (e) { return {}; } })();
   const savePrefs = () => { try { STORE.ecrireTexte(PREF, JSON.stringify(prefs)); } catch (e) { /* rien */ } };
   const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
@@ -348,10 +344,10 @@ const DJUI = (() => {
             : F.arm ? 'FREEZE ARMÉ · COCHE LES PISTES SUR LES PADS HAUT · APPUIE SUR FREEZE POUR ENREGISTRER · SHIFT+SCRATCH POUR SORTIR'
             : 'SCRATCH · PADS HAUT = PISTES À GRAVER · PADS BAS = CLIPS WAV · SHIFT+SCRATCH = FREEZE';
           else {
-            // [DVS] jamais de silence sans explication : avant le premier timecode valide le direct est conservé ;
-            // après verrouillage, un crossfader de l'autre côté coupe le vinyle → on le dit.
+            // [DVS · AIGUILLE] sans timecode valide (aiguille levée / hors sillon) TAMBOUR VINYLE est muet : aucun repli direct.
+            // Après verrouillage, un crossfader de l'autre côté coupe le vinyle → on le dit.
             const xg = typeof TB.dj.xfGain === 'function' ? TB.dj.xfGain(k) : 1;
-            if (!d.tcLock) st = 'TAMBOUR SUR VINYLE · EN ATTENTE DU TIMECODE · SON DIRECT CONSERVÉ' + (TB.dj.inputOn ? ' · POSITIONNEZ L’AIGUILLE SUR LE TIMECODE' : (TB.dj.inputOpening ? ' · OUVERTURE DE L’ENTRÉE USB…' : ' · ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
+            if (!d.tcLock) st = 'TAMBOUR SUR VINYLE · MUET · AIGUILLE HORS DU TIMECODE' + (TB.dj.inputOn ? ' · POSITIONNEZ L’AIGUILLE SUR LE TIMECODE' : (TB.dj.inputOpening ? ' · OUVERTURE DE L’ENTRÉE USB…' : ' · ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) + ' · PADS = LES 16 PATTERNS';
             else if (xg < 0.002) st = 'TAMBOUR SUR VINYLE · CROSSFADER DE L’AUTRE CÔTÉ : SON COUPÉ · RAMENEZ LE CROSSFADER DE CE CÔTÉ';
             else st = 'TAMBOUR SUR VINYLE · ' + (TB.playing ? 'SÉQUENCEUR EN MARCHE' : '▶ POUR LANCER TAMBOUR') + ' · VITESSE ' + fr((d.ss || 0) * 100, 1) + ' % · DISQUES A/B' + (d.v2 ? ' · GRAPHE SUR A' : '') + ' · PADS = LES 16 PATTERNS';
           }
@@ -599,8 +595,7 @@ const DJUI = (() => {
         routePrendre(r);
         const so = r.sortieIpadForcee ? ' · SORTIE IPAD FORCÉE (ENTRÉE USB TIMECODE CONSERVÉE)' : r.sortieSurPlatine ? ' · SORTIE SUR LA PLATINE : iOS N’ENVOIE PAS LE SON À L’IPAD — BRANCHEZ DES ENCEINTES SUR SA SORTIE (OU UNE INTERFACE AUDIO USB)' : r.sortieIpadRefusee ? ' · iOS REFUSE LA SORTIE IPAD : BRANCHEZ DES ENCEINTES SUR LA SORTIE DE LA PLATINE' : (TB.dj.inputNative ? ' · VINYLE : ENTRÉE USB TIMECODE → SORTIE CASQUE / HAUT-PARLEUR DE L’IPAD' : '');
         const nonUsb = r.entreeUsbActive === false && TB.dj.inputNative ? ' · ENTRÉE TIMECODE NON USB (' + nm2(r.inputs) + ') : LE MICRO NE DOIT PAS PILOTER LE VINYLE' : '';
-        const sansCasque = r.casqueBranche === false ? ' · CASQUE NON BRANCHÉ : SORTIE HAUT-PARLEUR INTERDITE EN MODE VINYLE' : '';
-        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so + sansCasque + nonUsb
+        routeEl.textContent = 'iOS · ENTRÉE ' + nm2(r.inputs) + ' · SORTIE ' + nm2(r.outputs) + so + nonUsb
           + (r.tamponMs != null ? ' · TAMPON ACCORDÉ ' + (+r.tamponMs).toFixed(1).replace('.', ',') + ' MS @ ' + Math.round(r.frequence || 0) + ' HZ' : ''); } catch (e) { /* module natif absent */ } };
       const draw = async () => {
         body.textContent = '';

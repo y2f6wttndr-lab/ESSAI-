@@ -156,17 +156,17 @@ async function djAnalyse(buf,sauteur){const sr=buf.sampleRate,L=buf.getChannelDa
 const djW=()=>.03+.97*(1-DJ.cut)*(1-DJ.cut);   // largeur de la coupure : 0,03 (SCRATCH, cut 1) à 1 (cut proche de 0)
 // gain du crossfader pour la platine k (0 = à fond à gauche, 1 = à fond à droite) : sert aussi à expliquer un silence (UI).
 function djXfGain(k){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf);return DJ.curve?clamp((k===0?(1-x):x)/djW()):(k===0?Math.cos(x*Math.PI/2):Math.sin(x*Math.PI/2));}
-// [DVS] gain du DIRECT TAMBOUR (master) selon les sources et le verrou de timecode :
+// [DVS · AIGUILLE] gain du DIRECT TAMBOUR (master) selon les sources :
 //  · source 3 (TAMBOUR EN DIRECT) : le crossfader coupe/mixe le direct du côté de cette platine ;
-//  · source 4 (TAMBOUR VINYLE) : le direct est coupé (0) dès que le timecode a piloté (tcLock = 1) ; tant qu'AUCUN timecode
-//    valide (q > 0) n'a été reçu, on garde le direct audible (1) — sinon sp = tc = 0 et c'est le silence total au branchement ;
+//  · source 4 (TAMBOUR VINYLE) : le direct est TOUJOURS coupé (0). Le son ne vient que du disque virtuel lu par le
+//    timecode : aiguille levée / hors sillon (q = 0) = muet, sans repli sur le direct — ni avant le premier timecode
+//    valide, ni après une perte d'entrée (sinon TAMBOUR continuerait à jouer sans aiguille sur le vinyle) ;
 //  · sinon TAMBOUR reste à plein (1).
-// Un changement d'entrée / de source remet tcLock à 0 (djTcReset, djSrc).
-function djTamGain(){const g=[djXfGain(0),djXfGain(1)];for(let k=0;k<2;k++){const D=DJ.d[k],s=D.src;if(s===3)return g[k];if(s===4)return D.tcLock?0:1;}return 1;}
+function djTamGain(){const g=[djXfGain(0),djXfGain(1)];for(let k=0;k<2;k++){const D=DJ.d[k],s=D.src;if(s===3)return g[k];if(s===4)return 0;}return 1;}
 function djXf(){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf),g=DJ.curve?[clamp((1-x)/djW()),clamp(x/djW())]:[Math.cos(x*Math.PI/2),Math.sin(x*Math.PI/2)],tc=DJ.curve?.0015:.01;
  // [TAMBOUR] source 3 = direct : le crossfader coupe/mixe le TAMBOUR du côté de cette platine ; sinon TAMBOUR reste à plein.
- // Source 4 = TAMBOUR VINYLE : le direct est coupé (dj.tam = 0) tant que le timecode pilote, mais continue d'être capturé sur master.mk ;
- // c'est la sortie de la platine (xg) que le crossfader coupe/mixe, comme pour un morceau chargé.
+ // Source 4 = TAMBOUR VINYLE : le direct est toujours coupé (dj.tam = 0) ; le son ne vient que du disque lu par le
+ // timecode (aiguille sur le vinyle). C'est la sortie de la platine (xg) que le crossfader coupe/mixe, comme pour un morceau chargé.
  const tg=djTamGain();
  if(G&&G.tam&&G.tam.regler)G.tam.regler('gain',tg,ctx?ctx.currentTime:undefined);
  // [FREEZE] en source TAMBOUR (3), les clips sélectionnés arrivent sur la platine A par le bus FREEZE → vg puis xg.
