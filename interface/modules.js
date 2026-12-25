@@ -52,7 +52,7 @@ const MODULES = (() => {
   const PROPOSE = { A: 'rythme', B: 'quatre', C: 'mini' };
   const get = (id) => LIST.find((m) => m.id === id) || null;
   // rôle (format de ui-roles.js) tiré d'un module
-  const role = (m) => ({ id: m.id, n: m.n, d: m.d, pages: m.pages.slice(), keys: m.touches.slice(), start: m.depart, eco: m.eco, remote: m.remote || 0, ecranSeul: m.ecranSeul || 0, niveaux: m.niveaux.slice(), quatre: m.quatre ? m.quatre.slice() : null, sons: m.sons ? m.sons.slice() : null, kit: m.kit ? m.kit.slice() : null, routage: m.routage || null });
+  const role = (m) => ({ id: m.id, n: m.n, d: m.d, pages: m.pages.slice(), keys: m.touches.slice(), ecrans: m.ecrans.slice(), start: m.depart, eco: m.eco, remote: m.remote || 0, ecranSeul: m.ecranSeul || 0, niveaux: m.niveaux.slice(), quatre: m.quatre ? m.quatre.slice() : null, sons: m.sons ? m.sons.slice() : null, kit: m.kit ? m.kit.slice() : null, routage: m.routage || null });
   const roles = () => LIST.map(role);
 
   // ---- niveau de l'iPad ----

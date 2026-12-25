@@ -20,6 +20,8 @@ const ROLE = (() => {
   const get = (id) => all().find((r) => r.id === id) || BUILT[0];
   const curId = () => cur;
   const isMine = (id) => mine.some((r) => r.id === id);
+  // [BUNDLE] un rôle à liste blanche ne laisse pas ouvrir un écran hors de sa liste (DJ, sampler, PADS, perso…).
+  const ecransOK = (tab) => { const R = get(cur); return !R.sons || !Array.isArray(R.ecrans) || R.ecrans.indexOf(tab) >= 0; };
   // [BUNDLE] le moteur ne propose et n'accepte que les sons du rôle (null = rôle historique : tous les sons).
   const perimetre = (R) => {
     if (typeof TB === 'undefined' || !TB.perimetre) return;
@@ -101,5 +103,5 @@ const ROLE = (() => {
         UI.h('div', { class: 'pop-row' }, UI.pbtn('PASSER EN 4 PISTES', () => { dit('oui'); apply('quatre'); }), UI.pbtn('GARDER LES 8 PISTES', () => dit('non'))));
     });
   }
-  return { ALL, BUILT, boot, apply, proposer, copy, edit, del, list: liste, get, cur: curId, isMine, pageOK, get ready() { return ready; }, get buildRole() { return ROLE_BUILD; } };
+  return { ALL, BUILT, boot, apply, proposer, copy, edit, del, list: liste, get, cur: curId, isMine, pageOK, ecransOK, get ready() { return ready; }, get buildRole() { return ROLE_BUILD; } };
 })();

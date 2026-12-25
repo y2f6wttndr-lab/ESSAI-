@@ -5,6 +5,8 @@
  */
 /* ============================ BIBLIOTHÈQUE ============================ */
 const LIB_KINDS=['kit','pattern','song'];
+// [BUNDLE] un kit/pattern de la bibliothèque ne doit jamais réintroduire un son hors du rôle.
+function kitRoleOK(k){return !SONS_ROLE||!k||!Array.isArray(k.v)||k.v.every(kv=>!kv||sonPermis(kv.type));}
 function libPut(kind,name,data,meta){if(!LIB_KINDS.includes(kind))return Promise.reject(new Error('Type inconnu'));name=String(name||'').trim().toUpperCase().slice(0,32);if(!name)return Promise.reject(new Error('Nom vide'));
  const rec={id:kind+'/'+name,kind,name,date:Date.now(),bpm:Math.round(S.bpm),data};if(meta&&meta.pistes!=null)rec.pistes=+meta.pistes;
  return idbTx('readwrite',st=>st.put(rec),'lib').then(()=>name);}
@@ -35,6 +37,7 @@ function patMetaApply(m){
 function patCopy(){return Object.assign({v:2,kit:clone(S.kit),pat:clone(S.pat)},patMetaCopy());}
 function patApply(d){
  if(!d||typeof d!=='object'||!d.pat)throw new Error('Pattern invalide');
+ if(!kitRoleOK(d.kit))throw new Error('Pattern incompatible avec ce rôle');
  S.pat=clone(d.pat);if(d.kit)S.kit=fixKit(clone(d.kit));patMetaApply(d);}
 function libSnap(kind){bankFix();return kind==='kit'?clone(S.kit):kind==='pattern'?patCopy():JSON.parse(toJSON());}
 function libSave(kind,name,meta){return libPut(kind,name,libSnap(kind),meta);}
@@ -47,10 +50,12 @@ function libApply(kind,d,meta){
  }
  // [KIT 4 PISTES] un kit de batterie ne remplace que T1–T4 ; les pistes 5 à 8 gardent leurs sons.
  if(kind==='kit'&&meta&&+meta.pistes===4){
-  const k=fixKit(clone(d));
+   const k=fixKit(clone(d));
+   if(!kitRoleOK(k))throw new Error('Kit incompatible avec ce rôle');
   for(let i=0;i<4;i++)if(k.v&&k.v[i])S.kit.v[i]=clone(k.v[i]);
   syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;
  }
+ if(!kitRoleOK(d))throw new Error('Kit incompatible avec ce rôle');
  S.kit=fixKit(clone(d));
  syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;}
 function libLoad(kind,name){return libGet(kind,name).then(x=>{if(!x)throw new Error('Introuvable');libApply(kind,x.data,x);save();return true;});}

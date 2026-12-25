@@ -438,7 +438,7 @@ const UI = (() => {
     banEl.classList.toggle('vis', !!t); banEl.classList.toggle('rec', !!t);
   }
   function show(tab, opt) {
-    if (!U.screens[tab]) return;
+    if (!U.screens[tab]) return; if (typeof ROLE !== 'undefined' && ROLE.ecransOK && !ROLE.ecransOK(tab)) return;   // [BUNDLE] écran hors rôle refusé
     const prev = ST.tab; if (prev !== tab && U.screens[prev] && U.screens[prev].exit) U.screens[prev].exit();
     ST.tab = tab; for (const k in U.screens) U.screens[k].el.classList.toggle('hidden', k !== tab);
     if (prev !== tab && tab !== 'pistes' && U.screens.clavier && U.screens.clavier.stopAll) U.screens.clavier.stopAll();   // [CLAVIER] pas de note tenue quand on quitte la dalle

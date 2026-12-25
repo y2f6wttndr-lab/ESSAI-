@@ -53,6 +53,8 @@ for (const id of ['rythme', 'synthe']) {
   assert.ok(R.pages.includes('clav'), id + ' : clavier complet');
   assert.ok(R.pages.includes('morph'), id + ' : morphing');
   assert.deepStrictEqual(Array.from(R.keys), ['mem']);
+  assert.deepStrictEqual(Array.from(R.ecrans), ['pistes', 'clavier', 'effets', 'reglages']);
+  for (const hors of ['dj', 'sampler', 'pads', 'perso']) assert.ok(!R.ecrans.includes(hors), id + ' : écran ' + hors + ' exclu');
 }
 assert.deepStrictEqual(Array.from(role('rythme').sons), ['drum', 'acoustique']);
 assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm', 'nappe', 'acoustique']);
@@ -97,6 +99,10 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   ok.bpm = 133;
   assert.doesNotThrow(() => TB.load(ok), 'projet du rôle accepté');
   assert.strictEqual(TB.S.bpm, 133);
+  // [NOUVEAU PROJET] construit un kit compatible avec le rôle (et non le kit historique mixte).
+  assert.strictEqual(TB.projetVide(), true, 'nouveau projet dans RYTHME');
+  assert.deepStrictEqual(Array.from(TB.S.kit.v, (v) => v.type), Array(8).fill('drum'), 'nouveau projet RYTHME : 8 batteries');
+  assert.ok(Array.from(TB.S.pat.t).every((t) => t.s.every((st) => !st.on)), 'nouveau projet : séquence vide');
 
   /* 6. Le kit de départ remplace les sons hors rôle, sans toucher aux pistes déjà valides. */
   TB.perimetre.set(null);
