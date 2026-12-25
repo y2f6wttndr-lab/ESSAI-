@@ -14,6 +14,7 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const lire = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
+const stockage = new Map();
 const ctx = vm.createContext({
   console,
   setTimeout,
@@ -21,7 +22,11 @@ const ctx = vm.createContext({
   setInterval: () => 0,
   clearInterval: () => {},
   performance: { now: () => Date.now() },
-  localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+  localStorage: {
+    getItem: (k) => (stockage.has(k) ? stockage.get(k) : null),
+    setItem: (k, v) => { stockage.set(k, String(v)); },
+    removeItem: (k) => { stockage.delete(k); }
+  }
 });
 ctx.window = ctx;
 ctx.self = ctx;
@@ -110,7 +115,7 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   TB.perimetre.set(role('synthe').sons, role('synthe').kit);
   assert.ok(TB.perimetre.normaliser() > 0, 'normalisation du kit par défaut');
   for (let i = 0; i < 8; i++) assert.ok(role('synthe').sons.includes(TB.S.kit.v[i].type), 'SYNTHÉ T' + (i + 1) + ' autorisé');
-  assert.deepStrictEqual(Array.from(TB.S.kit.v, (v) => v.type), ['acid', 'bassline', 'fm', 'nappe', 'nappe', 'acoustique', 'acoustique', 'fm']);
+  assert.deepStrictEqual(Array.from(TB.S.kit.v, (v) => v.type), ['acid', 'bassline', 'fm', 'nappe', 'nappe', 'acoustique', 'fm', 'fm']);
   assert.strictEqual(TB.perimetre.normaliser(), 0, 'kit déjà conforme = aucune modification');
 
   /* 7. L'aléatoire reste entier mais ne sort jamais de la liste blanche du rôle. */
@@ -182,6 +187,30 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   assert.ok(build.includes('TAMBOUR_ROLE') && build.includes('PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"') && build.includes('web/interface/bundle-role.js'), 'script de build par rôle');
   const workflow = lire('.github/workflows/ipa.yml');
   assert.ok(workflow.includes('TAMBOUR_ROLE: ${{ matrix.role }}') && workflow.includes('TAMBOUR-RYTHME.ipa') && workflow.includes('TAMBOUR-SYNTHE.ipa'), 'workflow : deux rôles');
+
+  /* 10. Chaque rôle : projet sauvegardé puis rechargé à l'identique (sérialisation + stockage local). */
+  for (const id of ['rythme', 'synthe']) {
+    const R = role(id);
+    TB.perimetre.set(null);
+    TB.perimetre.set(R.sons, R.kit, R.routage);
+    TB.perimetre.normaliser();
+    assert.doesNotThrow(() => TB.projetVide(), id + ' : nouveau projet');
+    TB.setBpm(117);
+    TB.S.pat.t[0].s[0].on = 1; TB.S.pat.t[1].s[3].on = 1; TB.S.pat.t[7].s[8].on = 1;
+    TB.setParam(0, 'tune', 0.42);
+    TB.commit();
+    assert.strictEqual(TB.save(), true, id + ' : sauvegarde');
+    const attendu = JSON.parse(TB.toJSON());
+    assert.strictEqual(attendu.kit.v.every((v) => R.sons.includes(v.type)), true);
+    // On écrase l'état en mémoire avec un autre projet, puis on relit la sauvegarde.
+    TB.projetVide(); TB.setBpm(92);
+    assert.strictEqual(await TB.restoreLocal(), true, id + ' : rechargement');
+    const relu = JSON.parse(TB.toJSON());
+    assert.deepStrictEqual(relu.kit.v.map((v) => v.type), attendu.kit.v.map((v) => v.type), id + ' : kits identiques');
+    assert.strictEqual(relu.bpm, 117, id + ' : tempo relu');
+    assert.deepStrictEqual(relu.pat, attendu.pat, id + ' : séquences identiques');
+    assert.strictEqual(relu.kit.v[0].p.tune, 0.42, id + ' : réglage de piste relu');
+  }
 
   console.log('✓ tests rôles : pages, sons permis, verrouillage, chargement, aléatoire, routage, builds');
 })().catch((e) => { console.error(e); process.exit(1); });

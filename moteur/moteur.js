@@ -91,7 +91,7 @@ const defKit=()=>({dsp:KIT_DSP_ACTUEL,v:[
  drumDef('achat',0,0,{tune:.8,decay:.2,click:.55,p1:.8,p2:.35,noise:.15,ndec:.2,ncol:.7,sat:.05,var:.12,cutoff:.9,drive:0,send:.05,level:.75}),
  synthDef('nappe',60,{send:.4,level:.55}),
  synthDef('animal',72,{send:.3,level:.55}),
- synthDef('tts',48,{send:.2,level:.7}),
+  synthDef('fm',60,{drive:.1,send:.1,level:.6}),
  synthDef('fm',60,{drive:.1,send:.1,level:.6})],
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
