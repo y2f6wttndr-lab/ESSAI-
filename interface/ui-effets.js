@@ -226,7 +226,7 @@ const EFFETS = (() => {
           const m = TB.mastering.state, M = ETAT.kit.mstr, P = TB.mastering.params(), f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1);
           mt = !M.on ? 'MASTERING ARRÊTÉ · LE MIX SORT TEL QUEL' : !m ? 'MASTERING EN ATTENTE DU SON…'
             : 'VISÉ ' + P.lu.toFixed(1) + ' LUFS · MIX ' + m.lu.toFixed(1) + ' · GAIN AUTO ' + f1(m.ag) + ' dB · COMP −' + m.gr.toFixed(1) + ' · LIMITEUR −' + m.lr.toFixed(1) + ' dB · EQ ' + m.g.map(f1).join(' / ');
-        } else if (e === 3) mt = 'RETOURS : ' + (ETAT.kit.pfxs[8] ? 'PAR LES EFFETS DE JEU' : 'DIRECTS') + ' · BUS BATTERIE : PISTES 1–4';
+        } else if (e === 3) mt = 'RETOURS : ' + (ETAT.kit.pfxs[8] ? 'PAR LES EFFETS DE JEU' : 'DIRECTS') + ' · BUS BATTERIE : PISTES ' + (TB.perimetre && TB.perimetre.routage === 'rythme' ? '1–8' : '1–4');
         // [DÉMASQUAGE] la FREQ. et le GAIN de cette page sont ceux de la piste choisie : on l'affiche
         else if (PARAMS.FXPAGES[e].n === 'DÉMASQUAGE') mt = 'DÉMASQUAGE · PISTE CHOISIE T' + (ST.sel + 1) + ' ' + TB.NAMES[ST.sel] + ' · QTÉ GLOBALE, FRÉQ. ET GAIN DE LA PISTE';
         else mt = PARAMS.FXPAGES[e].n;

@@ -20,8 +20,8 @@
   'use strict';
   const TA = G.TB_AUDIO = G.TB_AUDIO || {};
 
-  function avecDJ() {
-    const p = TA.plan.standard();
+  function avecDJ(role) {
+    const p = TA.plan.standard(role);
     p.noeuds.push({ id: 'dj.tam', brique: 'bus.gain', params: { gain: 1 } });
     p.noeuds.push({ id: 'dj.tdry', brique: 'bus.gain', params: { gain: 1 } });
     p.noeuds.push({ id: 'dj.tfx', brique: 'bus.gain', params: { gain: 0 } });
@@ -52,4 +52,3 @@
   TA.plan.avecDJ = avecDJ;
   TA.plan.DJ = avecDJ();
 })(globalThis);
-

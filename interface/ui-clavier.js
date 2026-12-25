@@ -471,7 +471,7 @@ const KEYS = (() => {
         autoInfo.textContent = drum ? 'PISTE BATTERIE : LE STYLE CHOISI GÉNÈRE UN MOTIF RÉPÉTÉ SUR CETTE PISTE.' : '';
         tambourInfo.textContent = drum
           ? 'ROULEMENT = SUITE DE COUPS · FLAM = NOTE DE GRÂCE · GHOST = COUPS ÉTOUFFÉS · ACCENT = CONTRASTE.'
-          : 'FONCTIONS TAMBOUR : CHOISISSEZ UNE PISTE BATTERIE (T1–T4).';
+          : 'FONCTIONS TAMBOUR : CHOISISSEZ UNE PISTE BATTERIE' + (TB.perimetre && TB.perimetre.routage === 'rythme' ? '' : ' (T1–T4)') + '.';
       };
       modesBox.sync();
     }
@@ -651,7 +651,7 @@ const KEYS = (() => {
     // le bandeau lui-même est le composant clavier du kit (ui-base.js), pas cet écran : ÉPINGLER = action CTRL « kbpin » (apprenable)
     press(pinK, { tap: () => CTRL.fire('kbpin'), id: 'kbpin' });
     // [UNE SEULE LIGNE] MÉMOIRE et TTS rejoignent les autres commandes dans l'en-tête compact.
-    head.append(zoneK, pinK, memK, ttsK);
+    head.append(zoneK, pinK, memK); if (typeof PAROLE !== 'undefined') head.append(ttsK);
     // [CLAVIER INTÉGRÉ] un seul bandeau de commandes, à plat : TONALITÉ, ENREGISTREMENT, ARPÈGE et
     // MODES DE JEU sont des vues posées dans la même surface, sans cadres ni panneaux superposés.
     const panes = [

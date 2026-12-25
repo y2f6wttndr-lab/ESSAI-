@@ -91,7 +91,7 @@ const defKit=()=>({dsp:KIT_DSP_ACTUEL,v:[
  drumDef('achat',0,0,{tune:.8,decay:.2,click:.55,p1:.8,p2:.35,noise:.15,ndec:.2,ncol:.7,sat:.05,var:.12,cutoff:.9,drive:0,send:.05,level:.75}),
  synthDef('nappe',60,{send:.4,level:.55}),
  synthDef('animal',72,{send:.3,level:.55}),
- synthDef('tts',48,{send:.2,level:.7}),
+  synthDef('fm',60,{drive:.1,send:.1,level:.6}),
  synthDef('fm',60,{drive:.1,send:.1,level:.6})],
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
@@ -423,10 +423,30 @@ function syncKinds(){for(let i=0;i<NV;i++){const kv=S.kit.v[i];KIND[i]=kv.type;N
 function syncNode(i){if(!ctx||O||!LIVE||G!==LIVE)return;const kv=S.kit.v[i],wk=!playerOf(i)&&kv.type!='drum',n=nodes[i];
  if(n&&(!wk||n._kind!==kv.type)){try{if(n._nouveau){n.toutesNotesOff();n.sorties.out.disconnect();}else{n.port.postMessage({y:'all'});n.disconnect();}}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-08-pistes-synthe', e); }nodes[i]=null;}
  if(wk&&!nodes[i])mkNode(i);}
-// moteurs possibles : tous les modules sur les 8 pistes ; la BATTERIE reste sur les pistes 1–4
+// [BUNDLE] périmètre sonore du rôle : null = tous (rôles historiques), sinon liste blanche de types de son.
+// RYTHME : drum + acoustique. SYNTHÉ : acid + bassline + fm + nappe + acoustique. Tout le reste est verrouillé ici.
+let SONS_ROLE = null, KIT_ROLE = null, ROUTAGE_ROLE = null;
+function perimetreSons(sons, kitRole, routage) {
+  ROUTAGE_ROLE = routage === 'rythme' || routage === 'synthe' ? routage : null;
+  if (typeof TB_AUDIO !== 'undefined' && TB_AUDIO.plan) TB_AUDIO.plan.role = ROUTAGE_ROLE || 'tout';
+  if (!Array.isArray(sons) || !sons.length) { SONS_ROLE = null; KIT_ROLE = null; return null; }
+  SONS_ROLE = sons.filter((x, i, a) => typeof x === 'string' && a.indexOf(x) === i);
+  KIT_ROLE = Array.isArray(kitRole) ? kitRole.slice() : null;
+  return SONS_ROLE.slice();
+}
+function sonPermis(id) { return !SONS_ROLE || SONS_ROLE.indexOf(id) >= 0; }
+// moteurs possibles : rôles historiques = tous les modules sur les 8 pistes, BATTERIE sur les pistes 1–4 ;
+// rôles du bundle = uniquement la liste blanche du rôle (BATTERIE sur les 8 pistes de RYTHME).
 // (le moteur affiche quand même BATTERIE sur une piste où ce son est déjà chargé, pour ne pas laisser un choix vide)
-function typesOf(i){const L=(i<4||S.kit.v[i].type==='drum')?[{id:'drum',n:TNAMES.drum}]:[];['voix','fm','animal','nappe'].forEach(id=>L.push({id,n:TNAMES[id]}));
- for(const id in MODS)if(!MODS[id].masque||S.kit.v[i].type===id)L.push({id,n:MODS[id].n});return L;}
+function typesOf(i){
+ const L=[],vu={};
+ const ajoute=(id,n)=>{if(vu[id]||!sonPermis(id))return;vu[id]=1;L.push({id,n});};
+ const drumPossible=SONS_ROLE?sonPermis('drum'):(i<4||S.kit.v[i].type==='drum');
+ if(drumPossible)ajoute('drum',TNAMES.drum);
+ ['voix','fm','animal','nappe'].forEach(id=>ajoute(id,TNAMES[id]));
+ for(const id in MODS)if(!MODS[id].masque||S.kit.v[i].type===id)ajoute(id,MODS[id].n);
+ return L;
+}
 // [MÉMOIRE] un son candidat est validé en entier avant toute affectation : `voice.set` ne laisse jamais la piste à moitié changée
 function voiceOK(o,type){if(!o||typeof o!=='object'||Array.isArray(o))return false;if(typeof o.type!=='string'||!o.type)return false;
  if(type&&o.type!==type)return false;if(!o.p||typeof o.p!=='object'||Array.isArray(o.p))return false;
@@ -437,6 +457,16 @@ function setType(i,type){const kv=S.kit.v[i];if(kv.type===type||!typesOf(i).some
  else{const m=modOf(type),mix=kv.type=='drum'?Object.assign({drive:0},m&&m.mix||{},{level:lvl.level,send:lvl.send}):lvl;nk=synthDef(type,m&&m.root!=null?m.root:ROOTS[type]||60,mix);}
  nk.fx=Object.assign(fxDef(),kv.fx||{});const pl=playerOf(i);if(pl&&pl.allOff&&ctx)pl.allOff(API,i);
  S.kit.v[i]=nk;syncKinds();pushParams(i);applyParams();emit({type:'kit',v:i});return true;}
+// [BUNDLE] un son chargé hors rôle (état historique, projet, pattern, kit) est remplacé par le son de départ du rôle
+// pour cette piste. Les autres pistes ne bougent pas. Retourne le nombre de pistes remplacées.
+function voixDeDepartRole(i,t){
+ if(t==='drum')return drumDef(['fold','complex','reso','nhat'][i%4],0,0);
+ const m=modOf(t);return synthDef(t,m&&m.root!=null?m.root:ROOTS[t]||60,Object.assign({drive:0},m&&m.mix||{}));
+}
+function normaliserSonsRole(){if(!SONS_ROLE)return 0;let n=0;
+ for(let i=0;i<NV;i++){const kv=S.kit.v[i];if(kv&&sonPermis(kv.type))continue;
+  const t=Array.isArray(KIT_ROLE)&&sonPermis(KIT_ROLE[i])?KIT_ROLE[i]:SONS_ROLE[0];if(setType(i,t))n++;}
+ if(n){commit();emit({type:'kit',v:-1});}return n;}
 function setFx(path,v){const[a,b]=path.split('.');S.kit[a][b]=v;applyParamsSoon();}
 // noms des boutons selon le mode (pour la future interface et les contrôleurs)
 function labels(i){const kv=S.kit.v[i],m=modOf(kv.type);if(m&&m.labels)return typeof m.labels=='function'?m.labels(kv):m.labels;if(kv.type=='animal')return ALABELS[AMODES[kv.p.mode|0]];if(kv.type=='voix')return kv.p.lang>0?VLABELS.words:VLABELS.off;
@@ -1307,7 +1337,11 @@ function ambientMotif(id){
 /* ============================ SAUVEGARDE ============================ */
 const KEY='tambour5.v1';
 function toJSON(savedAt){bankFix();const o={format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null,fcurve:S.fcurve==null?0:S.fcurve,repetition:(typeof TB_REPETITION!=='undefined'?TB_REPETITION.exporter():null),dj:{xf:DJ.xf,cut:DJ.cut,curve:DJ.curve,ham:DJ.ham}};if(savedAt)o.savedAt=savedAt;return JSON.stringify(o);}
-function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;S.fcurve=j.fcurve==null?0:clamp(+j.fcurve||0,0,1);if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
+function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');
+ // [BUNDLE] un projet qui contient un son interdit par le rôle est refusé EN ENTIER, avant toute mutation de l'état.
+ if(SONS_ROLE&&Array.isArray(j.kit.v)){const mauvais=[];j.kit.v.forEach((kv,i)=>{if(kv&&!sonPermis(kv.type))mauvais.push('T'+(i+1)+' : '+kv.type);});
+  if(mauvais.length)throw new Error('projet incompatible avec ce rôle ('+mauvais.join(', ')+')');}
+ S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;S.fcurve=j.fcurve==null?0:clamp(+j.fcurve||0,0,1);if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
  if(j.dj&&typeof j.dj==='object'){if(isFinite(+j.dj.xf))DJ.xf=clamp(+j.dj.xf);if(isFinite(+j.dj.cut)){DJ.cut=Math.max(0,Math.min(1,+j.dj.cut));DJ.curve=DJ.cut>0?1:0;}if(j.dj.curve!=null)DJ.curve=j.dj.curve?1:0;if(j.dj.ham!=null)DJ.ham=j.dj.ham?1:0;djXf();}
  // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
  PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
@@ -1327,6 +1361,8 @@ function projetVide(){
   bank:null,slot:-1,bankNew:0,bankKit:1,launch:2,djfx:[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12],
   pfxl:Array.from({length:16},(_,k)=>k),lay:null,act:null,fcurve:0,repetition:null,
   dj:{xf:.5,cut:1,curve:1,ham:0}};
+ if(SONS_ROLE&&Array.isArray(p.kit.v))p.kit.v.forEach((kv,i)=>{if(!kv||sonPermis(kv.type))return;
+  const t=Array.isArray(KIT_ROLE)&&sonPermis(KIT_ROLE[i])?KIT_ROLE[i]:SONS_ROLE[0];p.kit.v[i]=voixDeDepartRole(i,t);});
  load(p);
  PFX.on.fill(0);PFX.x.fill(.5);
  if(typeof DJFX!=='undefined'){DJFX.on.fill(0);DJFX.x.fill(.5);DJFX.hold=0;DJFX.slot=[0,4,2,3,14,13,5,10,1,6,7,8,9,15,11,12];}
@@ -2103,6 +2139,8 @@ function djFzClear(k){const D=DJ.d[k];if(!D||!D.fz)return;djFzStopPlayers(k);D.f
  */
 /* ============================ BIBLIOTHÈQUE ============================ */
 const LIB_KINDS=['kit','pattern','song'];
+// [BUNDLE] un kit/pattern de la bibliothèque ne doit jamais réintroduire un son hors du rôle.
+function kitRoleOK(k){return !SONS_ROLE||!k||!Array.isArray(k.v)||k.v.every(kv=>!kv||sonPermis(kv.type));}
 function libPut(kind,name,data,meta){if(!LIB_KINDS.includes(kind))return Promise.reject(new Error('Type inconnu'));name=String(name||'').trim().toUpperCase().slice(0,32);if(!name)return Promise.reject(new Error('Nom vide'));
  const rec={id:kind+'/'+name,kind,name,date:Date.now(),bpm:Math.round(S.bpm),data};if(meta&&meta.pistes!=null)rec.pistes=+meta.pistes;
  return idbTx('readwrite',st=>st.put(rec),'lib').then(()=>name);}
@@ -2133,6 +2171,7 @@ function patMetaApply(m){
 function patCopy(){return Object.assign({v:2,kit:clone(S.kit),pat:clone(S.pat)},patMetaCopy());}
 function patApply(d){
  if(!d||typeof d!=='object'||!d.pat)throw new Error('Pattern invalide');
+ if(!kitRoleOK(d.kit))throw new Error('Pattern incompatible avec ce rôle');
  S.pat=clone(d.pat);if(d.kit)S.kit=fixKit(clone(d.kit));patMetaApply(d);}
 function libSnap(kind){bankFix();return kind==='kit'?clone(S.kit):kind==='pattern'?patCopy():JSON.parse(toJSON());}
 function libSave(kind,name,meta){return libPut(kind,name,libSnap(kind),meta);}
@@ -2145,10 +2184,12 @@ function libApply(kind,d,meta){
  }
  // [KIT 4 PISTES] un kit de batterie ne remplace que T1–T4 ; les pistes 5 à 8 gardent leurs sons.
  if(kind==='kit'&&meta&&+meta.pistes===4){
-  const k=fixKit(clone(d));
+   const k=fixKit(clone(d));
+   if(!kitRoleOK(k))throw new Error('Kit incompatible avec ce rôle');
   for(let i=0;i<4;i++)if(k.v&&k.v[i])S.kit.v[i]=clone(k.v[i]);
   syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;
  }
+ if(!kitRoleOK(d))throw new Error('Kit incompatible avec ce rôle');
  S.kit=fixKit(clone(d));
  syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});commit();return true;}
 function libLoad(kind,name){return libGet(kind,name).then(x=>{if(!x)throw new Error('Introuvable');libApply(kind,x.data,x);save();return true;});}
@@ -2414,6 +2455,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
    if(typeof after==='function')try{after();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-33-api-publique', e); }
    emit({type:'kit',v:i});return true;})},
  types:typesOf,setType:(i,t)=>act(()=>setType(i,t)),modules:MODS,
+ perimetre:{get:()=>SONS_ROLE?SONS_ROLE.slice():null,set:perimetreSons,normaliser:normaliserSonsRole,get routage(){return ROUTAGE_ROLE;}},sonPermis,
  setAutoHook:f=>{auHook=f;},setMuteHook:f=>{muHook=f;},
  metro:{set:o=>{if(o.mode!=null)METRO.mode=o.mode|0;if(o.vol!=null)METRO.vol=clamp(o.vol);},get:()=>({mode:METRO.mode,vol:METRO.vol}),rec:b=>{recFlag=b?1:0;},test:()=>click(ctx?ctx.currentTime+.02:0,true)},RK,FXDEF,
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),

@@ -60,7 +60,8 @@ const MEM = (() => {
   }
   function delSound(type, name) { load(); if (!lib[type]) return false; delete lib[type][name]; return store(); }
   // [MÉMOIRE] type validé par le moteur (les modules ajoutent des types que la table TYPES d'affichage ne connaît pas)
-  function typeOK(t) { if (Object.prototype.hasOwnProperty.call(TYPES, t)) return true; try { return typeof TB.types === 'function' && TB.types(0).some((x) => x.id === t); } catch (e) { return false; } }
+  // [BUNDLE] la liste blanche du rôle est lue dans TB.types(0) (elle inclut les modules permis) ; repli sur la table historique.
+  function typeOK(t) { try { return typeof TB.types === 'function' && TB.types(0).some((x) => x.id === t); } catch (e) { return Object.prototype.hasOwnProperty.call(TYPES, t); } }
   // [MÉMOIRE] fusion (projet) : seules les entrées valides sont gardées ; les pistes dont le son vient d'être
   // remplacé sont rechargées du son (pas du motif) pour que ce qui est affiché corresponde à ce qui joue.
   function merge(o) {
@@ -111,9 +112,12 @@ const MEM = (() => {
   }
 
   const TABS = [['sons', 'SONS'], ['kits', 'KITS'], ['patterns', 'PATTERNS'], ['motif', 'MOTIF'], ['songs', 'SONGS'], ['projet', 'PROJET'], ['boucles', 'BOUCLES'], ['ambiances', 'AMBIANCES']];
+  // [BUNDLE] les rôles à liste blanche n'ont pas le DJ : la mémoire des boucles DJ n'est pas proposée.
+  const sansDJ = () => { try { return !!(typeof ROLE !== 'undefined' && ROLE.get(ROLE.cur()).sons); } catch (e) { return false; } };
   const LIBT = { kit: ['KIT', 'LES SONS DU KIT'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 64 SÉQUENCES AVEC LEURS SONS, TEMPO, MIDI'] };
   let loopBars = 4, tab = 'sons', mode = 0, track = null, delMode = false, confirmK = -1, ambCur = '', kitPistes = 8, motifMode = 0, motifConfirmK = -1;
   function open(anchor) {
+    if (tab === 'boucles' && sansDJ()) tab = 'sons';
     // [PISTE] SONS et MOTIF s'ouvrent sur la piste sélectionnée dans l'application ; KITS sur 4 (batterie) ou 8 pistes.
     track = ST.sel | 0;
     try { kitPistes = (TB.pistes.actives.filter(Boolean).length <= 4) ? 4 : 8; } catch (e) { kitPistes = 8; }
@@ -124,7 +128,7 @@ const MEM = (() => {
       const cells = [], motifCells = [];
       const trackPills = (n) => h('div', { class: 'pop-row' }, [...Array(n)].map((_, k) => h('span', { class: 'pbtn on' }, 'T' + (k + 1) + ' ' + TB.NAMES[k])));
       const head = h('div', { class: 'pop-row mem-head' }, h('span', { class: 'pop-t' }, 'MÉMOIRE'),
-        seg(TABS.map(([v, n]) => ({ n, v })), tab, (v) => { const prev = tab; tab = v; confirmK = -1; motifConfirmK = -1; if ((v === 'sons' || v === 'motif') && prev !== v) track = ST.sel | 0; draw(); }));
+        seg((sansDJ() ? TABS.filter(([v]) => v !== 'boucles') : TABS).map(([v, n]) => ({ n, v })), tab, (v) => { const prev = tab; tab = v; confirmK = -1; motifConfirmK = -1; if ((v === 'sons' || v === 'motif') && prev !== v) track = ST.sel | 0; draw(); }));
       p.append(head, body);
       function draw() {
         body.textContent = ''; sig = ''; msig = ''; cells.length = 0; motifCells.length = 0;

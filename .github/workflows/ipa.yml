@@ -1,16 +1,16 @@
-# TAMBOUR BATTERIE — fabrique une IPA NON SIGNÉE à chaque push.
+# TAMBOUR — fabrique deux IPA NON SIGNÉES (RYTHME et SYNTHÉ) à chaque push.
 #
-#   push sur main/master  → vérification puis IPA (artefact, 30 jours)
+#   push sur main/master/bundle → vérification puis les deux rôles (artefacts, 30 jours)
 #   tag v1.2.0            → en plus, release GitHub avec l'IPA attachée
 #   Actions → Run workflow → build à la demande, version au choix
 #
 # L'IPA n'est pas signée : la resigner (Sideloadly, AltStore, TrollStore)
 # avant de l'installer. Voir README.md.
-name: IPA — TAMBOUR BATTERIE
+name: IPA — TAMBOUR RYTHME + SYNTHÉ
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, bundle]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -45,10 +45,23 @@ jobs:
         run: npx --yes eslint@9.39.5 .
 
   ipa:
-    name: Compiler l'IPA
+    name: Compiler l'IPA — ${{ matrix.app }}
     needs: verifier
     runs-on: macos-26
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - role: rythme
+            app: TAMBOUR RYTHME
+            ipa: TAMBOUR-RYTHME.ipa
+            id: com.symphonikla.tambourrythme
+          - role: synthe
+            app: TAMBOUR SYNTHÉ
+            ipa: TAMBOUR-SYNTHE.ipa
+            id: com.symphonikla.tamboursynthe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,32 +84,39 @@ jobs:
 
       - name: Compiler
         env:
+          TAMBOUR_ROLE: ${{ matrix.role }}
           BUILD_NUMBER: ${{ github.run_number }}
           MARKETING_VERSION: ${{ steps.version.outputs.valeur }}
         run: bash scripts/build-ipa.sh
 
       - name: Contrôler l'IPA
+        env:
+          IPA: out/${{ matrix.ipa }}
+          ROLE: ${{ matrix.role }}
         run: |
           set -euo pipefail
-          IPA=out/TAMBOUR-BATTERIE.ipa
           test -f "$IPA"
           unzip -l "$IPA" | head -20
           unzip -p "$IPA" Payload/App.app/Info.plist > /dev/null
           test -f out/SHA256SUMS
-          test -f out/version.txt
+          test -f "out/SHA256SUMS-${ROLE}"
+          test -f "out/version-${ROLE}.txt"
+          grep -q "^role=${ROLE}$" "out/version-${ROLE}.txt"
           du -h "$IPA"
 
       - name: Résumé
         run: |
           COURT="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
           {
-            echo "### IPA TAMBOUR BATTERIE ${{ steps.version.outputs.valeur }}"
+            echo "### ${{ matrix.app }} ${{ steps.version.outputs.valeur }}"
             echo ""
             echo "| | |"
             echo "|---|---|"
             echo "| Version | ${{ steps.version.outputs.valeur }} |"
             echo "| Build | ${{ github.run_number }} |"
             echo "| Commit | \`$COURT\` |"
+            echo "| Rôle | \`${{ matrix.role }}\` |"
+            echo "| Identifiant | \`${{ matrix.id }}\` |"
             echo ""
             echo "IPA **non signée** : la resigner avec Sideloadly, AltStore ou TrollStore avant installation."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -104,11 +124,11 @@ jobs:
       - name: Garder l'IPA
         uses: actions/upload-artifact@v4
         with:
-          name: TAMBOUR-BATTERIE-${{ steps.version.outputs.valeur }}-${{ github.run_number }}
+          name: TAMBOUR-${{ matrix.role }}-${{ steps.version.outputs.valeur }}-${{ github.run_number }}
           path: |
-            out/TAMBOUR-BATTERIE.ipa
-            out/SHA256SUMS
-            out/version.txt
+            out/${{ matrix.ipa }}
+            out/SHA256SUMS-${{ matrix.role }}
+            out/version-${{ matrix.role }}.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -121,12 +141,12 @@ jobs:
           TAG="$GITHUB_REF_NAME"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
-              out/TAMBOUR-BATTERIE.ipa out/SHA256SUMS out/version.txt --clobber
+              "out/${{ matrix.ipa }}" "out/SHA256SUMS-${{ matrix.role }}" "out/version-${{ matrix.role }}.txt" --clobber
           else
             gh release create "$TAG" \
-              out/TAMBOUR-BATTERIE.ipa \
-              out/SHA256SUMS \
-              out/version.txt \
-              --title "TAMBOUR BATTERIE $TAG" \
+              "out/${{ matrix.ipa }}" \
+              "out/SHA256SUMS-${{ matrix.role }}" \
+              "out/version-${{ matrix.role }}.txt" \
+              --title "TAMBOUR $TAG" \
               --notes "IPA **non signée**. La resigner avec Sideloadly, AltStore ou TrollStore avant de l'installer."
           fi

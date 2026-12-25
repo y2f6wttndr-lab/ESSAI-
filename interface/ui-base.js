@@ -438,7 +438,7 @@ const UI = (() => {
     banEl.classList.toggle('vis', !!t); banEl.classList.toggle('rec', !!t);
   }
   function show(tab, opt) {
-    if (!U.screens[tab]) return;
+    if (!U.screens[tab]) return; if (typeof ROLE !== 'undefined' && ROLE.ecransOK && !ROLE.ecransOK(tab)) return;   // [BUNDLE] écran hors rôle refusé
     const prev = ST.tab; if (prev !== tab && U.screens[prev] && U.screens[prev].exit) U.screens[prev].exit();
     ST.tab = tab; for (const k in U.screens) U.screens[k].el.classList.toggle('hidden', k !== tab);
     if (prev !== tab && tab !== 'pistes' && U.screens.clavier && U.screens.clavier.stopAll) U.screens.clavier.stopAll();   // [CLAVIER] pas de note tenue quand on quitte la dalle
@@ -715,10 +715,10 @@ const UI = (() => {
       'k_small_on.png', 'key_wide_on.png', 'pad_warm.png', 'pad_red.png', 'sq_on.png', 'sq_acc.png', 'sq_dim.png', 'sq_off.png', 'bulb_on.png', 'fader_sel.png']);
     const main = h('main', { class: 'screen' });
     U.app.prepend(topbar(), main);
-    U.screens.pistes = PISTES.build(); U.screens.clavier = KEYS.build(); U.screens.effets = EFFETS.build(); U.screens.reglages = REG.build(); if (TB.dj.on) U.screens.dj = DJUI.build();   // [MODULE DJ] coupé : pas d'écran DJ
+    U.screens.pistes = PISTES.build(); U.screens.clavier = KEYS.build(); U.screens.effets = EFFETS.build(); U.screens.reglages = REG.build(); if (TB.dj.on && typeof DJUI !== 'undefined') U.screens.dj = DJUI.build();   // [BUNDLE] DJ retiré des applis
     if (typeof DUO !== 'undefined') U.screens.duo = DUO.build();   // [DUO] platine + matrice
-    U.screens.pads = PADS.build(); U.screens.perso = PERSO.build();
-    U.screens.sampler = SAMPLER.build();   // [NOUVELLE INTERFACE] sampler bâti avec les composants du kit
+    if (typeof PADS !== 'undefined') U.screens.pads = PADS.build(); U.screens.perso = PERSO.build();
+    if (typeof SAMPLER !== 'undefined') U.screens.sampler = SAMPLER.build();   // [BUNDLE] sampler retiré des applis
     for (const k in U.screens) main.append(U.screens[k].el);
     // [CLAVIER] la page CLAVIER vit maintenant DANS la dalle du MIXEUR (même écran que SONS, tranches dessous)
     { const cb = U.screens.pistes && U.screens.pistes.el && U.screens.pistes.el.querySelector('.ed-clav');
