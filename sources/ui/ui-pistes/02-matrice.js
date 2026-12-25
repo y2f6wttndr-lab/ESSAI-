@@ -453,8 +453,8 @@
     const CF = [
       ['ACCORD', () => setClavView('accord')],
       ['ARPÈGES', () => setClavView('arp')],
-      ['TTS', () => setClavView('tts')],
-      ['FREDONNE', () => setClavView('fred')],
+      ...(typeof PAROLE !== 'undefined' ? [['TTS', () => setClavView('tts')]] : [['—', () => {}]]),
+      ...(typeof FREDONNE !== 'undefined' ? [['FREDONNE', () => setClavView('fred')]] : [['—', () => {}]]),
       ['OCT −', () => KEYS.oct(-1)],
       ['OCT +', () => KEYS.oct(1)],
       ['GAMME', () => { KEYS.KB.snap = KEYS.KB.snap ? 0 : 1; CTRL.saveSoon(); }],
@@ -490,7 +490,7 @@
       const tile = h('div', { class: 'p4-sel' + (i < modeB.length ? '' : ' vide') });
       tile.style.setProperty('--c', ROWC[i]);   // la couleur de la rangée i de la matrice
       if (i < modeB.length) { modeB[i].classList.add('in-sel'); tile.append(modeB[i]); }
-      const cb = h('button', { class: 'cfunc', 'aria-label': CF[i][0] + ' (clavier)' }, CF[i][0]);
+      const cb = h('button', { class: 'cfunc', 'aria-label': CF[i][0] + ' (clavier)' }, CF[i][0]); if (CF[i][0] === '—') cb.style.display = 'none';
       press(cb, { tap: () => CF[i][1](cb) });
       p4cfBtns.push(cb);
       tile.append(cb);

@@ -382,7 +382,7 @@ const FACEPLATE = (() => {
     } });
     const pin = h('button', { class: 'fp-tk fp-tk-w' }, 'ÉPINGLER');
     press(pin, { tap: () => { CTRL.fire('kbpin'); if (ST.kbPin) UI.toast('CLAVIER ÉPINGLÉ · LE BANDEAU S’AFFICHE EN PAYSAGE (PAS EN PORTRAIT)'); } });
-    const rowO = h('div', { class: 'fp-clav-row' }, h('span', { class: 'fp-clav-lab' }, 'OCTAVE'), oL, octV, oR, gam, coulB, mem, tts, pin);
+    const rowO = h('div', { class: 'fp-clav-row' }, h('span', { class: 'fp-clav-lab' }, 'OCTAVE'), oL, octV, oR, gam, coulB, mem, ...(typeof PAROLE !== 'undefined' ? [tts] : []), pin);
 
     // --- onglets ACCORDS / ENREGISTREMENT / ARPÈGE ---
     ton = KEYS.tonalPanel(true);
