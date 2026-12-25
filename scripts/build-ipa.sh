@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # TAMBOUR BATTERIE — fabrique une IPA NON SIGNÉE.
 #
-#   bash scripts/build-ipa.sh
-#   BUILD_NUMBER=42 MARKETING_VERSION=1.2.0 bash scripts/build-ipa.sh
+#   TAMBOUR_ROLE=rythme bash scripts/build-ipa.sh
+#   TAMBOUR_ROLE=synthe bash scripts/build-ipa.sh
+#   BUILD_NUMBER=42 MARKETING_VERSION=1.2.0 TAMBOUR_ROLE=rythme bash scripts/build-ipa.sh
 #   REFAIRE_IOS=1 bash scripts/build-ipa.sh     (repart d'un projet ios/ neuf)
 #
 # Prérequis : macOS, Xcode 26+, Node 22+.
-# Sortie : out/TAMBOUR-BATTERIE.ipa, out/SHA256SUMS, out/version.txt
+# TAMBOUR_ROLE : rythme (défaut) ou synthe — nom, identifiant, icône et rôle web distincts.
+# Sortie : out/TAMBOUR-RYTHME.ipa ou out/TAMBOUR-SYNTHE.ipa, out/SHA256SUMS, out/version.txt
 # Licence : GPL-3.0 (voir CREDITS.md).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-APP_NAME="TAMBOUR-BATTERIE"
+ROLE="${TAMBOUR_ROLE:-rythme}"
+case "$ROLE" in rythme|synthe) ;; *) echo "✗ TAMBOUR_ROLE inconnu : $ROLE (attendu : rythme ou synthe)" >&2; exit 1 ;; esac
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 MARKETING_VERSION="${MARKETING_VERSION:-1.0}"
 
@@ -24,7 +27,13 @@ command -v node >/dev/null 2>&1 || die "Node 22+ est requis."
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 [ "$NODE_MAJOR" -ge 22 ] || die "Node 22+ requis (Node $NODE_MAJOR détecté)."
 
-echo "── TAMBOUR BATTERIE · version $MARKETING_VERSION ($BUILD_NUMBER)"
+APP_NAME="$(node -p "require('./scripts/bundle-roles.js').ROLES['$ROLE'].file")"
+APP_LABEL="$(node -p "require('./scripts/bundle-roles.js').ROLES['$ROLE'].appName")"
+BUNDLE_ID="$(node -p "require('./scripts/bundle-roles.js').ROLES['$ROLE'].bundleId")"
+ROLE_ICON="$(node -p "require('./scripts/bundle-roles.js').ROLES['$ROLE'].icon")"
+[ -f "$ROLE_ICON" ] || die "icône du rôle introuvable : $ROLE_ICON"
+
+echo "── $APP_LABEL · rôle $ROLE · version $MARKETING_VERSION ($BUILD_NUMBER)"
 xcodebuild -version | sed 's/^/   /'
 
 echo "── vérification des sources"
@@ -43,6 +52,10 @@ for f in web/index.html web/audiotester.html web/midi-ios.js \
          web/assets/bar_play_on_2x.png; do
   [ -f "$f" ] || die "$f manque dans web/"
 done
+
+echo "── rôle figé dans web/ : $ROLE"
+printf "window.TAMBOUR_BUNDLE_ROLE = '%s';\n" "$ROLE" > web/interface/bundle-role.js
+ROLE_LABEL="$APP_LABEL" node -e 'const fs=require("fs");const p="web/index.html";let s=fs.readFileSync(p,"utf8");s=s.replace(/<title>[^<]*<\/title>/, "<title>"+process.env.ROLE_LABEL+"</title>");fs.writeFileSync(p,s);'
 
 echo "── module natif (LinkKit, Mixfader)"
 [ -d LinkKit.xcframework ] || die "LinkKit.xcframework manquant à la racine du dépôt."
@@ -96,12 +109,25 @@ if [ -f "$PLIST" ]; then
   setplist NSBluetoothAlwaysUsageDescription -string 'TAMBOUR utilise le Bluetooth pour les contrôleurs MIDI et le Mixfader.'
   setplist NSLocalNetworkUsageDescription -string 'TAMBOUR se synchronise avec les autres appareils du Wi-Fi (Ableton Link, MIDI réseau).'
   setplist NSBonjourServices -json '["_apple-midi._udp","_ableton-link._udp"]'
+  setplist CFBundleDisplayName -string "$APP_LABEL"
+  setplist CFBundleName -string "$APP_NAME"
   setplist ABLLinkPeerName -string 'TAMBOUR'
   setplist ABLLinkStartStopSyncSupported -bool YES
   setplist UIFileSharingEnabled -bool YES
   setplist LSSupportsOpeningDocumentsInPlace -bool YES
   plutil -lint "$PLIST"
 fi
+
+echo "── icône du rôle : $ROLE_ICON"
+ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+[ -d "$ICON_DIR" ] || die "dossier d'icône iOS introuvable : $ICON_DIR"
+ICON_N=0
+for ICON_FILE in "$ICON_DIR"/*.png; do
+  [ -f "$ICON_FILE" ] || continue
+  cp "$ROLE_ICON" "$ICON_FILE"
+  ICON_N=$((ICON_N + 1))
+done
+[ "$ICON_N" -gt 0 ] || die "aucune icône à remplacer dans $ICON_DIR"
 
 echo "── compilation Release (sans signature)"
 cd ios/App
@@ -110,6 +136,7 @@ xcodebuild -project App.xcodeproj -scheme App \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath "$ROOT/build" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING_VERSION" \
   build
 STATUT=$?
@@ -119,6 +146,7 @@ if [ "$STATUT" -ne 0 ]; then
     -configuration Release -sdk iphoneos \
     -derivedDataPath "$ROOT/build" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING_VERSION" \
     build
   STATUT=$?
@@ -129,6 +157,7 @@ if [ "$STATUT" -ne 0 ] && [ -d App.xcworkspace ]; then
     -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath "$ROOT/build" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING_VERSION" \
     build
   STATUT=$?
@@ -145,10 +174,13 @@ rm -rf out/Payload
 mkdir -p out/Payload
 cp -R "$APP" out/Payload/
 (cd out && ditto -c -k --sequesterRsrc --keepParent Payload "${APP_NAME}.ipa")
-shasum -a 256 "out/${APP_NAME}.ipa" | tee "out/SHA256SUMS"
+shasum -a 256 "out/${APP_NAME}.ipa" | tee "out/SHA256SUMS" "out/SHA256SUMS-${ROLE}"
 
 {
+  echo "role=${ROLE}"
   echo "app=${APP_NAME}"
+  echo "nom=${APP_LABEL}"
+  echo "bundle=${BUNDLE_ID}"
   echo "version=${MARKETING_VERSION}"
   echo "build=${BUILD_NUMBER}"
   echo "commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'sans-git')"
@@ -156,6 +188,7 @@ shasum -a 256 "out/${APP_NAME}.ipa" | tee "out/SHA256SUMS"
   echo "xcode=$(xcodebuild -version | head -1)"
   echo "signature=aucune"
 } > "out/version.txt"
+cp "out/version.txt" "out/version-${ROLE}.txt"
 
 du -h "out/${APP_NAME}.ipa" | sed 's/^/   /'
 echo "✓ out/${APP_NAME}.ipa — IPA NON SIGNÉE (à resigner avec Sideloadly, AltStore ou TrollStore)."

@@ -161,5 +161,21 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   assert.ok(liens(TA.plan.standard()).has('t5.fx>bus.fx.entree'), 'plan historique inchangé');
   assert.ok(liens(TA.plan.standard()).has('t4.fx>bus.batterie.fx.entree'), 'plan historique : T4 batterie');
 
-  console.log('✓ tests rôles : pages, sons permis, verrouillage, chargement, aléatoire, routage');
+  /* 9. Options de compilation : deux noms, identifiants et icônes distincts, rôle injecté avant ui-roles. */
+  const { ROLES } = require(path.join(ROOT, 'scripts', 'bundle-roles.js'));
+  const rb = ROLES.rythme, sb = ROLES.synthe;
+  for (const cle of ['appName', 'file', 'bundleId', 'icon']) assert.notStrictEqual(rb[cle], sb[cle], 'compilation : ' + cle + ' distinct');
+  for (const m of [rb, sb]) {
+    const png = fs.readFileSync(path.join(ROOT, m.icon));
+    assert.strictEqual(png.readUInt32BE(16), 1024, m.icon + ' : largeur 1024');
+    assert.strictEqual(png.readUInt32BE(20), 1024, m.icon + ' : hauteur 1024');
+  }
+  const html = lire('index.html');
+  assert.ok(html.indexOf('interface/bundle-role.js') > 0 && html.indexOf('interface/bundle-role.js') < html.indexOf('interface/ui-roles.js'), 'bundle-role.js chargé avant ui-roles.js');
+  const build = lire('scripts/build-ipa.sh');
+  assert.ok(build.includes('TAMBOUR_ROLE') && build.includes('PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"') && build.includes('web/interface/bundle-role.js'), 'script de build par rôle');
+  const workflow = lire('.github/workflows/ipa.yml');
+  assert.ok(workflow.includes('TAMBOUR_ROLE: ${{ matrix.role }}') && workflow.includes('TAMBOUR-RYTHME.ipa') && workflow.includes('TAMBOUR-SYNTHE.ipa'), 'workflow : deux rôles');
+
+  console.log('✓ tests rôles : pages, sons permis, verrouillage, chargement, aléatoire, routage, builds');
 })().catch((e) => { console.error(e); process.exit(1); });
