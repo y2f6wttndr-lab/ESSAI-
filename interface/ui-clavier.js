@@ -471,7 +471,7 @@ const KEYS = (() => {
         autoInfo.textContent = drum ? 'PISTE BATTERIE : LE STYLE CHOISI GÉNÈRE UN MOTIF RÉPÉTÉ SUR CETTE PISTE.' : '';
         tambourInfo.textContent = drum
           ? 'ROULEMENT = SUITE DE COUPS · FLAM = NOTE DE GRÂCE · GHOST = COUPS ÉTOUFFÉS · ACCENT = CONTRASTE.'
-          : 'FONCTIONS TAMBOUR : CHOISISSEZ UNE PISTE BATTERIE (T1–T4).';
+          : 'FONCTIONS TAMBOUR : CHOISISSEZ UNE PISTE BATTERIE' + (TB.perimetre && TB.perimetre.routage === 'rythme' ? '' : ' (T1–T4)') + '.';
       };
       modesBox.sync();
     }

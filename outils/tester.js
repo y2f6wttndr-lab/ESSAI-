@@ -27,6 +27,7 @@ const suites = [
   ['timecode DJ par MIDI', ['outils/tester-dj-midi.js']],
   ['mapping SMC', ['outils/tester-smc-mapping.js']],
   ['mémoire', ['outils/tester-memoire.js']],
+  ['rôles RYTHME / SYNTHÉ (bundle)', ['outils/tester-roles.js']],
   ['aléatoire', ['outils/tester-aleatoire.js']],
   ['modes intelligents', ['outils/tester-smart.js']],
   ['audit aléatoire', ['outils/audit-coherence.js', '--tirages=10000', '--graine=1']],

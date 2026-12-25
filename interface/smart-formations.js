@@ -17,14 +17,17 @@ const SMARTFORM = (() => {
   };
   const est = (id) => liste().some((f) => f.id === id);
 
-  // une formation batterie ne peut être chargée que sur T1–T4 (règle du moteur), sauf si la piste est déjà batterie
+  // [BUNDLE] une formation n'est proposée que si le moteur de la piste peut prendre son type (liste blanche du rôle).
+  // Hors rôle du bundle, le moteur garde sa règle historique : batterie seulement sur T1–T4.
   function estPossible(i, id) {
     if (id === 'SURPRISE') return true;
     const route = ROUTES[id];
     if (!route) return false;
     const kv = (typeof ETAT !== 'undefined' && ETAT.kit && ETAT.kit.v) ? ETAT.kit.v[i] : null;
     if (!route.type || !kv || kv.type === route.type) return true;
-    return route.type !== 'drum' || i < 4;
+    return typeof TB !== 'undefined' && typeof TB.types === 'function'
+      ? TB.types(i).some((t) => t.id === route.type)
+      : (route.type !== 'drum' || i < 4);
   }
 
   // SURPRISE : une formation possible est tirée au hasard à chaque appui

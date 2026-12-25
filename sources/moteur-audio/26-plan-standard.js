@@ -36,7 +36,11 @@
     { drive: 0, send: 0.4, level: 0.5 },
   ];
 
-  function standard() {
+  function standard(role) {
+    // [BUNDLE] le plan suit le rôle : une seule et même usine audio, mais les 8 tranches rejoignent
+    // le bus batterie (RYTHME) ou le chemin synthé (SYNTHÉ). Sans rôle (historique) : T1–T4 / T5–T8.
+    role = role || (TA.plan && TA.plan.role) || 'tout';
+    const parRole = role === 'rythme' || role === 'synthe';
     const noeuds = [];
     const liens = [];
 
@@ -97,13 +101,15 @@
     noeuds.push({ id: 'sortie', brique: 'bus.sortie', params: { gain: 1 } });
 
     // ---- liens : tranches → bus ----
-    for (let i = 0; i < 4; i++) {
-      liens.push(['t' + (i + 1) + '.out', 'bus.batterie.entree']);
-      liens.push(['t' + (i + 1) + '.fx', 'bus.batterie.fx.entree']);
-    }
-    for (let i = 4; i < 8; i++) {
-      liens.push(['t' + (i + 1) + '.out', 'somme.entree']);
-      liens.push(['t' + (i + 1) + '.fx', 'bus.fx.entree']);
+    for (let i = 0; i < 8; i++) {
+      const versBatterie = parRole ? role === 'rythme' : i < 4;
+      if (versBatterie) {
+        liens.push(['t' + (i + 1) + '.out', 'bus.batterie.entree']);
+        liens.push(['t' + (i + 1) + '.fx', 'bus.batterie.fx.entree']);
+      } else {
+        liens.push(['t' + (i + 1) + '.out', 'somme.entree']);
+        liens.push(['t' + (i + 1) + '.fx', 'bus.fx.entree']);
+      }
     }
     for (let i = 0; i < 8; i++) liens.push(['t' + (i + 1) + '.envoi', 'bus.envoi.entree']);
 
@@ -139,6 +145,7 @@
   }
 
   TA.plan = TA.plan || {};
+  TA.plan.role = TA.plan.role || 'tout';
   TA.plan.standard = standard;
   TA.plan.STANDARD = standard();
   TA.plan.KINDS = KINDS;

@@ -62,6 +62,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
    if(typeof after==='function')try{after();}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-33-api-publique', e); }
    emit({type:'kit',v:i});return true;})},
  types:typesOf,setType:(i,t)=>act(()=>setType(i,t)),modules:MODS,
+ perimetre:{get:()=>SONS_ROLE?SONS_ROLE.slice():null,set:perimetreSons,normaliser:normaliserSonsRole,get routage(){return ROUTAGE_ROLE;}},sonPermis,
  setAutoHook:f=>{auHook=f;},setMuteHook:f=>{muHook=f;},
  metro:{set:o=>{if(o.mode!=null)METRO.mode=o.mode|0;if(o.vol!=null)METRO.vol=clamp(o.vol);},get:()=>({mode:METRO.mode,vol:METRO.vol}),rec:b=>{recFlag=b?1:0;},test:()=>click(ctx?ctx.currentTime+.02:0,true)},RK,FXDEF,
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),

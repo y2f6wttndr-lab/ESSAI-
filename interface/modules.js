@@ -1,6 +1,7 @@
 /* TAMBOUR·5 — interface : REGISTRE DES MODULES (nouvelle interface). Un seul endroit dit ce qu'un iPad fait.
  * Un module réunit : un moteur (ou aucun : télécommande), des écrans, les pages du SMC qu'il montre (■1–■6 de pages.js,
- * jamais de page vierge), les touches de la barre (MÉMOIRE, DJ, PADS, PERSO), l'écran de départ, et les niveaux d'iPad
+ * jamais de page vierge), les touches de la barre (MÉMOIRE, DJ, PADS, PERSO), l'écran de départ, les sons permis
+ * (sons, absent = tous) et les niveaux d'iPad
  * auxquels il convient :
  *   A = complet (iPad récent : 8 pistes, tous les écrans)
  *   B = allégé (iPad mini 4, Air 2, 5e–7e génération : ÉCO, 4 pistes au plus)
@@ -16,8 +17,17 @@ const MODULES = (() => {
   const ALL = ['mix', 'edit', 'clav', 'fx', 'morph', 'reg'];
   // ecrans : écrans que le module utilise (U.screens) ; pages : pages du SMC montrées ; touches : mem, dj, pads, perso
   const LIST = [
-    { id: 'rythme', n: 'BOÎTE À RYTHMES', d: 'Tout TAMBOUR : 8 pistes, SMC, toutes les pages.', niveaux: ['A'], moteur: 1,
-      ecrans: ['pistes', 'clavier', 'effets', 'reglages', 'dj', 'sampler'], pages: ALL, touches: ['mem', 'dj', 'pads'], depart: 'mix', eco: 0 },
+    // [BUNDLE] les deux rôles livrés : mêmes pages, même clavier, même aléatoire ; seuls les sons permis changent.
+    //   RYTHME : les 8 pistes batterie (2 blocs de 4) et l'acoustique.
+    //   SYNTHÉ : 303, bassline, FM, nappes et acoustique.
+    { id: 'rythme', n: 'RYTHME', d: 'Boîte à rythmes 8 pistes : batterie en deux blocs de 4 et acoustique. Clavier complet, séquenceur, morphing.', niveaux: ['A', 'B'], moteur: 1,
+      ecrans: ['pistes', 'clavier', 'effets', 'reglages'], pages: ALL, touches: ['mem'], depart: 'mix', eco: 0,
+      sons: ['drum', 'acoustique'],
+      kit: ['drum', 'drum', 'drum', 'drum', 'drum', 'drum', 'drum', 'drum'], routage: 'rythme' },
+    { id: 'synthe', n: 'SYNTHÉ', d: 'Synthétiseur 8 pistes : 303, bassline, FM, nappes et acoustique. Clavier complet, séquenceur, morphing.', niveaux: ['A', 'B'], moteur: 1,
+      ecrans: ['pistes', 'clavier', 'effets', 'reglages'], pages: ALL, touches: ['mem'], depart: 'mix', eco: 0,
+      sons: ['acid', 'bassline', 'fm', 'nappe', 'acoustique'],
+      kit: ['acid', 'bassline', 'fm', 'nappe', 'nappe', 'acoustique', 'acoustique', 'fm'], routage: 'synthe' },
     // [4 PISTES] iPad plus ancien : 4 pistes tournent (les autres ne calculent rien), chacune avec son moteur ; ÉCO ; écran portrait.
     // Pas sur un iPad de niveau C (TÉLÉCOMMANDE iPAD MINI) : il n'a pas de son, le mode 4 pistes se règle sur l'iPad piloté.
     { id: 'quatre', n: '4 PISTES', d: 'iPad plus ancien : 4 pistes au choix tournent, les autres ne calculent rien (moins de craquements). Le moteur de chaque piste se choisit (batterie, synthé, échantillons…). Écran portrait : 10 touches, grand écran, 4 pistes.', niveaux: ['B'], moteur: 1,
@@ -42,7 +52,7 @@ const MODULES = (() => {
   const PROPOSE = { A: 'rythme', B: 'quatre', C: 'mini' };
   const get = (id) => LIST.find((m) => m.id === id) || null;
   // rôle (format de ui-roles.js) tiré d'un module
-  const role = (m) => ({ id: m.id, n: m.n, d: m.d, pages: m.pages.slice(), keys: m.touches.slice(), start: m.depart, eco: m.eco, remote: m.remote || 0, ecranSeul: m.ecranSeul || 0, niveaux: m.niveaux.slice(), quatre: m.quatre ? m.quatre.slice() : null });
+  const role = (m) => ({ id: m.id, n: m.n, d: m.d, pages: m.pages.slice(), keys: m.touches.slice(), start: m.depart, eco: m.eco, remote: m.remote || 0, ecranSeul: m.ecranSeul || 0, niveaux: m.niveaux.slice(), quatre: m.quatre ? m.quatre.slice() : null, sons: m.sons ? m.sons.slice() : null, kit: m.kit ? m.kit.slice() : null, routage: m.routage || null });
   const roles = () => LIST.map(role);
 
   // ---- niveau de l'iPad ----
@@ -101,5 +111,11 @@ const MODULES = (() => {
   const NOMS = { A: 'A · COMPLET', B: 'B · ALLÉGÉ', C: 'C · TÉLÉCOMMANDE' };
   // le démarrage attend la fin d'une mesure en cours (elle rend hors ligne, sans son)
   const attendre = () => MESURE || Promise.resolve();
-  return { LIST, ALL, PROPOSE, NOMS, get, roles, niveau, estime, choisi, setNiveau, pour, propose: () => PROPOSE[niveau()], mesure, mesurer, mesureAuto, setMesure, attendre };
+  // [BUNDLE] dans une compilation à rôle figé, le rôle proposé est celui de la compilation.
+  const propose = () => {
+    const b = typeof globalThis !== 'undefined' ? globalThis.TAMBOUR_BUNDLE_ROLE : '';
+    if ((b === 'rythme' || b === 'synthe') && LIST.some((m) => m.id === b)) return b;
+    return PROPOSE[niveau()];
+  };
+  return { LIST, ALL, PROPOSE, NOMS, get, roles, niveau, estime, choisi, setNiveau, pour, propose, mesure, mesurer, mesureAuto, setMesure, attendre };
 })();

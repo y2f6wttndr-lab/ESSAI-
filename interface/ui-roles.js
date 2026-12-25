@@ -11,26 +11,41 @@ const ROLE = (() => {
   const ALL = MODULES.ALL;
   // start : une page (mix, edit…) ou un écran à part (dj, pads, perso, sampler)
   const BUILT = MODULES.roles();
-  let mine = [], cur = 'rythme', ready = false;
+  // [BUNDLE] une compilation peut verrouiller son rôle (TAMBOUR_BUNDLE_ROLE = rythme | synthe).
+  const ROLE_BUILD = (typeof globalThis !== 'undefined' && typeof globalThis.TAMBOUR_BUNDLE_ROLE === 'string'
+    && BUILT.some((r) => r.id === globalThis.TAMBOUR_BUNDLE_ROLE)) ? globalThis.TAMBOUR_BUNDLE_ROLE : '';
+  let mine = [], cur = ROLE_BUILD || 'rythme', ready = false;
   const all = () => BUILT.concat(mine);
+  const liste = () => ROLE_BUILD ? BUILT.filter((r) => r.id === ROLE_BUILD) : all();
   const get = (id) => all().find((r) => r.id === id) || BUILT[0];
   const curId = () => cur;
   const isMine = (id) => mine.some((r) => r.id === id);
+  // [BUNDLE] le moteur ne propose et n'accepte que les sons du rôle (null = rôle historique : tous les sons).
+  const perimetre = (R) => {
+    if (typeof TB === 'undefined' || !TB.perimetre) return;
+    TB.perimetre.set(R && R.sons ? R.sons : null, R && R.kit ? R.kit : null, R && R.routage ? R.routage : null);
+    if (R && R.sons) TB.perimetre.normaliser();
+  };
+  // Avant le chargement du projet (UI.boot appelle TB.restoreLocal avant ROLE.boot) : le rôle de cet iPad est déjà connu.
+  if (!ROLE_BUILD) { try { const c = STORE.lireTexte(KEY); if (c) cur = c; } catch (e) { /* rien */ } }
+  { const R0 = BUILT.find((r) => r.id === cur); if (R0) perimetre(R0); }
 
   async function boot() {
-    try { cur = STORE.lireTexte(KEY) || 'rythme'; } catch (e) { cur = 'rythme'; }
+    if (!ROLE_BUILD) { try { cur = STORE.lireTexte(KEY) || 'rythme'; } catch (e) { cur = 'rythme'; } }
     try { const d = await TB.lib.doc.get('roles'); if (Array.isArray(d)) mine = d; } catch (e) { /* pas de stockage */ }
     ready = true; apply(cur, { boot: true });
   }
   const persist = () => { TB.lib.doc.put('roles', mine).catch(() => {}); };
 
   function apply(id, opt = {}) {
+    if (ROLE_BUILD && id !== ROLE_BUILD) { if (!opt.boot && typeof UI !== 'undefined') UI.toast('RÔLE VERROUILLÉ POUR CETTE APPLI : ' + ROLE_BUILD); return; }
     let R = get(id);
     // [4 PISTES] pas sur un iPad de niveau C (télécommande, sans son) : ça se règle sur l'iPad piloté
     if (R.quatre && typeof MODULES !== 'undefined' && MODULES.niveau() === 'C') {
       if (!opt.boot) UI.toast('4 PISTES : PAS SUR CET iPAD (NIVEAU C, TÉLÉCOMMANDE SANS SON) · À RÉGLER SUR L’iPAD PILOTÉ'); if (opt.boot) R = get('mini'); else return;
     }
     cur = R.id; try { STORE.ecrireTexte(KEY, cur); } catch (e) { /* rien */ }
+    perimetre(R);
     // [4 PISTES] le rôle allume ses 4 pistes (si toutes tournaient) ; en le quittant, les 8 pistes reviennent
     if (R.quatre && !TB.pistes.actives.some((x) => !x)) { TB.pistes.set([0, 1, 2, 3, 4, 5, 6, 7].map((i) => (R.quatre.includes(i) ? 1 : 0))); ST.quatreAuto = 1; CTRL.saveSoon(); }
     else if (!R.quatre && ST.quatreAuto) { TB.pistes.set(null); ST.quatreAuto = 0; CTRL.saveSoon(); }
@@ -76,6 +91,7 @@ const ROLE = (() => {
   const pageOK = (id) => !ST.rolePages || ST.rolePages.includes(id);
   // [NIVEAUX] premier démarrage du son sur un iPad de niveau B (estimé ou choisi) : on PROPOSE le mode 4 pistes, une seule fois
   function proposer() {
+    if (ROLE_BUILD) return;
     try { if (STORE.lireTexte('tambour5.p4propose')) return; } catch (e) { return; }
     if (typeof MODULES === 'undefined' || MODULES.niveau() !== 'B' || cur === 'quatre' || (typeof NET !== 'undefined' && NET.remote)) return;
     const dit = (v) => { try { STORE.ecrireTexte('tambour5.p4propose', v); } catch (e) { /* rien */ } UI.closePop(); };
@@ -85,5 +101,5 @@ const ROLE = (() => {
         UI.h('div', { class: 'pop-row' }, UI.pbtn('PASSER EN 4 PISTES', () => { dit('oui'); apply('quatre'); }), UI.pbtn('GARDER LES 8 PISTES', () => dit('non'))));
     });
   }
-  return { ALL, BUILT, boot, apply, proposer, copy, edit, del, list: all, get, cur: curId, isMine, pageOK, get ready() { return ready; } };
+  return { ALL, BUILT, boot, apply, proposer, copy, edit, del, list: liste, get, cur: curId, isMine, pageOK, get ready() { return ready; }, get buildRole() { return ROLE_BUILD; } };
 })();

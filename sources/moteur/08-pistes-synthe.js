@@ -27,10 +27,30 @@ function syncKinds(){for(let i=0;i<NV;i++){const kv=S.kit.v[i];KIND[i]=kv.type;N
 function syncNode(i){if(!ctx||O||!LIVE||G!==LIVE)return;const kv=S.kit.v[i],wk=!playerOf(i)&&kv.type!='drum',n=nodes[i];
  if(n&&(!wk||n._kind!==kv.type)){try{if(n._nouveau){n.toutesNotesOff();n.sorties.out.disconnect();}else{n.port.postMessage({y:'all'});n.disconnect();}}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-08-pistes-synthe', e); }nodes[i]=null;}
  if(wk&&!nodes[i])mkNode(i);}
-// moteurs possibles : tous les modules sur les 8 pistes ; la BATTERIE reste sur les pistes 1–4
+// [BUNDLE] périmètre sonore du rôle : null = tous (rôles historiques), sinon liste blanche de types de son.
+// RYTHME : drum + acoustique. SYNTHÉ : acid + bassline + fm + nappe + acoustique. Tout le reste est verrouillé ici.
+let SONS_ROLE = null, KIT_ROLE = null, ROUTAGE_ROLE = null;
+function perimetreSons(sons, kitRole, routage) {
+  ROUTAGE_ROLE = routage === 'rythme' || routage === 'synthe' ? routage : null;
+  if (typeof TB_AUDIO !== 'undefined' && TB_AUDIO.plan) TB_AUDIO.plan.role = ROUTAGE_ROLE || 'tout';
+  if (!Array.isArray(sons) || !sons.length) { SONS_ROLE = null; KIT_ROLE = null; return null; }
+  SONS_ROLE = sons.filter((x, i, a) => typeof x === 'string' && a.indexOf(x) === i);
+  KIT_ROLE = Array.isArray(kitRole) ? kitRole.slice() : null;
+  return SONS_ROLE.slice();
+}
+function sonPermis(id) { return !SONS_ROLE || SONS_ROLE.indexOf(id) >= 0; }
+// moteurs possibles : rôles historiques = tous les modules sur les 8 pistes, BATTERIE sur les pistes 1–4 ;
+// rôles du bundle = uniquement la liste blanche du rôle (BATTERIE sur les 8 pistes de RYTHME).
 // (le moteur affiche quand même BATTERIE sur une piste où ce son est déjà chargé, pour ne pas laisser un choix vide)
-function typesOf(i){const L=(i<4||S.kit.v[i].type==='drum')?[{id:'drum',n:TNAMES.drum}]:[];['voix','fm','animal','nappe'].forEach(id=>L.push({id,n:TNAMES[id]}));
- for(const id in MODS)if(!MODS[id].masque||S.kit.v[i].type===id)L.push({id,n:MODS[id].n});return L;}
+function typesOf(i){
+ const L=[],vu={};
+ const ajoute=(id,n)=>{if(vu[id]||!sonPermis(id))return;vu[id]=1;L.push({id,n});};
+ const drumPossible=SONS_ROLE?sonPermis('drum'):(i<4||S.kit.v[i].type==='drum');
+ if(drumPossible)ajoute('drum',TNAMES.drum);
+ ['voix','fm','animal','nappe'].forEach(id=>ajoute(id,TNAMES[id]));
+ for(const id in MODS)if(!MODS[id].masque||S.kit.v[i].type===id)ajoute(id,MODS[id].n);
+ return L;
+}
 // [MÉMOIRE] un son candidat est validé en entier avant toute affectation : `voice.set` ne laisse jamais la piste à moitié changée
 function voiceOK(o,type){if(!o||typeof o!=='object'||Array.isArray(o))return false;if(typeof o.type!=='string'||!o.type)return false;
  if(type&&o.type!==type)return false;if(!o.p||typeof o.p!=='object'||Array.isArray(o.p))return false;
@@ -41,6 +61,16 @@ function setType(i,type){const kv=S.kit.v[i];if(kv.type===type||!typesOf(i).some
  else{const m=modOf(type),mix=kv.type=='drum'?Object.assign({drive:0},m&&m.mix||{},{level:lvl.level,send:lvl.send}):lvl;nk=synthDef(type,m&&m.root!=null?m.root:ROOTS[type]||60,mix);}
  nk.fx=Object.assign(fxDef(),kv.fx||{});const pl=playerOf(i);if(pl&&pl.allOff&&ctx)pl.allOff(API,i);
  S.kit.v[i]=nk;syncKinds();pushParams(i);applyParams();emit({type:'kit',v:i});return true;}
+// [BUNDLE] un son chargé hors rôle (état historique, projet, pattern, kit) est remplacé par le son de départ du rôle
+// pour cette piste. Les autres pistes ne bougent pas. Retourne le nombre de pistes remplacées.
+function voixDeDepartRole(i,t){
+ if(t==='drum')return drumDef(['fold','complex','reso','nhat'][i%4],0,0);
+ const m=modOf(t);return synthDef(t,m&&m.root!=null?m.root:ROOTS[t]||60,Object.assign({drive:0},m&&m.mix||{}));
+}
+function normaliserSonsRole(){if(!SONS_ROLE)return 0;let n=0;
+ for(let i=0;i<NV;i++){const kv=S.kit.v[i];if(kv&&sonPermis(kv.type))continue;
+  const t=Array.isArray(KIT_ROLE)&&sonPermis(KIT_ROLE[i])?KIT_ROLE[i]:SONS_ROLE[0];if(setType(i,t))n++;}
+ if(n){commit();emit({type:'kit',v:-1});}return n;}
 function setFx(path,v){const[a,b]=path.split('.');S.kit[a][b]=v;applyParamsSoon();}
 // noms des boutons selon le mode (pour la future interface et les contrôleurs)
 function labels(i){const kv=S.kit.v[i],m=modOf(kv.type);if(m&&m.labels)return typeof m.labels=='function'?m.labels(kv):m.labels;if(kv.type=='animal')return ALABELS[AMODES[kv.p.mode|0]];if(kv.type=='voix')return kv.p.lang>0?VLABELS.words:VLABELS.off;
