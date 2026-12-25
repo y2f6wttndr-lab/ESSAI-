@@ -59,7 +59,7 @@ jobs:
             ipa: TAMBOUR-RYTHME.ipa
             id: com.symphonikla.tambourrythme
           - role: synthe
-            app: TAMBOUR SYNTHÉ
+            app: TAMBOUR RYTHME
             ipa: TAMBOUR-SYNTHE.ipa
             id: com.symphonikla.tamboursynthe
     steps:

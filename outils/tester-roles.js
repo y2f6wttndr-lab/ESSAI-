@@ -175,7 +175,8 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   /* 9. Options de compilation : deux noms, identifiants et icônes distincts, rôle injecté avant ui-roles. */
   const { ROLES } = require(path.join(ROOT, 'scripts', 'bundle-roles.js'));
   const rb = ROLES.rythme, sb = ROLES.synthe;
-  for (const cle of ['appName', 'file', 'bundleId', 'icon']) assert.notStrictEqual(rb[cle], sb[cle], 'compilation : ' + cle + ' distinct');
+  for (const cle of ['file', 'bundleId', 'icon']) assert.notStrictEqual(rb[cle], sb[cle], 'compilation : ' + cle + ' distinct');
+  assert.strictEqual(sb.appName, 'TAMBOUR RYTHME', 'compilation SYNTHÉ : nom affiché TAMBOUR RYTHME');
   for (const m of [rb, sb]) {
     const png = fs.readFileSync(path.join(ROOT, m.icon));
     assert.strictEqual(png.readUInt32BE(16), 1024, m.icon + ' : largeur 1024');

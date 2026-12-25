@@ -14,7 +14,7 @@ const ROLES = {
   },
   synthe: {
     role: 'synthe',
-    appName: 'TAMBOUR SYNTHÉ',
+    appName: 'TAMBOUR RYTHME',
     file: 'TAMBOUR-SYNTHE',
     bundleId: 'com.symphonikla.tamboursynthe',
     icon: 'assets/bundle/icone-synthe.png'
