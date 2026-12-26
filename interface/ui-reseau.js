@@ -175,3 +175,27 @@ const NET = (() => {
   return { CC, NOTE, CHX, can: (id) => id in CC || id in NOTE, send, recv, setMode, setTarget, pret, distant,
     get target() { return target; }, get remote() { return mode; }, get pilote() { return !!retour && performance.now() - retour.t < 60000; } };
 })();
+
+// [MIXEUR CONSOLE] cibles distantes du nouvel etage master TAMBOUR.
+// mx:tone = tilt BASS/AIGU (0..1, 0,5 = plat) · mx:hp = filtre passe-haut 150 Hz (0 bypass, 1 actif).
+// On passe par CTRL.ext pour que le MIDI learn, le SMC et les NRPN réseau utilisent la meme cible.
+if (typeof CTRL !== 'undefined') {
+  CTRL.ext('mx', {
+    meta(a) {
+      if (a[1] === 'tone') return { type: 'lin', min: 0, max: 1, def: 0.5, lbl: 'MIXEUR · BASS / AIGU',
+        fmt: (v) => { const g = 12 * Math.tanh(0.5 * (2 * v - 1)) / Math.tanh(0.5); return (Math.abs(g) < 0.005 ? 'NEUTRE' : (g > 0 ? 'AIGU +' : 'BASS +') + Math.abs(g).toFixed(1) + ' dB'); } };
+      if (a[1] === 'hp') return { type: 'enum', opts: ['BYPASS', 'HP 150 Hz'], lbl: 'MIXEUR · FILTRE BYPASS' };
+      return null;
+    },
+    get(a) {
+      const m = TB.mixeur.get();
+      if (a[1] === 'tone') return m.tone;
+      if (a[1] === 'hp') return m.hp ? 1 : 0;
+      return 0;
+    },
+    set(a, v) {
+      if (a[1] === 'tone') TB.mixeur.set({ tone: v });
+      else if (a[1] === 'hp') TB.mixeur.set({ hp: v ? 1 : 0 });
+    },
+  });
+}

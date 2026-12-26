@@ -68,6 +68,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
   dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get manuels(){return Array.from(DMQ.mg,x=>+x.toFixed(2))},get piste(){return S.kit.v.map((_,i)=>dmqMan(i))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
+ mixeur:{get:()=>clone(S.kit.mixeur),set:o=>act(()=>{S.kit.mixeur=fixMixeur(Object.assign({},S.kit.mixeur,o));applyParams();emit({type:'kit',v:-1});return true;})},
  // [COURBE FADER] courbe commune aux huit faders de niveau (0 = DOUCE, 1 = SCRATCH), gardée avec le projet
  get fcurve(){return S.fcurve==null?0:S.fcurve},setFaderCurve:c=>{S.fcurve=clamp(+c||0,0,1);applyParams();emit({type:'fcurve'});},
  undo,redo,commit,save,load,toJSON,restoreLocal,projetVide,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};

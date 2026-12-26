@@ -228,7 +228,9 @@ const PARAMS = (() => {
     // [DÉMASQUAGE] ARRÊT/MARCHE + QTÉ globaux, puis FRÉQ. et GAIN de la piste choisie (#p:sel:… : cibles de piste)
     { n: 'DÉMASQUAGE', k: ['dmq.on', 'dmq.q', '#p:sel:fx.dmqf', '#p:sel:fx.dmqg', null, null, null, null] },
     { n: 'ENVOIS AUX EFFETS DE JEU', k: ['pfxs.0', 'pfxs.1', 'pfxs.2', 'pfxs.3', 'pfxs.4', 'pfxs.5', 'pfxs.6', 'pfxs.7'] },
-    { n: 'ENVOIS · JEU DES EFFETS', k: ['pfxp.mix', 'pfxp.att', 'pfxp.hum', 'pfxp.sw', null, null, null, null] }];
+    { n: 'ENVOIS · JEU DES EFFETS', k: ['pfxp.mix', 'pfxp.att', 'pfxp.hum', 'pfxp.sw', null, null, null, null] },
+    // [MIXEUR CONSOLE] les deux cibles du nouvel étage master (ui-reseau.js, CTRL.ext « mx »)
+    { n: 'MIXEUR CONSOLE', k: ['#mx:tone', '#mx:hp', null, null, null, null, null, null] }];
 
   // ---- description d'un réglage d'une piste (avec les noms qui dépendent de l'algorithme) ----
   function meta(i, k) {

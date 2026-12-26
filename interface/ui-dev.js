@@ -411,7 +411,10 @@ const DEV = (() => {
     await navigator.clipboard.writeText(resume(R) + '\n\n' + txt); return 'RAPPORT COPIÉ : COLLEZ-LE DANS LA CONVERSATION AVEC CLAUDE';
   }
   // journal seul (sans tests) : pour envoyer ce qui s'est passé pendant une séance
-  async function rapportJournal() { return { format: 'tambour5-journal', version: 1, date: new Date().toISOString(), appareil: await appareil().catch(() => ({})), reglages: reglages(), journal: J.slice() }; }
+  async function rapportJournal() {
+    if (typeof TACTILE !== 'undefined' && TACTILE && typeof TACTILE.flush === 'function') { try { TACTILE.flush(); } catch (e) { /* rien */ } }
+    return { format: 'tambour5-journal', version: 1, date: new Date().toISOString(), appareil: await appareil().catch(() => ({})), reglages: reglages(), journal: J.slice() };
+  }
 
   // ---------- panneau de RÉGLAGES › DÉVELOPPEUR ----------
   function panel(K) {
@@ -484,6 +487,7 @@ const DEV = (() => {
         h('span', { class: 'rnote' }, 'LE RAPPORT EST AUSSI ENREGISTRÉ TOUT SEUL DANS FICHIERS › SUR MON iPAD › TAMBOUR › TESTS')),
       K.line('SURVEILLANCE', seg(['OUI', 'NON'], surv() ? 0 : 1, (x) => { try { STORE.ecrireTexte(SK, x === 0 ? 'oui' : 'non'); } catch (e) { /* rien */ } if (x === 0) { if (!sonde.start()) toast('SONDE : DÉMARREZ LE SON D’ABORD'); } else if (!busy) sonde.stop(); }), direct,
         h('span', { class: 'rnote' }, 'OUI = LA SONDE TOURNE EN PERMANENCE ET NOTE CHAQUE RETARD DANS LE JOURNAL, MÊME EN JOUANT NORMALEMENT (UN TOUT PETIT PEU DE CALCUL EN PLUS)')),
+      ...(typeof TACTILE !== 'undefined' ? TACTILE.panel(K) : []),
       K.line('SURCOUCHES UI', seg(['OUI', 'NON'], document.documentElement.classList.contains('sans-deco') ? 1 : 0, (x) => {
         const off = x === 1;
         document.documentElement.classList.toggle('sans-deco', off);

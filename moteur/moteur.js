@@ -62,6 +62,9 @@ const FXDEF={lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,
 // envoi aux effets de jeu (8 pistes + retours delay/réverb), mastering, jeu des effets : ajoutés aux anciens kits ;
 // les sons B d'un essai de morphing audio (abandonné : trop lourd pour l'iPad) sont retirés des sauvegardes
 const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,att:.35,hum:.5,sw:1});
+// [MIXEUR CONSOLE] etage master : tilt BASS/AIGU a centre plat + filtre passe-haut a bypass.
+const mxDef=()=>({tone:.5,hp:0});
+function fixMixeur(m){m=m&&typeof m==='object'?m:{};const t=+m.tone;return{tone:Number.isFinite(t)?Math.max(0,Math.min(1,t)):.5,hp:+m.hp>.5?1:0};}
 // [MASTERING] version de la loi de gain du kit. Un kit sans marqueur vient d'avant ce champ :
 // il reste en version 1. On ne remplace pas ici une version positive par la version courante ;
 // les conversions de DSP sont explicites et pourront ainsi lire la version d'origine.
@@ -79,7 +82,7 @@ function fixKit(k){if(k){k.dsp=kitDspVersion(k);if(k.v){k.v.forEach((kv)=>{if(!k
  if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
  // [ENVOIS] une piste sans valeur d'envoi démarre en DIRECT (0) ; seule la ligne RETOURS (9e) reste aux effets de jeu
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?(j<8?0:1):ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
- delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
+  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});k.mixeur=fixMixeur(k.mixeur);
   const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));k.sig=Object.assign(sigDef(),k.sig||{});k.dmq=Object.assign(dmqDef(),k.dmq||{});}return k;}}
 function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:0,poly:1,style:'',char:'',fx:fxDef(),
  p:Object.assign({tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,velb:0,pan:0,cutoff:1,drive:0,send:0,level:.8},p)};}
@@ -98,7 +101,7 @@ const defKit=()=>({dsp:KIT_DSP_ACTUEL,v:[
  lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,3,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
  // [ENVOIS] au démarrage, les huit pistes sont en DIRECT : les effets globaux (delay BBD, réverb master, effets de jeu)
  // ne reçoivent rien tant qu'on ne monte pas leur envoi. Seule la ligne RETOURS part aux effets de jeu.
- pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
+ pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),mixeur:mxDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
  amb:''});   // [MOTIF DU STYLE] l'ambiance (donc le genre) appliquée en dernier : elle donne son motif au style
 const newStep=()=>({on:0,acc:0,rat:1,pr:0,odds:0,lk:null,nt:0,gt:1});
 const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1,tr:0});
@@ -188,6 +191,8 @@ function applyParams(){
  m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20),autoMakeup});
  m.regler('master.drive','drive',ms.drive||0);
  m.regler('master.mst',Object.assign({on:1},K.mstr||{}));
+ const mx=fixMixeur(K.mixeur);
+ m.regler('mixeur',{tone:mx.tone,hp:mx.hp});
  m.regler('master.vol','gain',Math.pow(ms.vol==null?.78:ms.vol,2)*1.1);
  const bu=K.bus||{},br=1+(bu.amt||0)*7;
  for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20),autoMakeup});
@@ -2461,6 +2466,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
   dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get manuels(){return Array.from(DMQ.mg,x=>+x.toFixed(2))},get piste(){return S.kit.v.map((_,i)=>dmqMan(i))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
+ mixeur:{get:()=>clone(S.kit.mixeur),set:o=>act(()=>{S.kit.mixeur=fixMixeur(Object.assign({},S.kit.mixeur,o));applyParams();emit({type:'kit',v:-1});return true;})},
  // [COURBE FADER] courbe commune aux huit faders de niveau (0 = DOUCE, 1 = SCRATCH), gardée avec le projet
  get fcurve(){return S.fcurve==null?0:S.fcurve},setFaderCurve:c=>{S.fcurve=clamp(+c||0,0,1);applyParams();emit({type:'fcurve'});},
  undo,redo,commit,save,load,toJSON,restoreLocal,projetVide,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};

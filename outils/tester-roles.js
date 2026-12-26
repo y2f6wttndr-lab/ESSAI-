@@ -151,8 +151,8 @@ assert.deepStrictEqual(Array.from(role('synthe').sons), ['acid', 'bassline', 'fm
   const rythme = TA.plan.standard('rythme'), synthe = TA.plan.standard('synthe');
   for (const [nom, plan] of [['rythme', rythme], ['synthe', synthe]]) {
     TA.normaliserPlan(plan);
-    assert.strictEqual(plan.noeuds.length, 35, nom + ' : 35 nœuds');
-    assert.strictEqual(plan.liens.length, 52, nom + ' : 52 liens');
+    assert.strictEqual(plan.noeuds.length, 36, nom + ' : 36 nœuds');
+    assert.strictEqual(plan.liens.length, 53, nom + ' : 53 liens');
   }
   const lr = liens(rythme), ls = liens(synthe);
   for (let i = 1; i <= 8; i++) {

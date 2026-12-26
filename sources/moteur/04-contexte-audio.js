@@ -62,6 +62,8 @@ function applyParams(){
  m.regler('comp.master',{threshold:-(ms.thr||0)*40,ratio:r,makeup:Math.pow(10,(ms.thr||0)*40*(1-1/r)*.45/20),autoMakeup});
  m.regler('master.drive','drive',ms.drive||0);
  m.regler('master.mst',Object.assign({on:1},K.mstr||{}));
+ const mx=fixMixeur(K.mixeur);
+ m.regler('mixeur',{tone:mx.tone,hp:mx.hp});
  m.regler('master.vol','gain',Math.pow(ms.vol==null?.78:ms.vol,2)*1.1);
  const bu=K.bus||{},br=1+(bu.amt||0)*7;
  for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20),autoMakeup});

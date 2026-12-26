@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const suites = [
   ['assemblage', ['outils/assembler.js', '--check']],
   ['socle', ['outils/tester-socle.js']],
+  ['surveillance tactile', ['outils/tester-tactile.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
   ['DVS (position, tampon, session)', ['outils/tester-dvs.js']],
   ['latence DVS (horodatage capture → JS → worklet → bloc)', ['outils/tester-latence-dvs.js']],
