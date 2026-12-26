@@ -21,3 +21,6 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# installateur Windows externe, ne doit pas etre versionne
+SideloadlySetup32.exe
