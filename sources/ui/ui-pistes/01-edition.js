@@ -12,7 +12,7 @@
     const env = h('canvas', { class: 'env', width: 832, height: 432 });
     // grille 8×8 : les 64 pas de la piste choisie
     const pat = h('canvas', { class: 'pat', width: 432, height: 432 });
-    const GM = ['MOTIF', 'SEQ', 'MÉMOIRE', 'CHAÎNE', 'COUCHES', 'PATTERN', 'SONG', 'SMART KEY'];
+    const GM = ['MOTIF', 'SEQ', 'MÉMOIRE', 'CHAÎNE', 'COUCHES', 'PATTERN', 'SONG', 'SMART KEY', 'PAD XY'];
     // [COUCHES] ST.edLay > 0 : la grille MOTIF dessine et modifie les pas de cette couche (et non la base)
     const LY = () => ST.edLay | 0, SS = (i) => (LY() ? TB.couches.get(i, LY()).s : TB.S.pat.t[i].s);
     const patT = h('button', { class: 'chip solid', 'aria-label': 'Mode de la matrice 8×8' }, GM[ST.edGrid | 0] || 'MOTIF'), patL = h('button', { class: 'lcdt', 'aria-label': 'Longueur / chaîne' }, '16 PAS');
@@ -24,7 +24,7 @@
       CTRL.fire('len:' + i + ':x2');
       toast('T' + (i + 1) + ' · MOTIF ×2 · ' + T.len + ' PAS'); patSig = ''; CTRL.emit('pattern', i);
     } });
-    const GMCOL = ['#FFB13D', '#33C8D8', '#9B5CF0', '#46C35A', '#E85CB4', '#FF8A1E', '#3D7DFF', '#20D6A5'];
+    const GMCOL = ['#FFB13D', '#33C8D8', '#9B5CF0', '#46C35A', '#E85CB4', '#FF8A1E', '#3D7DFF', '#20D6A5', '#FF5C7A'];
     const smartKeys = new Map();   // [SMART KEY] pointerId → case jouée
     let gmT = 0, gmMaxT = 0, gmAnimStart = 0, gmAnimColor = '#FFB13D', gmStopAt = 0;
     const gmAge = () => {
@@ -186,7 +186,7 @@
     function setGm(k) {
       k = Math.max(0, Math.min(GM.length - 1, k | 0));
       if (k !== 7) releaseSmartKeys();
-      ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6 || k === 7) { ST.edLay = 0; patPage = 0; }
+      ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6 || k === 7 || k === 8) { ST.edLay = 0; patPage = 0; }
       // MOTIF, SEQ et CHAÎNE : les molettes de l'écran prennent la page PISTE · PAS de leur mode
       ST.seqPots = (k === 0 || k === 1 || k === 3) ? 1 : 0;
       patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon();
@@ -396,6 +396,7 @@
         SMART.setMode(n); CTRL.emit('state', 'modes'); patSig = '';
         toast('SMART KEY · ' + n.toUpperCase() + (n === 'note' ? ' · CLAVIER CLASSIQUE' : ''));
       }
+      else if (gm === 8) { ST.xyHold = !ST.xyHold; CTRL.saveSoon(); patSig = ''; toast('PAD XY · HOLD ' + (ST.xyHold ? 'OUI' : 'NON')); }   // [PAD XY] l'étiquette allume / coupe HOLD
     } });
     press(pageL, { tap: () => CTRL.fire('page:-1') });
     press(pageR, { tap: () => CTRL.fire('page:+1') });

@@ -4,9 +4,11 @@
     // [SHIFT] touche SHIFT tenue (écran ou clavier physique) : la case s'efface avec toutes ses propriétés
     const gridShift = (e) => (e && e.shiftKey) || (typeof KIT !== 'undefined' && KIT.shiftOn ? KIT.shiftOn() : !!ST.shift);
     // pas allumés en couleurs vives, une teinte par rangée (comme les pads RVB d'un contrôleur) : ils ressortent sur l'ambre de l'écran
-    pat._tip = () => (ST.edGrid | 0) === 7
-      ? 'SMART KEY : 8 rangées = T1–T8 · 8 colonnes = notes de la gamme en cours\nToucher = jouer avec le mode intelligent actif · la piste s’enregistre si elle est armée'
-      : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nSHIFT + case : efface le pas et ses propriétés (ratchet, durée, hauteur…)\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
+    pat._tip = () => (ST.edGrid | 0) === 8
+      ? 'PAD XY : la matrice est un grand pad tactile (façon Kaoss)\nX = le réglage choisi pour l’axe X · Y = celui de l’axe Y · relâcher remet les valeurs d’avant sauf HOLD\nToucher en haut à gauche change l’axe X · en bas à gauche l’axe Y · en haut à droite HOLD'
+      : (ST.edGrid | 0) === 7
+        ? 'SMART KEY : 8 rangées = T1–T8 · 8 colonnes = notes de la gamme en cours\nToucher = jouer avec le mode intelligent actif · la piste s’enregistre si elle est armée'
+        : 'MOTIF DE LA PISTE : 64 pas, 8 rangées de 8\nToucher : allumer / éteindre · glisser : peindre plusieurs pas · appui long : accent\nSHIFT + case : efface le pas et ses propriétés (ratchet, durée, hauteur…)\nMarqueurs : carré = accent · S = figure intelligente · R + nombre = ratchet';
     // [SMART] marqueurs des pas : carré blanc = accent (existant), S = figure intelligente, R + nombre = ratchet.
     function drawStepMarks(c, x, y, cs, st, here) {
       if (!st || here) return;
@@ -119,6 +121,7 @@
           if (pat.hasPointerCapture && pat.hasPointerCapture(g.id)) return;   // vrai multi-doigt : le premier doigt garde la main
           clearTimeout(g.t); g = null; touchK = -1; patSig = '';              // doigt perdu : on libère la matrice
         }
+        if (gm0 === 8) { matXYDown(e); return; }
         const k = cellAt(e); if (k < 0) return; e.preventDefault();
         try { pat.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
         if (gm0 === 7) {   // SMART KEY : plusieurs doigts à la fois, chaque pad est une touche de la piste de sa rangée
@@ -171,12 +174,14 @@
         g.t = setTimeout(() => { if (g && !g.moved) { g.long = true; stepAcc(g.i, g.k); } }, 480);
       });
       pat.addEventListener('pointermove', (e) => {
+        if (matXY) { matXYMove(e); return; }
         if (!g || e.pointerId !== g.id || g.long || g.gm) return; const k = cellAt(e); if (k < 0 || g.done.has(k)) return;
         if (!g.moved) { g.moved = true; clearTimeout(g.t); setStep(g.i, g.k, g.val); }
         g.done.add(k); setStep(g.i, k, g.val);
       });
       const end = (e) => {
         if (smartKeys.has(e.pointerId)) { KEYS.stop('sk' + e.pointerId); smartKeys.delete(e.pointerId); patSig = ''; return; }
+        if (matXY) { matXYUp(e); return; }
         if (!g || e.pointerId !== g.id) return; clearTimeout(g.t);
         touchK = -1; patSig = '';
         if (g.gm && !g.long && e.type === 'pointerup') gridTap(g.i, g.k, g.gm);
@@ -189,7 +194,7 @@
       // sans cela, la garde « g » ci-dessus bloquerait toute nouvelle touche sur la grille.
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
-      const abandon = () => { if (g) { clearTimeout(g.t); g = null; } touchK = -1; patSig = ''; releaseSmartKeys(); };
+      const abandon = () => { if (matXY) matXYUp(); if (g) { clearTimeout(g.t); g = null; } touchK = -1; patSig = ''; releaseSmartKeys(); };
       window.addEventListener('blur', abandon);
       document.addEventListener('visibilitychange', () => { if (document.hidden) abandon(); });
       pat.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -200,6 +205,39 @@
     // CHAÎNE : rangées 1–2 = les 16 cases de la chaîne (toucher = y mettre la mémoire choisie, appui long = vider) ;
     //          rangées 3–8 = mémoires 1–48 (toucher = la choisir) ; toucher l'étiquette en haut = chaîne en lecture / coupée
     let pick = 0, patPage = 0;
+    // [PAD XY] la matrice 8×8 devient un grand pad XY façon Kaoss. X et Y pilotent les deux réglages choisis
+    // pour le pad XY de l’écran (mêmes cibles que le bouton XY, ST.xyA), avec la même trace et le même HOLD.
+    // Coins tactiles : X (haut gauche), Y (bas gauche), HOLD (haut droite). Relâcher remet les valeurs d’avant, sauf HOLD.
+    let matXY = null;
+    const xyCoin = (u, v) => (u < 0.6 && v < 0.18) ? 'x' : (u < 0.6 && v > 0.82) ? 'y' : (u > 0.7 && v < 0.18) ? 'h' : '';
+    function matXYDown(e) {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const r = pat.getBoundingClientRect(), u = clamp((e.clientX - r.left) / r.width), v = clamp((e.clientY - r.top) / r.height), coin = xyCoin(u, v);
+      if (coin === 'x' || coin === 'y') {
+        const a = coin === 'x' ? 0 : 1; nextK(a);
+        const m = CTRL.meta(xyId(a)); toast((a ? 'AXE Y · ' : 'AXE X · ') + (m ? m.lbl : '—'));
+        patSig = ''; return;
+      }
+      if (coin === 'h') { ST.xyHold = !ST.xyHold; CTRL.saveSoon(); toast('PAD XY · HOLD ' + (ST.xyHold ? 'OUI' : 'NON')); patSig = ''; return; }
+      if (matXY) return;
+      try { pat.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
+      const a = xyId(0), b = xyId(1);
+      matXY = { id: e.pointerId, a, b, va: a ? CTRL.get01(a) : 0, vb: b ? CTRL.get01(b) : 0 };
+      matXYSet(e);
+    }
+    function matXYSet(e) {
+      const r = pat.getBoundingClientRect(), x = clamp((e.clientX - r.left) / r.width), y = clamp(1 - (e.clientY - r.top) / r.height);
+      if (matXY.a) CTRL.set01(matXY.a, x, 'ui'); if (matXY.b) CTRL.set01(matXY.b, y, 'ui');
+      trail.push({ x, y, t: performance.now() }); if (trail.length > 40) trail.shift();
+      patSig = '';
+    }
+    function matXYMove(e) { if (matXY && e.pointerId === matXY.id) matXYSet(e); }
+    function matXYUp(e) {
+      if (!matXY || (e && e.pointerId !== matXY.id)) return;
+      if (!ST.xyHold) { if (matXY.a) CTRL.set01(matXY.a, matXY.va, 'ui'); if (matXY.b) CTRL.set01(matXY.b, matXY.vb, 'ui'); }
+      matXY = null; CTRL.commitSoon(400); patSig = '';
+    }
     function touchGlow() {
       if (touchK < 0) return;
       const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8;
@@ -408,6 +446,47 @@
       }
       gmOverlay();
     }
+    // [PAD XY] la grille devient un grand pad tactile : quadrillage discret, traînée, halo et réticule.
+    // En haut à gauche : l'axe X (toucher = changer de réglage) ; en bas à gauche : l'axe Y ; en haut à
+    // droite : HOLD. Les deux axes sont les mêmes cibles que le pad XY de l'écran (bouton XY, ST.xyA).
+    function drawMatXY() {
+      const now = performance.now(), c = pgx, W = pat.width, H = pat.height, RGB = xyCouleur(now), a = xyId(0), b = xyId(1);
+      const lt = 'HOLD ' + (ST.xyHold ? 'ON' : 'OFF'); if (patL.textContent !== lt) patL.textContent = lt;
+      c.clearRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(' + RGB + ',.13)'; c.lineWidth = 1;
+      for (let i = 1; i < 8; i++) {
+        c.beginPath(); c.moveTo(i * W / 8, 0); c.lineTo(i * W / 8, H); c.stroke();
+        c.beginPath(); c.moveTo(0, i * H / 8); c.lineTo(W, i * H / 8); c.stroke();
+      }
+      for (const p of trail) {
+        const age = (now - p.t) / 700; if (age > 1) continue;
+        c.fillStyle = 'rgba(' + RGB + ',' + (0.34 * (1 - age)).toFixed(3) + ')';
+        c.beginPath(); c.arc(p.x * W, (1 - p.y) * H, W * (.019 + .07 * (1 - age)), 0, 7); c.fill();
+      }
+      const x = a ? CTRL.get01(a) : .5, y = b ? CTRL.get01(b) : .5, px = x * W, py = (1 - y) * H, R = matXY ? W * .17 : W * .1;
+      const rg = c.createRadialGradient(px, py, 0, px, py, R);
+      rg.addColorStop(0, 'rgba(' + RGB + ',' + (matXY ? '.95' : '.55') + ')'); rg.addColorStop(1, 'rgba(' + RGB + ',0)');
+      c.fillStyle = rg; c.beginPath(); c.arc(px, py, R, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(' + RGB + ',.35)'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(px, 0); c.lineTo(px, H); c.moveTo(0, py); c.lineTo(W, py); c.stroke();
+      c.fillStyle = 'rgba(' + RGB + ',.95)'; c.beginPath(); c.arc(px, py, W * .016, 0, 7); c.fill();
+      const fs = Math.round(W * .027), pad = Math.round(W * .019), lh = Math.round(W * .072);
+      const lcd = getComputedStyle(document.body).getPropertyValue('--lcd');
+      c.font = '700 ' + fs + 'px ' + lcd; c.textBaseline = 'middle'; c.textAlign = 'left';
+      const tX = 'X · ' + (a ? CTRL.meta(a).lbl + ' ' + CTRL.text(a) : '—');
+      const tY = 'Y · ' + (b ? CTRL.meta(b).lbl + ' ' + CTRL.text(b) : '—');
+      const larg = W * .55 - pad * 2;
+      const ell = (t, mw) => { if (c.measureText(t).width <= mw) return t; let s = t; while (s.length > 1 && c.measureText(s + '…').width > mw) s = s.slice(0, -1); return s + '…'; };
+      const coin = (txt, x0, y0, col) => { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x0, y0, larg + pad * 2, lh); c.fillStyle = col; c.fillText(ell(txt, larg), x0 + pad, y0 + lh / 2 + 1); };
+      coin(tX, pad, pad, 'rgb(' + RGB + ')');
+      coin(tY, pad, H - pad - lh, 'rgb(' + RGB + ')');
+      const holdW = W * .22;
+      c.fillStyle = ST.xyHold ? 'rgba(' + RGB + ',.9)' : 'rgba(0,0,0,.5)'; c.fillRect(W - pad - holdW, pad, holdW, lh);
+      c.textAlign = 'right'; c.fillStyle = ST.xyHold ? '#160d05' : 'rgba(' + RGB + ',.7)';
+      c.fillText('HOLD', W - pad * 2, pad + lh / 2 + 1); c.textAlign = 'left';
+      if (!a && !b) { c.textAlign = 'center'; c.fillStyle = 'rgba(' + RGB + ',.8)'; c.font = '700 ' + Math.round(W * .035) + 'px ' + lcd; c.fillText('AUCUN AXE SUR CETTE PAGE', W / 2, H / 2); c.textAlign = 'left'; }
+      gmOverlay();
+    }
     // redessinée seulement quand un pas, la longueur ou la tête de lecture change
     function drawPat() {
       const gm = ST.edGrid | 0;
@@ -420,6 +499,7 @@
       if (gm === 5) { drawPatternAll(); return; }
       if (gm === 6) { drawSong(); return; }
       if (gm === 7) { drawSmartKeys(); return; }
+      if (gm === 8) { drawMatXY(); return; }
       const SX = SS(ST.sel);
       const i = ST.sel, T = TB.S.pat.t[i], len = T.len, pos = TB.playing ? ST.pos[i] : -1;
       let s = gm + '|' + ST.stepLast + '|' + i + '|' + len + '|' + pos + '|' + LY() + '|g' + Math.round(gmAge() * 12) + '|t' + touchK + '|'; for (let k = 0; k < 64; k++) { const st = SX[k]; s += st.on ? (st.acc ? 'A' : 'o') : '.'; }
@@ -507,6 +587,14 @@
       if (PF[i][0]) press(pb, { tap: PF[i][1] });
       p4pBtns.push(pb); tile.append(pb);
       sel8.append(tile);
+    }
+    // [PAD XY] 9e mode : son propre bouton dans la rangée du mode 4 PISTES (9 colonnes sur MIXEUR / ÉDITION,
+    // caché sur les pages où la rangée sert à autre chose : CLAVIER, RÉGLAGES, EFFETS, SHIFT).
+    {
+      const tile = h('div', { class: 'p4-sel p4-sel-xy' });
+      tile.style.setProperty('--c', GMCOL[8] || ROWC[0]);
+      modeB[8].classList.add('in-sel'); tile.append(modeB[8]);
+      sel8.append(tile); sel8.classList.add('neuf');
     }
     setClavView('accord'); syncRegBtns();
     el._syncFx = () => { const bars = (ST.fxView || 'bars') !== 'moteur'; p4fBtns.forEach((b, k) => { if (k < 3) b.classList.toggle('on', k === 2 ? !bars : (bars && (ST.pfxPage | 0) === k)); }); };

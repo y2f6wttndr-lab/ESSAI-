@@ -1047,6 +1047,16 @@ html.p4 .scr.pistes { gap: 8px; }
 /* une seule rangée de 8 rectangles de sélection (T1 à T8) sous l'écran */
 .p4-sel8 { display: none; }
 html.p4 .p4-sel8 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding: 0 10px; flex: none; }
+/* [PAD XY] 9e mode de la matrice : une colonne de plus sur les pages qui montrent les modes (MIXEUR / ÉDITION). */
+html.p4 .p4-sel8.neuf { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+html.p4 .scr.pistes.pg-clav .p4-sel8.neuf,
+html.p4 .scr.pistes.pg-reg .p4-sel8.neuf,
+html.p4 .scr.pistes.pg-fx .p4-sel8.neuf,
+html.p4 .scr.pistes.pg-shift .p4-sel8.neuf { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+html.p4 .scr.pistes.pg-clav .p4-sel-xy,
+html.p4 .scr.pistes.pg-reg .p4-sel-xy,
+html.p4 .scr.pistes.pg-fx .p4-sel-xy,
+html.p4 .scr.pistes.pg-shift .p4-sel-xy { display: none; }
 html.p4 .p4-sel { display: flex; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 8px; border-radius: 6px; background: var(--c, #1a1a1a); border: 1px solid var(--c, rgba(var(--amb-rgb), .35)); box-shadow: inset 0 0 8px rgba(0,0,0,.35); color: #140c05; }
 html.p4 .p4-sel.on { box-shadow: inset 0 0 8px rgba(0,0,0,.25), 0 0 0 2px #FFFDF4, 0 0 10px var(--c, rgba(var(--amb-rgb), .5)); }
 html.p4 .p4-sel .onm { font: 700 11px var(--lcd); color: #140c05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

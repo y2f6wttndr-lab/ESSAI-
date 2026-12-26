@@ -160,7 +160,31 @@ const NET = (() => {
     if (TB.bank && TB.bank.slot >= 0) send('seqslot:' + TB.bank.slot, true);
     return true;
   }
-  CTRL.ext('renvoi', { fire: (r, on) => { if (on === false) return false; return dumpMotif(); }, label: () => 'RENVOI DU MOTIF' });
+  // ---- [MIROIR · SONG] « renvoi:songs » : carte des 64 séquences + séquence en cours + séquence
+  // en attente. Six morceaux de 12 bits, songmap:<0..5> = (morceau + 1) / 16384 (le +1 évite le
+  // plancher 1/16383 de send() pour un morceau nul). Le pupitre du Pi affiche cette carte en miroir.
+  function dumpSongs() {
+    const B = TB.bank, L = B.list;
+    for (let c = 0; c < 6; c++) {
+      let bits = 0;
+      for (let b = 0; b < 12; b++) { const k = c * 12 + b; if (k < 64 && L[k]) bits |= 1 << b; }
+      send('songmap:' + c, (bits + 1) / 16384);
+    }
+    const sl = B.slot, pd = B.pending;
+    send('songcur', sl >= 0 ? (sl + 1) / 64 : false);
+    send('songpend', pd >= 0 ? (pd + 1) / 64 : false);
+    return true;
+  }
+  CTRL.ext('renvoi', {
+    fire: (r, on) => { if (on === false) return false; return r && r.arg === 'songs' ? dumpSongs() : dumpMotif(); },
+    label: (r) => r && r.arg === 'songs' ? 'RENVOI DES SONG' : 'RENVOI DU MOTIF'
+  });
+  // [MIROIR · SONG] cible distincte, inconnue des anciennes versions web : un iPad pas encore
+  // rechargé ignore simplement la demande, au lieu de répondre par un dumpMotif complet.
+  CTRL.ext('miroir', {
+    fire: (r, on) => { if (on === false) return false; return r && r.arg === 'songs' ? dumpSongs() : false; },
+    label: (r) => r && r.arg === 'songs' ? 'MIROIR DES SONG' : 'MIROIR'
+  });
 
   // ---- mode télécommande : le son est coupé ici (s'il avait démarré) ; sans télécommande, il revient ----
   function setMode(on) {
