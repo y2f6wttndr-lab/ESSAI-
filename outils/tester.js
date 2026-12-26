@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const suites = [
   ['assemblage', ['outils/assembler.js', '--check']],
   ['socle', ['outils/tester-socle.js']],
+  ['session audio iOS (sans coupure WebKit)', ['outils/tester-session-audio.js']],
   ['surveillance tactile', ['outils/tester-tactile.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
   ['mixeur console (EQ · filtre)', ['outils/tester-mixeur.js']],

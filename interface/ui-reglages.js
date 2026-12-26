@@ -264,7 +264,7 @@ const REG = (() => {
           h('div', { class: 'pop-row' }, pbtn('RELANCER MAINTENANT', () => location.reload()), pbtn('PLUS TARD', UI.closePop))); }); });
       const LV = ['min', 'normale', 'stable', 'large'], cur = TB.latency.get();
       const latSeg = seg(['MINIMALE', 'NORMALE', 'STABLE', 'TRÈS STABLE'], Math.max(0, LV.indexOf(cur)), (v) => {
-        TB.latency.set(LV[v]); TB.save(); CTRL.saveUI(); if (UI.tampon) UI.tampon();   // [TAMPON] appliqué tout de suite sur iPad
+        TB.latency.set(LV[v]); TB.save(); CTRL.saveUI(); if (UI.tampon) UI.tampon();   // [TAMPON] préférence redemandée à iOS, sans couper la session
         if (TB.ctx) pop(latSeg, (p) => { p.append(h('div', { class: 'pop-t' }, 'RELANCER LE MOTEUR AUDIO ?'), h('div', { class: 'pop-v' }, 'Le réglage de latence s’applique au démarrage du son. Le motif et les sons sont gardés.'),
           h('div', { class: 'pop-row' }, pbtn('RELANCER MAINTENANT', () => location.reload()), pbtn('PLUS TARD', UI.closePop))); });
       });
@@ -281,7 +281,7 @@ const REG = (() => {
             if (btT.textContent !== sb) btT.textContent = sb;
             btT.style.color = bt ? '#E8A33C' : '';
           });
-          return line('TAMPON iPAD', tt, btT, h('span', { class: 'rnote' }, 'TAILLE DU TAMPON DEMANDÉE À iOS : NORMALE 9 ms · STABLE 12 ms · TRÈS STABLE 23 ms. iOS (WebKit) impose souvent ses 128 échantillons (2,9 ms) malgré la demande : c’est la valeur OBTENUE qui compte. VIEIL iPAD QUI CRAQUE : TRÈS STABLE, ET ALLÉGEZ (QUALITÉ, 4 PISTES).'));
+          return line('TAMPON iPAD', tt, btT, h('span', { class: 'rnote' }, 'TAILLE DU TAMPON DEMANDÉE À iOS : NORMALE 9 ms · STABLE 12 ms · TRÈS STABLE 23 ms. iOS (WebKit) impose souvent ses 128 échantillons (2,9 ms) malgré la demande : c’est la valeur OBTENUE qui compte, et l’app ne coupe jamais la session pour l’imposer. VIEIL iPAD QUI CRAQUE : ALLÉGEZ (QUALITÉ, 4 PISTES).'));
         })()] : []),
         // [4 PISTES] seules les pistes allumées tournent (iPad les plus faibles) ; chaque piste garde son moteur au choix
         (() => { const A = TB.pistes.actives, n = A.filter(Boolean).length, box = h('div', { class: 'rl' });
@@ -322,7 +322,7 @@ const REG = (() => {
               h('div', { class: 'pop-row' }, pbtn('RELANCER MAINTENANT', () => location.reload()), pbtn('PLUS TARD', UI.closePop))); }); });
           return line('MODULE DJ', djSeg, h('span', { class: 'rnote' }, (TB.dj.on ? 'ALLUMÉ' : 'COUPÉ') + ' · NON = TAMBOUR SEUL : NI PLATINES, NI EFFETS DJ, NI VINYLE, NI MIXFADER, SESSION iOS NON TOUCHÉE · POUR TESTER LA STABILITÉ')); })(),
         line('CHARGE', ld),
-        h('p', { class: 'rpara' }, 'STABLE (réglage par défaut) laisse au moteur un tampon assez grand pour ne pas craquer quand on touche l’écran. TRÈS STABLE double encore cette marge, pour les iPad les plus anciens. Sur iPad, iOS 15 (WebKit) impose souvent ses 128 échantillons (2,9 ms) malgré la demande : lisez la ligne TAMPON iPAD (OBTENU) ; le réglage ne change alors que le navigateur, utile sur PC. NORMALE et MINIMALE réduisent le délai entre le geste et le son, au risque de craquements. Les compresseurs, le limiteur, les effets de piste et les effets de jeu de TAMBOUR·5 n’anticipent pas : ils n’ajoutent aucun retard. Le chiffre total additionne deux parts : celle de TAMBOUR·5 (le tampon audio, affiché ci-dessus) et celle du système, que le navigateur ne mesure qu’une fois le son lancé. Sous Windows, Chrome passe par le mixeur du système (souvent 10 à 20 ms) ; sur Mac la sortie intégrée ou une interface USB descendent plus bas ; un casque Bluetooth ajoute 100 à 250 ms.'),
+        h('p', { class: 'rpara' }, 'STABLE (réglage par défaut) laisse au moteur un tampon assez grand pour ne pas craquer quand on touche l’écran. TRÈS STABLE double encore cette marge, pour les iPad les plus anciens. Sur iPad, iOS/WebKit impose souvent ses 128 échantillons (2,9 ms) malgré la demande : lisez la ligne TAMPON iPAD (OBTENU) ; le réglage ne change alors que le navigateur, utile sur PC. NORMALE et MINIMALE réduisent le délai entre le geste et le son, au risque de craquements. Les compresseurs, le limiteur, les effets de piste et les effets de jeu de TAMBOUR·5 n’anticipent pas : ils n’ajoutent aucun retard. Le chiffre total additionne deux parts : celle de TAMBOUR·5 (le tampon audio, affiché ci-dessus) et celle du système, que le navigateur ne mesure qu’une fois le son lancé. Sous Windows, Chrome passe par le mixeur du système (souvent 10 à 20 ms) ; sur Mac la sortie intégrée ou une interface USB descendent plus bas ; un casque Bluetooth ajoute 100 à 250 ms.'),
         line('VOLUME GÉNÉRAL', slider('fx:mst.vol')),
         line('DRIVE MASTER', slider('fx:mst.drive')),
         line('COMPRESSEUR', slider('fx:mst.thr', 150), slider('fx:mst.amt', 150)),

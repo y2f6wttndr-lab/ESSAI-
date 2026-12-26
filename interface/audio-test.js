@@ -40,9 +40,9 @@ const AUDIOTEST = (() => {
       etat.textContent = 'APPLICATION…';
       try {
         if (UI.tampon) await UI.tampon(true);
-        etat.textContent = 'APPLIQUÉ · REDÉMARREZ POUR LA FRÉQUENCE';
-        if (cfg.sr) toast('FRÉQUENCE : REDÉMARREZ L’APP POUR LA CHANGER');
-        else toast('TAMPON APPLIQUÉ');
+        etat.textContent = 'DEMANDÉ · REDÉMARREZ POUR APPLIQUER';
+        if (cfg.sr) toast('FRÉQUENCE ET TAMPON : REDÉMARREZ L’APP POUR LES APPLIQUER');
+        else toast('TAMPON DEMANDÉ · REDÉMARREZ L’APP POUR L’APPLIQUER');
       } catch (e) { etat.textContent = 'ÉCHEC : ' + (e.message || e); }
     };
     const mesure = async () => {
@@ -68,7 +68,7 @@ const AUDIOTEST = (() => {
         qualite: typeof TB !== 'undefined' && TB.qualite ? TB.qualite.idx() : null,
         pistes: typeof TB !== 'undefined' && TB.pistes ? TB.pistes.actives : null,
         appareil: appareil || navigator.userAgent, ecran: screen.width + '×' + screen.height,
-        tamponVu: (() => { try { return STORE.lireTexte('tambour5.tampon.vu'); } catch (e) { return null; } })()
+        tamponVu: UI.tamponInfo && UI.tamponInfo.obtenu != null ? UI.tamponInfo.obtenu : null
       };
       const ok = await copier(JSON.stringify(R, null, 2)); toast(ok ? 'RAPPORT COPIÉ' : 'COPIE IMPOSSIBLE');
     };
@@ -77,7 +77,7 @@ const AUDIOTEST = (() => {
       if (detail.textContent !== s) detail.textContent = s;
     });
     return [
-      K.line('TAMPON TEST', framesSeg, K.btn('APPLIQUER', appliquer), etat, h('span', { class: 'rnote' }, 'AUTO = RÉGLAGE ACTUEL. UNE TAILLE EN ÉCHANTILLONS EST DEMANDÉE À iOS ; LA VALEUR OBTENUE EST CELLE QUI COMPTE.')),
+      K.line('TAMPON TEST', framesSeg, K.btn('APPLIQUER', appliquer), etat, h('span', { class: 'rnote' }, 'AUTO = RÉGLAGE ACTUEL. UNE TAILLE EN ÉCHANTILLONS EST DEMANDÉE À iOS ; LA VALEUR OBTENUE EST CELLE QUI COMPTE. LA PRÉFÉRENCE S’APPLIQUE AU PROCHAIN DÉMARRAGE DU SON.')),
       K.line('FRÉQUENCE TEST', srSeg, K.btn('APPLIQUER', appliquer), K.btn('REDÉMARRER', () => { try { TB.save(); } catch (e) { /* rien */ } location.reload(); }), h('span', { class: 'rnote' }, 'LA FRÉQUENCE SE CHOISIT AU DÉMARRAGE DU CONTEXTE : APPLIQUER PUIS REDÉMARRER. AUTO = 48 000 HZ (OU 24 000 EN QUALITÉ BASSE).')),
       K.line('MESURE', K.btn('TEST 10 S', mesure), K.btn('COPIER LE RAPPORT', rapport), K.btn('PAGE AUTONOME', () => { location.href = 'audiotester.html'; }), detail),
       h('span', { class: 'rnote' }, 'LE TEST MESURE LE TAMPON RÉEL, LA FRÉQUENCE, LES NOTES EN RETARD ET LES TROUS. IL N’EST PAS UN TEST DE SON : LE DESIGN ET LES RÉGLAGES NORMAUX NE CHANGENT PAS.')

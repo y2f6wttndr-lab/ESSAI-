@@ -540,18 +540,11 @@ const UI = (() => {
     try {
       // [NIVEAU] la mesure de l'iPad se fait hors ligne, sans son, avant le moteur : on ne la coupe pas au milieu
       if (typeof MODULES !== 'undefined' && MODULES.attendre) { CINE.etat('MESURE DE L’iPAD…'); await MODULES.attendre(); CINE.etat('CHARGEMENT…'); }
-      // [CACHE] tampon réellement accordé la fois précédente : s'il était trop court, on démarre directement allégé.
-      // La qualité est relue par le moteur au moment de TB.init() (04-audio.js) : aucun rechargement n'est nécessaire.
-      try {
-        const vu = parseFloat(STORE.lireTexte('tambour5.tampon.vu'));
-        const ms0 = TAMPON_MS[TB.latency.get()] || 0;
-        if (ms0 >= TAMPON_MIN_MS && vu >= 0 && vu < TAMPON_MIN_MS && TB.qualite.idx() !== 0) {
-          TB.qualite.set(0);
-          if (typeof DEV !== 'undefined') DEV.note('son', 'tampon vu ' + vu.toFixed(1) + ' ms : démarrage en qualité BASSE (24 kHz)');
-        }
-      } catch (e) { /* rien */ }
-      // [TAMPON] la préférence se pose SESSION INACTIVE, avant toute activation (QA1631). WebKit l'écrase de toute façon
-      // à l'ouverture du contexte (128 échantillons) : c'est la demande FORCÉE d'après qui emporte la décision.
+      // [PLANTAGE] Ne jamais déduire une baisse de qualité du tampon accordé : sur iPadOS récent, WebKit reste à
+      // 128 échantillons (2,9 ms) malgré la préférence. La qualité est un choix explicite de l’utilisateur ; le
+      // régulateur de charge s’occupe des appareils trop justes.
+      // [TAMPON] On pose seulement une préférence de taille avant l’ouverture du contexte ; iOS/WebKit restent
+      // maîtres de la taille réelle. Aucune désactivation de session n’est demandée au natif (voir applyBuffer).
       CINE.etat('RÉGLAGE DU TAMPON…');
       await tampon();
       // [SESSION] toujours « playback » avant de créer le contexte, même module DJ coupé : le WebView iOS pose
@@ -577,13 +570,9 @@ const UI = (() => {
       CINE.erreur('ERREUR AUDIO : ' + e.message + (aide ? '\n' + aide : ''));
       return;
     }
-    // [TAMPON] WebKit pose SA préférence (128 échantillons) à l'ouverture du contexte : on relit le tampon RÉEL et,
-    // s'il n'a pas suivi, on FORCE une reconfiguration de l'E/S (désactivation + réactivation de la session).
-    // Si même forcé il reste sous TAMPON_MIN_MS, le moteur repart en 24 kHz (qualité BASSE) au prochain lancement.
-    tampon().then((r) => {
-      let ms = 0; try { ms = TAMPON_MS[TB.latency.get()] || 0; } catch (e) { /* rien */ }
-      if (ms && r && r.tamponMs != null && r.tamponMs < ms * 0.95) setTimeout(() => tampon(true, true), 1500);
-    });
+    // [TAMPON] WebKit pose SA préférence (128 échantillons) à l'ouverture du contexte : on relit ensuite la valeur
+    // réelle, purement pour l'afficher au journal. Ne jamais « forcer » en désactivant la session : cela coupe l'unité
+    // d'E/S de WebKit et peut faire planter l'app (assertion WebKit), sans obtenir la taille demandée sur iPadOS récent.
     setTimeout(() => tampon(), 1500);
     TB.ctx.addEventListener('statechange', () => { if (TB.ctx.state === 'running' && !coupe('etatMoteur', 'réglages audio à la reprise du moteur')) { setTimeout(tampon, 400); try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !coupe('retourVisible', 'réglages audio au retour')) setTimeout(() => { try { if (TB.sessionLecture) TB.sessionLecture(); } catch (e) { /* rien */ } if (!TB.ctx || TB.ctx.state !== 'running') tampon(); sessFix(); }, 600); });
@@ -631,17 +620,14 @@ const UI = (() => {
     return c;
   }
   // [TAMPON] le tampon de sortie d'iOS suit RÉGLAGES › AUDIO › LATENCE. Le moteur web d'iOS 15 impose sinon 128 échantillons
-  // (2,9 ms) : trop court pour un vieil iPad, le son décroche en rafale et sonne saturé. Le module natif fait la demande à iOS.
-  // « force » : iOS n'applique la préférence qu'à une reconfiguration de l'E/S : le natif désactive puis réactive la session.
-  // « repli » : si même forcé le tampon reste sous TAMPON_MIN_MS, qualité BASSE (24 kHz) au prochain lancement, une seule fois.
-  // [CRAQUEMENTS] tailles revues : TRÈS STABLE = 23 ms pile (le natif plafonne toute demande à 100 ms ; 25 ms gaspillaient
-  // 2 ms de latence sans marge de sécurité). NORMALE visait 6 ms, sous le seuil de repli (8 ms) : dès qu'iOS accordait la
-  // demande, tout était pourtant déclaré refusé et basculait la session suivante en qualité BASSE — d'où le son médiocre et
-  // des craquements crus par erreur. 9 ms laisse une marge réelle au-dessus du seuil.
-  const TAMPON_MS = { min: 0, normale: 9, stable: 12, large: 23 }, TAMPON_MIN_MS = 8;
+  // (2,9 ms) : trop court pour un vieil iPad, le son décroche en rafale et sonne saturé. Le module natif DEMANDE la préférence
+  // à iOS ; il ne désactive JAMAIS la session active de WebKit (setActive(false) : assertion WebKit, coupure, plantage).
+  // La valeur accordée est celle que iOS décide : on l'affiche, sans forcer et sans changer la qualité tout seul.
+  // [CRAQUEMENTS] tailles revues : TRÈS STABLE = 23 ms, STABLE = 12 ms, NORMALE = 9 ms.
+  const TAMPON_MS = { min: 0, normale: 9, stable: 12, large: 23 };
   U.tamponInfo = null;
   let tamponEnCours = null;
-  function tampon(force, repli) {
+  function tampon(force) {
     const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
     if (!NP || !NP.audioBuffer) return Promise.resolve(null);
     if (!force && tamponEnCours) return tamponEnCours;
@@ -653,21 +639,7 @@ const UI = (() => {
     const pr = NP.audioBuffer({ ms, frames, sampleRate: sr, force: !!force }).then((r) => {
       U.tamponInfo = { demande: ms, frames: frames || null, obtenu: r && r.tamponMs, obtenuFrames: r && r.frames, frequence: r && r.frequence, frequenceDemandee: sr || null, latenceSortieMs: r && r.latenceSortieMs, bluetooth: !!(r && r.bluetooth) };
       avertirSortie();
-      if (typeof DEV !== 'undefined') DEV.note('son', 'tampon demandé ' + (frames && sr ? frames + ' éch. @ ' + sr + ' Hz' : (ms || 'par iOS') + (ms ? ' ms' : '')) + (force ? ' · FORCÉ' : '') + ' · obtenu ' + (r && r.tamponMs != null ? r.tamponMs.toFixed(1) + ' ms' : '?') + (r && r.frequence != null ? ' @ ' + Math.round(r.frequence) + ' Hz' : ''));
-      // [CACHE] le tampon réellement accordé est gardé pour le prochain démarrage : le décider avant TB.init()
-      // évite tout rechargement (voir la lecture du cache dans start()).
-      if (TB.ctx && TB.ctx.state === 'running' && r && r.tamponMs != null) {
-        try { STORE.ecrireTexte('tambour5.tampon.vu', String(r.tamponMs)); } catch (e) { /* rien */ }
-      }
-      // [REPLI] iOS n'a pas accordé un tampon tenable même forcé : qualité BASSE (24 kHz) pour le PROCHAIN démarrage.
-      // Pas de rechargement : la session en cours reste telle quelle, le moteur relira la qualité au prochain TB.init().
-      if (repli && force && ms >= TAMPON_MIN_MS && r && r.tamponMs != null && r.tamponMs < TAMPON_MIN_MS) {
-        try {
-          TB.qualite.set(0);
-          if (typeof DEV !== 'undefined') DEV.note('son', 'tampon refusé par iOS : prochain démarrage en qualité BASSE (24 kHz)');
-          if (!U.tamponAverti) { U.tamponAverti = 1; toast('TAMPON REFUSÉ PAR iOS : RELANCEZ L’APP, ELLE DÉMARRERA ALLÉGÉE (24 KHZ)'); }
-        } catch (e) { /* rien */ }
-      }
+      if (typeof DEV !== 'undefined') DEV.note('son', 'tampon demandé ' + (frames && sr ? frames + ' éch. @ ' + sr + ' Hz' : (ms || 'par iOS') + (ms ? ' ms' : '')) + (force ? ' · RÉAPPLIQUÉ' : '') + ' · obtenu ' + (r && r.tamponMs != null ? r.tamponMs.toFixed(1) + ' ms' : '?') + (r && r.frequence != null ? ' @ ' + Math.round(r.frequence) + ' Hz' : ''));
       return r;
     }).catch(() => null);
     if (!force) { tamponEnCours = pr; pr.then(() => { if (tamponEnCours === pr) tamponEnCours = null; }); }

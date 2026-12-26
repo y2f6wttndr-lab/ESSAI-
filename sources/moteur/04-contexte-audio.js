@@ -108,9 +108,9 @@ async function sessionLecture(){
  try{return await sessionEnCours;}finally{sessionEnCours=null;}
 }
 async function init(){if(LIVE)return TB;
- // [CACHE] la qualité se relit ICI (et plus seulement au chargement du moteur) : un repli posé juste avant le démarrage
- // (tampon refusé la fois précédente, lu dans le cache par l'interface) s'applique à cette session, sans recharger la page.
- // Les rendus hors ligne (render) n'appellent pas init() : ils gardent la valeur du chargement, comme avant.
+ // [QUALITÉ] la qualité se relit ICI (et plus seulement au chargement du moteur) : un choix enregistré juste avant le
+ // démarrage s'applique à cette session, sans recharger la page. Les rendus hors ligne (render) n'appellent pas init() :
+ // ils gardent la valeur du chargement, comme avant.
  QUAL=qualPref();ECO=QUAL===0;MOY=QUAL===1;
  await sessionLecture();
  const AC=window.AudioContext||window.webkitAudioContext;let c;const lh=latPref();let tsr=0;try{const t=JSON.parse(STORE.lireTexte('tambour5.audio.test')||'{}');tsr=t.sr|0;}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04-contexte-audio', e); }const co=ECO?{latencyHint:'playback',sampleRate:24000}:{latencyHint:LATH[lh]};if(tsr)co.sampleRate=tsr;try{c=new AC(co);}catch(e){try{const co2=Object.assign({},co);delete co2.sampleRate;c=new AC(co2);}catch(e2){c=new AC();}}

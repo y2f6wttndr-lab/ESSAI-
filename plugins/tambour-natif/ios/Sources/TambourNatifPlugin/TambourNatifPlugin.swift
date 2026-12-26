@@ -219,6 +219,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     // Le moteur web d'iOS 15 demande 128 échantillons (2,9 ms) quoi que dise la page : trop court pour un vieil iPad, le son
     // décroche des dizaines de fois par seconde (on l'entend comme de la saturation). On redemande le tampon voulu, et on le
     // redemande après chaque reprise (interruption, changement de sortie, fin du vinyle), car WebKit remet le sien en repartant.
+    // [PLANTAGE] On ne désactive JAMAIS la session pour imposer cette préférence : WebKit possède l'unité d'E/S tant que le
+    // contexte Web Audio tourne (voir applyBuffer).
     @objc func audioBuffer(_ call: CAPPluginCall) {
         let ms = call.getDouble("ms") ?? 0
         let force = call.getBool("force") ?? false
@@ -278,11 +280,13 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // Sans « force » : demande simple, utile juste avant ou autour d'une reconfiguration naturelle de l'E/S (branchement,
-    // reprise, fin du vinyle). Avec « force » : iOS n'applique la préférence qu'à une (ré)configuration de l'E/S ; tant que
-    // l'unité de WebKit tourne sur le haut-parleur intégré, la demande reste lettre morte (WebKit a posé la sienne à
-    // l'ouverture du contexte : 128 échantillons). On désactive puis réactive la session : l'E/S repart et prend la dernière
-    // préférence posée (ordre d'Apple, QA1631 : préférence posée session inactive, puis activation, puis VÉRIFIER la valeur).
+    // Demande la préférence de tampon à iOS, sans jamais désactiver la session audio.
+    // [PLANTAGE · WKWebView] WebKit possède la session et son unité d'E/S pendant que le contexte Web Audio tourne.
+    // Un setActive(false) depuis le module natif coupe cette unité sous ses pieds : WebKit peut alors lever une assertion
+    // (RBSServiceErrorDomain Code=1), perdre le son ou faire fermer l'app, surtout après un passage en arrière-plan.
+    // On se contente donc de setPreferredIOBufferDuration (meilleur effort). « force » réapplique la préférence même si la
+    // valeur courante est déjà dans la tolérance, mais ne touche jamais à l'état actif de la session. La valeur rendue à la
+    // page reste la valeur RÉELLEMENT accordée par iOS (ioBufferDuration) ; WebKit peut décider de la garder à 128 échantillons.
     private func applyBuffer(force: Bool = false) {
         let av = AVAudioSession.sharedInstance()
         // [DVS · TAMPON] pendant le vinyle, le tampon est CELUI DU VINYLE (5 / 10 / 20 ms, défaut 10), et on ne coupe
@@ -301,12 +305,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         if !force {
             let got = av.ioBufferDuration
             if got > wantedBuffer * 0.9 && got < wantedBuffer * 1.1 { return }   // déjà accordé : ne pas relancer WebKit
-            try? av.setPreferredIOBufferDuration(wantedBuffer)
-            return
         }
-        try? av.setActive(false)
         try? av.setPreferredIOBufferDuration(wantedBuffer)
-        try? av.setActive(true)
     }
 
     @objc private func audioInterrupted(_ n: Notification) {
