@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAMBOUR · MIXEUR CONSOLE — EQ et filtre corrigés</title>
+<style>
+  :root { color-scheme: dark; --fond: #0d0b08; --panneau: #16120e; --trait: rgba(255, 196, 92, .22); --ambre: #ffc45c; --texte: #f1d9b3; --doux: #b7a68d; --vert: #7fe2a8; --rouge: #ff8a72; --bleu: #8ccaf0; }
+  * { box-sizing: border-box; }
+  html { background: var(--fond); }
+  body { margin: 0; padding: 28px 20px 54px; background: radial-gradient(1100px 500px at 50% -80px, #261b0d 0%, transparent 65%), var(--fond); color: var(--texte); font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.5; }
+  main { max-width: 1120px; margin: 0 auto; }
+  .eyebrow { color: var(--ambre); font: 700 12px/1.3 Consolas, "Courier New", monospace; letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin: 10px 0 8px; font-size: clamp(28px, 4.4vw, 46px); line-height: 1.05; letter-spacing: -.02em; color: #ffe5b6; }
+  .chapo { max-width: 870px; margin: 0; color: var(--doux); font-size: 16px; }
+  .chapo b { color: var(--texte); font-weight: 600; }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 26px 0 18px; }
+  .panel { background: linear-gradient(180deg, #19140f, #100d09); border: 1px solid rgba(255, 196, 92, .18); border-radius: 14px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .34), inset 0 1px rgba(255, 255, 255, .03); }
+  .panel.bug { border-color: rgba(255, 120, 96, .24); }
+  .panel.good { border-color: rgba(127, 226, 168, .24); }
+  .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font: 700 10px Consolas, monospace; letter-spacing: .12em; }
+  .bug .badge { background: rgba(255, 115, 90, .12); color: var(--rouge); border: 1px solid rgba(255, 115, 90, .25); }
+  .good .badge { background: rgba(127, 226, 168, .1); color: var(--vert); border: 1px solid rgba(127, 226, 168, .25); }
+  h2 { margin: 10px 0 4px; font-size: 19px; font-weight: 650; }
+  .sous { margin: 0 0 14px; color: var(--doux); font-size: 13px; min-height: 40px; }
+  .knobs { display: flex; gap: 26px; justify-content: center; padding: 8px 0 14px; flex-wrap: wrap; }
+  .kbloc { width: 150px; text-align: center; user-select: none; -webkit-user-select: none; }
+  .ksvg { display: block; width: 132px; height: 132px; margin: 0 auto; overflow: visible; }
+  .ksvg circle { fill: none; stroke: rgba(255, 196, 92, .22); stroke-width: 3; }
+  .ksvg .arc { fill: none; stroke: var(--ambre); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255, 160, 40, .55)); }
+  .ksvg .tick { fill: none; stroke: var(--ambre); stroke-width: 2.5; stroke-linecap: round; }
+  .kname { display: block; min-height: 30px; color: var(--doux); font: 700 10px/1.3 Consolas, monospace; letter-spacing: .08em; }
+  .kval { display: block; margin-top: 4px; color: var(--ambre); font: 700 13px/1.3 Consolas, monospace; letter-spacing: .04em; }
+  .good .kbloc.eq { touch-action: none; cursor: ns-resize; }
+  .good .kbloc.hp { touch-action: none; cursor: ns-resize; }
+  .range { display: block; width: 142px; margin: 10px auto 0; accent-color: var(--ambre); }
+  .range:focus-visible { outline: 2px solid var(--bleu); outline-offset: 3px; }
+  .liste { list-style: none; margin: 4px 0 0; padding: 0; color: var(--doux); font-size: 13px; }
+  .liste li { position: relative; padding: 5px 0 5px 18px; }
+  .liste li::before { content: "•"; position: absolute; left: 2px; color: var(--ambre); }
+  .bug .liste li::before { color: var(--rouge); }
+  .good .liste li::before { color: var(--vert); }
+  .centre { margin: 4px 0 0; padding: 11px 13px; border: 1px dashed rgba(255, 196, 92, .25); border-radius: 8px; background: rgba(0, 0, 0, .2); font: 12px/1.55 Consolas, monospace; color: var(--texte); }
+  .centre b { color: var(--vert); }
+  .centre.actif b { color: var(--ambre); }
+  .audit { margin-top: 18px; background: rgba(0, 0, 0, .24); border: 1px solid var(--trait); border-radius: 12px; padding: 18px 20px; }
+  .audit h2 { margin-top: 0; }
+  .audit p { margin: 0 0 12px; color: var(--doux); font-size: 13px; max-width: 880px; }
+  table { width: 100%; border-collapse: collapse; font: 12px/1.45 Consolas, monospace; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid rgba(255, 196, 92, .1); }
+  th { color: var(--ambre); font-weight: 700; letter-spacing: .05em; }
+  td.n { color: var(--texte); white-space: nowrap; }
+  .nb { color: var(--doux); }
+  .code { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .code pre { margin: 0; padding: 14px 15px; overflow: auto; border-radius: 9px; background: #090705; border: 1px solid var(--trait); color: #d7c6ad; font: 12px/1.6 Consolas, monospace; white-space: pre; }
+  .code .titre { font: 700 10px Consolas, monospace; letter-spacing: .1em; color: var(--doux); margin: 0 0 5px; }
+  .code em { color: var(--ambre); font-style: normal; }
+  footer { margin-top: 20px; color: var(--doux); font-size: 12px; }
+  a { color: var(--ambre); }
+  @media (max-width: 800px) { .compare, .code { grid-template-columns: 1fr; } .sous { min-height: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">TAMBOUR · EFFETS › MOTEUR › MIXEUR CONSOLE</div>
+  <h1>Le neutre au milieu : bas à gauche, aigu à droite.</h1>
+  <p class="chapo">Sur la page <b>EFFETS › MOTEUR › MIXEUR CONSOLE</b>, l’<b>EQ BASS / AIGU</b> et le <b>FILTRE</b> sont tous deux centrés et en miroir. Le filtre a exactement la réponse du <b>FILTER STRAWBERRY</b> : <b>0,5 = NEUTRE</b>, à gauche un <b>passe-bas</b> (le grave reste), à droite un <b>passe-haut</b> (l’aigu reste). L’EQ est désormais un <b>tilt passif</b> : il ne baisse que la bande opposée, donc <b>aucun boost de niveau</b> en allant vers le bas ou vers le haut.</p>
+
+  <section class="compare" aria-label="Comparaison avant / après">
+    <article class="panel bug">
+      <span class="badge">AVANT · LE DÉFAUT</span>
+      <h2>Ce que tu voyais</h2>
+      <p class="sous">Les deux potentiomètres au centre. L’arc de l’EQ est rempli à moitié, et le filtre à deux états est déjà passé en passe-haut.</p>
+      <div class="knobs">
+        <div class="kbloc">
+          <svg class="ksvg" id="b-eq" viewBox="0 0 46 46" aria-label="Avant : EQ au centre, arc rempli à moitié"><circle cx="23" cy="23" r="17"/><path class="arc"/><path class="tick"/></svg>
+          <span class="kname">MIXEUR · BASS / AIGU</span>
+          <span class="kval">NEUTRE</span>
+        </div>
+        <div class="kbloc">
+          <svg class="ksvg" id="b-hp" viewBox="0 0 46 46" aria-label="Avant : filtre au centre, passe-haut actif"><circle cx="23" cy="23" r="17"/><path class="arc"/><path class="tick"/></svg>
+          <span class="kname">MIXEUR · FILTRE BYPASS</span>
+          <span class="kval">HP 150 Hz</span>
+        </div>
+      </div>
+      <ul class="liste">
+        <li>EQ : l’arc va de 0 à la position, même quand la valeur est neutre (0,5).</li>
+        <li>FILTRE : l’ancien choix à deux états (BYPASS / HP 150 Hz) basculait dès le centre, sans progression.</li>
+        <li>Les deux affichent donc un réglage « à moitié » alors que le texte dit neutre.</li>
+      </ul>
+    </article>
+
+    <article class="panel good">
+      <span class="badge">APRÈS · CORRIGÉ</span>
+      <h2>Le réglage corrigé</h2>
+      <p class="sous">Glisse un potentiomètre (ou utilise le curseur). Au centre : NEUTRE des deux côtés ; à gauche du filtre : bas ; à droite : aigu.</p>
+      <div class="knobs">
+        <div class="kbloc eq" id="a-eq-wrap" title="Glisser pour régler — double-clic : retour au centre">
+          <svg class="ksvg" id="a-eq" viewBox="0 0 46 46" role="slider" aria-label="EQ BASS / AIGU après correction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0"><circle cx="23" cy="23" r="17"/><path class="arc"/><path class="tick"/></svg>
+          <span class="kname">MIXEUR · BASS / AIGU</span>
+          <span class="kval" id="a-eq-val">NEUTRE</span>
+          <input class="range" id="a-eq-range" type="range" min="0" max="1" step="0.001" value="0.5" aria-label="Position de l’EQ BASS / AIGU">
+        </div>
+        <div class="kbloc hp" id="a-hp-wrap" title="Glisser pour régler — double-clic : neutre au centre">
+          <svg class="ksvg" id="a-hp" viewBox="0 0 46 46" role="slider" aria-label="Filtre : passe-bas à gauche, neutre au centre, passe-haut à droite" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0"><circle cx="23" cy="23" r="17"/><path class="arc"/><path class="tick"/></svg>
+          <span class="kname">MIXEUR · FILTRE</span>
+          <span class="kval" id="a-hp-val">NEUTRE</span>
+          <input class="range" id="a-hp-range" type="range" min="0" max="1" step="0.001" value="0.5" aria-label="Position du filtre : passe-bas à gauche, neutre au centre, passe-haut à droite">
+        </div>
+      </div>
+      <p class="centre" id="centre"><b>AU CENTRE (0,5) :</b> EQ NEUTRE · FILTRE NEUTRE · le son reste le son sec.</p>
+      <ul class="liste">
+        <li>EQ : l’arc part du centre et grandit à gauche (BASS) ou à droite (AIGU).</li>
+        <li>EQ passif : vers BASS on baisse seulement l’aigu ; vers AIGU on baisse seulement le grave. Aucune bande n’est amplifiée, le niveau ne dépasse jamais celui du neutre.</li>
+        <li>FILTRE : à gauche passe-bas 20 kHz → 400 Hz (le grave reste) ; au centre NEUTRE ; à droite passe-haut 30 Hz → 18 kHz (l’aigu reste).</li>
+        <li>Même zone morte (±0,04), même pente 24 dB/oct, même Q 0,6 → 3,0 et même mélange que le FILTER STRAWBERRY.</li>
+      </ul>
+    </article>
+  </section>
+
+  <section class="audit">
+    <h2>Mesures du vrai processeur tb-mix</h2>
+    <p>Test Node sur le code DSP chargé dans un contexte VM (seconde moitié d’un sinus à 48 kHz, sans le moteur d’interface). Au centre, le tilt ne traite rien du tout et le filtre est dans sa zone morte : sortie identique à l’entrée. L’EQ ne fait que baisser la bande opposée : le grave n’est jamais relevé quand on va vers BASS, l’aigu n’est jamais relevé quand on va vers AIGU. À gauche le filtre est un passe-bas, à droite un passe-haut, avec la loi exacte du FILTER STRAWBERRY (zone morte ±0,04 ; 30·600^x ; Q 0,6 puis 0,9 → 3,0).</p>
+    <table>
+      <thead><tr><th>Réglage</th><th>Mesure</th><th>Conséquence</th></tr></thead>
+      <tbody>
+        <tr><td class="n">tone = 0,5 · flt = 0,5</td><td class="n">écart sortie − entrée = 0,000000</td><td class="nb">strictement neutre, toutes fréquences</td></tr>
+        <tr><td class="n">tone = 0 (BASS +)</td><td class="n">0,0 dB à 60 Hz · −11,9 dB à 10 kHz</td><td class="nb">grave inchangé, aigu baissé — aucun boost</td></tr>
+        <tr><td class="n">tone = 1 (AIGU +)</td><td class="n">−11,9 dB à 60 Hz · 0,0 dB à 10 kHz</td><td class="nb">grave baissé, aigu inchangé — aucun boost</td></tr>
+        <tr><td class="n">tone = 0,25</td><td class="n">aigu −6,3 dB à 10 kHz · arc centre → gauche</td><td class="nb">progressif, sans boost</td></tr>
+        <tr><td class="n">tone = 0,75</td><td class="n">grave −6,3 dB à 60 Hz · arc centre → droite</td><td class="nb">progressif, sans boost</td></tr>
+        <tr><td class="n">niveau global (mix 60/440/5k/10k)</td><td class="n">0 dB au centre · −2,67 dB à tone 0 · −1,43 dB à tone 1</td><td class="nb">le niveau ne monte jamais au-dessus du neutre</td></tr>
+        <tr><td class="n">flt = 0 (tout à gauche)</td><td class="n">PB 400 Hz · 150 Hz +0,7 dB · 5 kHz −89 dB</td><td class="nb">passe-bas maximum : le grave reste</td></tr>
+        <tr><td class="n">flt = 0,25 · passe-bas ≈ 3,1 kHz</td><td class="n">60 Hz ≈ 0 dB · 5 kHz −16 dB</td><td class="nb">passe-bas : l’aigu est coupé</td></tr>
+        <tr><td class="n">flt = 0,5 (centre)</td><td class="n">zone morte 0,48–0,52 · écart 0,000000</td><td class="nb">NEUTRE exact</td></tr>
+        <tr><td class="n">flt = 0,75 · passe-haut ≈ 643 Hz</td><td class="n">60 Hz −82 dB · 2 kHz +0,4 dB</td><td class="nb">passe-haut : le grave est coupé</td></tr>
+        <tr><td class="n">flt = 1 (tout à droite)</td><td class="n">PH 18 kHz · 2 kHz −101 dB · 18 kHz +5,1 dB</td><td class="nb">passe-haut maximum : l’aigu reste</td></tr>
+      </tbody>
+    </table>
+    <p class="nb">Contrôle croisé avec le vrai TBPfx (FILTER STRAWBERRY) : écart &lt; 0,1 dB aux positions 0 / 0,25 / 0,5 / 0,75 / 1 et à 60 Hz, 735 Hz et 5 kHz.</p>
+  </section>
+
+  <section class="code" aria-label="Modifications du code">
+    <div>
+      <p class="titre">AVANT — UI · ui-effets.js</p>
+      <pre>// l’arc partait toujours de zéro
+arc.setAttribute('d', arcPath(0, x));</pre>
+    </div>
+    <div>
+      <p class="titre">APRÈS — UI · ui-effets.js</p>
+      <pre>const bip = !!(m &amp;&amp; (m.bip || (m.min &lt; 0 &amp;&amp; m.max &gt; 0)));
+<em>arc.setAttribute('d', arcPath(bip ? 0.5 : 0, x));</em></pre>
+    </div>
+    <div>
+      <p class="titre">APRÈS — UI · ui-reseau.js</p>
+      <pre>// EQ et FILTRE : bipolaires, neutre au centre (0,5)
+{ min: 0, max: 1, def: 0.5, <em>bip: true</em>, … }
+// EQ passif : g &gt; 0 → low shelf −g ; g &lt; 0 → high shelf g (aucune bande amplifiée)
+// FILTRE : d = (v − 0,5)·2 ; zone morte |d| &lt; 0,04
+//   d &lt; 0 → PB  20000·(400/20000)^m
+//   d &gt; 0 → PH  30·600^m
+get =&gt; m.flt   ·   set =&gt; flt = v</pre>
+    </div>
+    <div>
+      <p class="titre">FICHIERS</p>
+      <pre>interface/ui-effets.js · ui-reseau.js
+sources/worklet/12-mixeur.js
+sources/moteur/02-reglages-par-defaut.js
+sources/moteur/04-contexte-audio.js
+sources/moteur-audio/14a-traitements-mixeur.js
+outils/tester-mixeur.js  (24 suites)</pre>
+    </div>
+  </section>
+
+  <footer>Démonstration autonome, sans dépendance. Dans l’application : <a href="tambour-batterie.html">tambour-batterie.html</a> → onglet <b>EFFETS</b> → <b>MOTEUR</b> → <b>MIXEUR CONSOLE</b>. Le son n’est pas simulé ici : cette page montre les arcs et les valeurs exactement comme l’interface corrigée.</footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var D = Math.PI / 180;
+  function arcPath(a, b, r, c) {
+    r = r || 17; c = c || 23;
+    if (Math.abs(b - a) < 0.002) return '';
+    var s = (-135 + 270 * Math.min(a, b)) * D, e = (-135 + 270 * Math.max(a, b)) * D;
+    var L = e - s > Math.PI ? 1 : 0;
+    var p = function (q) { return (c + r * Math.sin(q)).toFixed(2) + ' ' + (c - r * Math.cos(q)).toFixed(2); };
+    return 'M' + p(s) + ' A' + r + ' ' + r + ' 0 ' + L + ' 1 ' + p(e);
+  }
+  function paint(id, x, centre) {
+    var svg = document.getElementById(id), arc = svg.querySelector('.arc'), tick = svg.querySelector('.tick');
+    arc.setAttribute('d', arcPath(centre ? 0.5 : 0, x));
+    var a = (-135 + 270 * x) * D;
+    tick.setAttribute('d', 'M23 23 L' + (23 + 9 * Math.sin(a)).toFixed(1) + ' ' + (23 - 9 * Math.cos(a)).toFixed(1));
+  }
+  // Les deux cadrans « avant » : arc depuis zéro, et l'ancien filtre à 2 états au centre = HP actif.
+  paint('b-eq', 0.5, false);
+  paint('b-hp', 0.5, false);
+
+  var eq = 0.5, flt = 0.5;
+  var range = document.getElementById('a-eq-range'), eqVal = document.getElementById('a-eq-val');
+  var hpRange = document.getElementById('a-hp-range');
+  var hpVal = document.getElementById('a-hp-val'), hpSvg = document.getElementById('a-hp');
+  var centre = document.getElementById('centre');
+  function gainTone(v) { return 12 * Math.tanh(0.5 * (2 * v - 1)) / Math.tanh(0.5); }
+  function texteTone(v) {
+    var g = gainTone(v);
+    return Math.abs(g) < 0.005 ? 'NEUTRE' : (g > 0 ? 'AIGU +' : 'BASS +') + Math.abs(g).toFixed(1) + ' dB';
+  }
+  function texteFiltre(v) {
+    var d = (v - 0.5) * 2, m = Math.abs(d) < 0.04 ? 0 : (Math.abs(d) - 0.04) / 0.96;
+    if (!m) return 'NEUTRE';
+    var f = d > 0 ? Math.min(18000, 30 * Math.pow(600, m)) : 20000 * Math.pow(400 / 20000, m);
+    return (d > 0 ? 'PH ' : 'PB ') + (f < 1000 ? Math.round(f) + ' Hz' : (f / 1000).toFixed(1) + ' kHz');
+  }
+  function majCentre() {
+    if (Math.abs(eq - 0.5) < 0.0005 && Math.abs(flt - 0.5) < 0.0005) {
+      centre.className = 'centre';
+      centre.innerHTML = '<b>AU CENTRE (0,5) :</b> EQ NEUTRE · FILTRE NEUTRE · le son reste le son sec.';
+    } else {
+      centre.className = 'centre actif';
+      centre.innerHTML = '<b>RÉGLAGE :</b> EQ ' + texteTone(eq) + ' · FILTRE ' + texteFiltre(flt) + '.';
+    }
+  }
+  function majEq() {
+    eq = Math.max(0, Math.min(1, eq));
+    if (Math.abs(eq - 0.5) < 0.0005) eq = 0.5;
+    range.value = String(eq);
+    paint('a-eq', eq, true);
+    eqVal.textContent = texteTone(eq);
+    document.getElementById('a-eq').setAttribute('aria-valuenow', String(Math.round(eq * 100)));
+    document.getElementById('a-eq').setAttribute('aria-valuetext', texteTone(eq));
+    majCentre();
+  }
+  function majFlt() {
+    flt = Math.max(0, Math.min(1, flt));
+    if (Math.abs(flt - 0.5) < 0.0005) flt = 0.5;
+    hpRange.value = String(flt);
+    paint('a-hp', flt, true);   // bipolaire : l’arc part du centre, à gauche (PB) ou à droite (PH)
+    hpVal.textContent = texteFiltre(flt);
+    hpSvg.setAttribute('aria-valuenow', String(Math.round(flt * 100)));
+    hpSvg.setAttribute('aria-valuetext', texteFiltre(flt));
+    majCentre();
+  }
+  range.addEventListener('input', function () { eq = +range.value; majEq(); });
+  hpRange.addEventListener('input', function () { flt = +hpRange.value; majFlt(); });
+
+  // Potentiomètre EQ : glisser verticalement comme dans l’application ; double-clic = centre.
+  var drag = null;
+  var eqWrap = document.getElementById('a-eq-wrap'), eqSvg = document.getElementById('a-eq');
+  eqWrap.addEventListener('pointerdown', function (e) {
+    if (e.button > 0 || (e.target.closest && e.target.closest('input'))) return;
+    drag = { id: e.pointerId, y: e.clientY, v: eq };
+    try { eqWrap.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
+    e.preventDefault();
+  });
+  eqWrap.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    eq = drag.v + (drag.y - e.clientY) / 160; majEq();
+  });
+  function finDrag(e) { if (drag && e.pointerId === drag.id) drag = null; }
+  eqWrap.addEventListener('pointerup', finDrag); eqWrap.addEventListener('pointercancel', finDrag); eqWrap.addEventListener('lostpointercapture', finDrag);
+  eqWrap.addEventListener('dblclick', function () { eq = 0.5; majEq(); });
+  eqSvg.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { eq += 0.01; majEq(); e.preventDefault(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { eq -= 0.01; majEq(); e.preventDefault(); }
+    else if (e.key === 'Home') { eq = 0.5; majEq(); e.preventDefault(); }
+  });
+  // Filtre : même geste vertical ; double-clic = neutre (centre) ; flèches au clavier.
+  var dragHp = null;
+  var hpWrap = document.getElementById('a-hp-wrap');
+  hpWrap.addEventListener('pointerdown', function (e) {
+    if (e.button > 0 || (e.target.closest && e.target.closest('input'))) return;
+    dragHp = { id: e.pointerId, y: e.clientY, v: flt };
+    try { hpWrap.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
+    e.preventDefault();
+  });
+  hpWrap.addEventListener('pointermove', function (e) {
+    if (!dragHp || e.pointerId !== dragHp.id) return;
+    flt = dragHp.v + (dragHp.y - e.clientY) / 160; majFlt();
+  });
+  function finDragHp(e) { if (dragHp && e.pointerId === dragHp.id) dragHp = null; }
+  hpWrap.addEventListener('pointerup', finDragHp); hpWrap.addEventListener('pointercancel', finDragHp); hpWrap.addEventListener('lostpointercapture', finDragHp);
+  hpWrap.addEventListener('dblclick', function () { flt = 0.5; majFlt(); });
+  hpSvg.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { flt += 0.01; majFlt(); e.preventDefault(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { flt -= 0.01; majFlt(); e.preventDefault(); }
+    else if (e.key === 'Home') { flt = 0.5; majFlt(); e.preventDefault(); }
+    else if (e.key === 'End') { flt = 1; majFlt(); e.preventDefault(); }
+  });
+
+  majEq(); majFlt();
+})();
+</script>
+</body>
+</html>

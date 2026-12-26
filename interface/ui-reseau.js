@@ -177,25 +177,33 @@ const NET = (() => {
 })();
 
 // [MIXEUR CONSOLE] cibles distantes du nouvel etage master TAMBOUR.
-// mx:tone = tilt BASS/AIGU (0..1, 0,5 = plat) · mx:hp = filtre passe-haut 150 Hz (0 bypass, 1 actif).
+// mx:tone = tilt BASS/AIGU (0..1, 0,5 = plat) · mx:hp (nom historique) = FILTRE bipolaire : 0,5 = NEUTRE,
+// à gauche = passe-bas (grave), à droite = passe-haut (aigu) — même loi que le FILTER STRAWBERRY.
 // On passe par CTRL.ext pour que le MIDI learn, le SMC et les NRPN réseau utilisent la meme cible.
 if (typeof CTRL !== 'undefined') {
   CTRL.ext('mx', {
     meta(a) {
-      if (a[1] === 'tone') return { type: 'lin', min: 0, max: 1, def: 0.5, lbl: 'MIXEUR · BASS / AIGU',
+      // bip : la valeur neutre est au centre de la course (0,5) ; l’arc des potards part du centre, pas de zéro.
+      if (a[1] === 'tone') return { type: 'lin', min: 0, max: 1, def: 0.5, bip: true, lbl: 'MIXEUR · BASS / AIGU',
         fmt: (v) => { const g = 12 * Math.tanh(0.5 * (2 * v - 1)) / Math.tanh(0.5); return (Math.abs(g) < 0.005 ? 'NEUTRE' : (g > 0 ? 'AIGU +' : 'BASS +') + Math.abs(g).toFixed(1) + ' dB'); } };
-      if (a[1] === 'hp') return { type: 'enum', opts: ['BYPASS', 'HP 150 Hz'], lbl: 'MIXEUR · FILTRE BYPASS' };
+      // FILTRE : bipolaire comme le FILTER STRAWBERRY. Centre (0,5) = NEUTRE, zone morte ±0,04 ; à gauche
+      // passe-bas 20 kHz → 400 Hz, à droite passe-haut 30 Hz → 18 kHz (mêmes courbes, Q et pente).
+      if (a[1] === 'hp') return { type: 'lin', min: 0, max: 1, def: 0.5, bip: true, lbl: 'MIXEUR · FILTRE',
+        fmt: (v) => { const d = (v - 0.5) * 2, m = Math.abs(d) < 0.04 ? 0 : (Math.abs(d) - 0.04) / 0.96;
+          if (!m) return 'NEUTRE';
+          const f = d > 0 ? Math.min(18000, 30 * Math.pow(600, m)) : 20000 * Math.pow(400 / 20000, m);
+          return (d > 0 ? 'PH ' : 'PB ') + (f < 1000 ? Math.round(f) + ' Hz' : (f / 1000).toFixed(1) + ' kHz'); } };
       return null;
     },
     get(a) {
       const m = TB.mixeur.get();
       if (a[1] === 'tone') return m.tone;
-      if (a[1] === 'hp') return m.hp ? 1 : 0;
+      if (a[1] === 'hp') return m.flt;
       return 0;
     },
     set(a, v) {
       if (a[1] === 'tone') TB.mixeur.set({ tone: v });
-      else if (a[1] === 'hp') TB.mixeur.set({ hp: v ? 1 : 0 });
+      else if (a[1] === 'hp') TB.mixeur.set({ flt: v });
     },
   });
 }

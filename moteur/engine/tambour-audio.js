@@ -2155,11 +2155,10 @@
 /* TAMBOUR — moteur audio isolé · BRIQUE : MIXEUR CONSOLE (tb-mix)
  *
  * Etage stereo a gain lie insere dans le master apres le mastering :
- *   tone 0..1 : tilt BASS/AIGU (0,5 = plat) ; hp 0/1 : bypass ou passe-haut 150 Hz.
+ *   tone 0..1 : tilt BASS/AIGU (0,5 = plat) ; flt 0..1 : 0,5 = neutre, gauche = passe-bas, droite = passe-haut
+ *   (même loi que le FILTER STRAWBERRY).
  * Le DSP est dans tb-mix (sources/worklet/12-mixeur.js).
- * Le parametre peut etre change a chaud : le processeur lisse le tilt (~18 ms) ;
- * a l'enclenchement du filtre, micro-fondu 2 ms depuis le chemin sec. Le bypass
- * est instantane et gelee les etats internes du filtre.
+ * Le parametre peut etre change a chaud : le processeur lisse le tilt et la position du filtre (~18 ms).
  */
 (function (G) {
   'use strict';
@@ -2174,30 +2173,31 @@
     processeur: 'tb-mix',
     params: {
       tone: { defaut: 0.5, min: 0, max: 1 },
-      hp: { defaut: 0, min: 0, max: 1 },
+      flt: { defaut: 0.5, min: 0, max: 1 },
     },
     creer(ctx, options) {
-      const p = Object.assign({ tone: 0.5, hp: 0 }, (options && options.params) || {});
+      const p = Object.assign({ tone: 0.5, flt: 0.5 }, (options && options.params) || {});
+      const borne = (x) => Math.max(0, Math.min(1, +x || 0));
       const node = new AudioWorkletNode(ctx, 'tb-mix', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         outputChannelCount: [2],
         channelCount: 2,
         channelCountMode: 'explicit',
-        processorOptions: { p: { tone: +p.tone, hp: p.hp ? 1 : 0 } },
+        processorOptions: { p: { tone: borne(p.tone), flt: borne(p.flt) } },
       });
-      const poster = () => node.port.postMessage({ y: 'P', p: { tone: +p.tone, hp: p.hp ? 1 : 0 } });
+      const poster = () => node.port.postMessage({ y: 'P', p: { tone: borne(p.tone), flt: borne(p.flt) } });
       return {
         entree: node,
         sorties: { out: node },
         regler(nom, valeur) {
           if (nom === 'params') { Object.assign(p, valeur || {}); poster(); return; }
-          if (nom === 'tone') p.tone = Math.max(0, Math.min(1, +valeur));
-          else if (nom === 'hp') p.hp = +valeur > 0.5 ? 1 : 0;
+          if (nom === 'tone') p.tone = borne(valeur);
+          else if (nom === 'flt') p.flt = borne(valeur);
           else return;
           poster();
         },
-        etat() { return { tone: +p.tone, hp: p.hp ? 1 : 0 }; },
+        etat() { return { tone: borne(p.tone), flt: borne(p.flt) }; },
         envoyer(message) { if (message) node.port.postMessage(message); },
         liberer() {
           try { node.disconnect(); } catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('audio-14a-traitements-mixeur', e); }
@@ -2942,7 +2942,7 @@
     noeuds.push({ id: 'master.mk', brique: 'bus.gain', params: { gain: 1 } });
     noeuds.push({ id: 'master.drive', brique: 'traitement.drive', params: { drive: 0.1 } });
     noeuds.push({ id: 'master.mst', brique: 'traitement.mastering', params: { on: 1, pre: 0, m0: 0.5, m1: 0.5, m2: 0.5, m3: 0.5 } });
-    noeuds.push({ id: 'mixeur', brique: 'traitement.mixeur', params: { tone: 0.5, hp: 0 } });
+    noeuds.push({ id: 'mixeur', brique: 'traitement.mixeur', params: { tone: 0.5, flt: 0.5 } });
     noeuds.push({ id: 'master.vol', brique: 'bus.gain', params: { gain: 0.704 } });
     noeuds.push({ id: 'master.lim', brique: 'traitement.limiteur', params: { autoMakeup: 0 } });
     noeuds.push({ id: 'master.vu', brique: 'analyse.vu', params: { fft: 1024 } });

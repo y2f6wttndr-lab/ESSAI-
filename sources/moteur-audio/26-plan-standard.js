@@ -95,7 +95,7 @@
     noeuds.push({ id: 'master.mk', brique: 'bus.gain', params: { gain: 1 } });
     noeuds.push({ id: 'master.drive', brique: 'traitement.drive', params: { drive: 0.1 } });
     noeuds.push({ id: 'master.mst', brique: 'traitement.mastering', params: { on: 1, pre: 0, m0: 0.5, m1: 0.5, m2: 0.5, m3: 0.5 } });
-    noeuds.push({ id: 'mixeur', brique: 'traitement.mixeur', params: { tone: 0.5, hp: 0 } });
+    noeuds.push({ id: 'mixeur', brique: 'traitement.mixeur', params: { tone: 0.5, flt: 0.5 } });
     noeuds.push({ id: 'master.vol', brique: 'bus.gain', params: { gain: 0.704 } });
     noeuds.push({ id: 'master.lim', brique: 'traitement.limiteur', params: { autoMakeup: 0 } });
     noeuds.push({ id: 'master.vu', brique: 'analyse.vu', params: { fft: 1024 } });

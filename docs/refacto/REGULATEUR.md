@@ -31,6 +31,16 @@ Les seuils (`GOV_HAUT`, `GOV_BAS`, `GOV_MONTE`, `GOV_DESCEND`, paliers `GOVP`) s
 - Déconnexion des branches vides (bus batterie sec ou mouillé, réverbération, BBD) quand elles ne reçoivent rien : gain réel dépendant du kit, et une queue de réverbération coupée trop tôt s'entend. À faire avec écoute comparative.
 - Plafond de durée du rendu à froid de la batterie : modifie le son des décroissances longues.
 
+## Polyphonie max par piste (RÉGLAGES › DÉVELOPPEUR)
+
+Pour TAMBOUR SYNTHÉ, chaque piste synthé (303, Bassline, FM, nappes, acoustique) a son plafond de voix : **AUTO** (valeur 0) ou **1 à 8**.
+
+- Le plafond réellement appliqué est le plus serré du réglage de la piste, de la qualité (éco 4, moyenne 8) et du régulateur (paliers 6, 4, 3). Le réglage de piste ne relève jamais la qualité ni le régulateur.
+- Le choix est gardé sur l'appareil (`tambour5.dev.polyMax`, tableau JSON de 8 valeurs, 0 = AUTO) ; il est hors projet et relu au chargement suivant. Un bouton **TOUT À AUTO** remet les huit pistes à zéro.
+- Il s'applique tout de suite au synthé en jeu par le message `mp`, et à la création d'un nœud (`mkNode`). En rendu WAV hors ligne, seul le plafond de la piste s'applique (la qualité et le régulateur restent hors ligne).
+- API : `TB.maxPoly.get(i)` (0 = AUTO ou 1..8), `TB.maxPoly.set(i, v)`, `TB.maxPoly.cap(i)` (plafond effectif courant). Le rapport ajoute `reglages.polyMax`.
+- Batterie et échantillons ne sont pas concernés : ils ont leur propre réglage `poly`.
+
 ## Vérification
 
-`node outils/tester-voix.js` (suite « voix et régulateur » de `outils/tester.js`) charge le vrai worklet et le vrai morceau `04a-regulateur.js` dans des contextes VM. Avant correctif, le test d'unison échouait (8 voix en éco au lieu de 4).
+`node outils/tester-voix.js` (suite « voix et régulateur » de `outils/tester.js`) charge le vrai worklet et le vrai morceau `04a-regulateur.js` dans des contextes VM. Avant correctif, le test d'unison échouait (8 voix en éco au lieu de 4). La suite couvre aussi le plafond par piste : envoi immédiat, validation, priorité du régulateur et de la qualité, relecture au rechargement et présence dans le panneau DÉVELOPPEUR.

@@ -56,7 +56,7 @@ const PISTES = (() => {
       if (!id) { if (cell._last !== 'x') { cell._last = 'x'; arc.setAttribute('d', ''); tick.setAttribute('d', ''); lab.textContent = ''; val.textContent = ''; cell.classList.add('empty'); } return; }
       const x = CTRL.get01(id), t = CTRL.text(id), g = MIDI.ghost(id), sig = x.toFixed(4) + t + (g == null ? '' : g.toFixed(3));
       if (sig === cell._last) return; cell._last = sig; cell.classList.remove('empty');
-      const m = CTRL.meta(id), bip = m && m.min < 0 && m.max > 0;
+      const m = CTRL.meta(id), bip = !!(m && (m.bip || (m.min < 0 && m.max > 0)));
       arc.setAttribute('d', arcPath(bip ? 0.5 : 0, x));
       const a = (-135 + 270 * x) * D; tick.setAttribute('d', `M23 23 L${(23 + 9 * Math.sin(a)).toFixed(1)} ${(23 - 9 * Math.cos(a)).toFixed(1)}`);
       if (g != null) { const b = (-135 + 270 * g) * D; gh.setAttribute('cx', (23 + 17 * Math.sin(b)).toFixed(1)); gh.setAttribute('cy', (23 - 17 * Math.cos(b)).toFixed(1)); gh.setAttribute('opacity', 1); }

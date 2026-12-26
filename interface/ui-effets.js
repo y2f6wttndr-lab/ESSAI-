@@ -112,15 +112,23 @@ const EFFETS = (() => {
     const lab = h('div', { class: 'fxk-l' }), val = h('div', { class: 'fxk-v' });
     const cell = h('div', { class: 'fxk ' + (cls || ''), role: 'slider' }, lab, svg, val);
     cell._id = null; cell._last = null;
-    // potard : glisser ; réglage à choix (MARCHE, préréglage, envoi…) : un toucher passe au choix suivant
-    drag(cell, () => cell._id, { range: 190, tap: () => { const id = cell._id, m = id && CTRL.meta(id); if (m && m.type === 'enum') { const n = PARAMS.count(m), x = CTRL.get01(id), i = Math.round(x * (n - 1)); CTRL.set01(id, ((i + 1) % n) / Math.max(1, n - 1), 'ui'); CTRL.gestureEnd(); } } });
+    // potard : glisser ; réglage à choix (MARCHE, préréglage, envoi…) : un toucher passe au choix suivant.
+    // Un réglage marqué « bascule » (deux états autour d’une valeur neutre) bascule entre les deux au toucher.
+    drag(cell, () => cell._id, { range: 190, tap: () => {
+      const id = cell._id, m = id && CTRL.meta(id); if (!m) return;
+      if (m.type === 'enum') { const n = PARAMS.count(m), x = CTRL.get01(id), i = Math.round(x * (n - 1)); CTRL.set01(id, ((i + 1) % n) / Math.max(1, n - 1), 'ui'); CTRL.gestureEnd(); }
+      else if (m.bascule) { CTRL.set01(id, CTRL.get01(id) > 0.5 ? 0.5 : 1, 'ui'); CTRL.gestureEnd(); }
+    } });
     cell.set = (id) => { cell._id = id; cell._last = null; };
     cell.sync = () => {
       const id = cell._id;
       if (!id) { if (cell._last !== 'x') { cell._last = 'x'; arc.setAttribute('d', ''); tick.setAttribute('d', ''); lab.textContent = ''; val.textContent = ''; cell.classList.add('empty'); } return; }
-      const x = CTRL.get01(id), t = CTRL.text(id), l = CTRL.meta(id) ? CTRL.meta(id).lbl : '', sig = x.toFixed(4) + t + l;
+      const x = CTRL.get01(id), t = CTRL.text(id), m = CTRL.meta(id), l = m ? m.lbl : '';
+      // [MIROIR] un réglage bipolaire (min < 0 < max) ou marqué « bip » (valeur neutre au centre, ex. BASS / AIGU)
+      // affiche son arc depuis le centre : à gauche pour une baisse, à droite pour une hausse, vide au neutre.
+      const bip = !!(m && (m.bip || (m.min < 0 && m.max > 0))), sig = x.toFixed(4) + t + l + (bip ? 'b' : '');
       if (sig === cell._last) return; cell._last = sig; cell.classList.remove('empty');
-      arc.setAttribute('d', arcPath(0, x)); const a = (-135 + 270 * x) * D; tick.setAttribute('d', `M23 23 L${(23 + 9 * Math.sin(a)).toFixed(1)} ${(23 - 9 * Math.cos(a)).toFixed(1)}`);
+      arc.setAttribute('d', arcPath(bip ? 0.5 : 0, x)); const a = (-135 + 270 * x) * D; tick.setAttribute('d', `M23 23 L${(23 + 9 * Math.sin(a)).toFixed(1)} ${(23 - 9 * Math.cos(a)).toFixed(1)}`);
       lab.textContent = l; val.textContent = t;
     };
     return cell;

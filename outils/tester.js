@@ -16,6 +16,7 @@ const suites = [
   ['socle', ['outils/tester-socle.js']],
   ['surveillance tactile', ['outils/tester-tactile.js']],
   ['voix et régulateur', ['outils/tester-voix.js']],
+  ['mixeur console (EQ · filtre)', ['outils/tester-mixeur.js']],
   ['DVS (position, tampon, session)', ['outils/tester-dvs.js']],
   ['latence DVS (horodatage capture → JS → worklet → bloc)', ['outils/tester-latence-dvs.js']],
   ['disque virtuel (scratch temps réel)', ['outils/tester-disque.js']],

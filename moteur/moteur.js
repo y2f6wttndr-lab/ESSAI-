@@ -62,9 +62,16 @@ const FXDEF={lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,
 // envoi aux effets de jeu (8 pistes + retours delay/réverb), mastering, jeu des effets : ajoutés aux anciens kits ;
 // les sons B d'un essai de morphing audio (abandonné : trop lourd pour l'iPad) sont retirés des sauvegardes
 const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,att:.35,hum:.5,sw:1});
-// [MIXEUR CONSOLE] etage master : tilt BASS/AIGU a centre plat + filtre passe-haut a bypass.
-const mxDef=()=>({tone:.5,hp:0});
-function fixMixeur(m){m=m&&typeof m==='object'?m:{};const t=+m.tone;return{tone:Number.isFinite(t)?Math.max(0,Math.min(1,t)):.5,hp:+m.hp>.5?1:0};}
+// [MIXEUR CONSOLE] etage master : tilt BASS/AIGU a centre plat + filtre bipolaire (0,5 = neutre ; gauche = passe-bas ;
+// droite = passe-haut : loi et reponse du FILTER STRAWBERRY). flt = position 0..1, 0,5 au centre.
+// Migration : les essais precedents stockaient hp (0/1) ou hpf (passe-haut lineaire 0..1). hp=1 (HP 150 Hz) et hpf
+// sont reportes sur le cote aigu (meme coupure, meme courbe). Le centre reste le neutre.
+const MX_LEGACY_H150=Math.log(5)/Math.log(600);   // m (0..1) pour une coupure passe-haut a 150 Hz
+const mxDef=()=>({tone:.5,flt:.5});
+const mxFltDepuisHpf=(v)=>{v=Math.max(0,Math.min(1,+v||0));return v>0?.52+.48*v:.5;};
+function fixMixeur(m){m=m&&typeof m==='object'?m:{};const t=+m.tone,f=+m.flt,g=+m.hpf,lim=(x)=>Math.max(0,Math.min(1,x));
+ let flt; if(Number.isFinite(f))flt=lim(f); else if(Number.isFinite(g))flt=mxFltDepuisHpf(g); else flt=(+m.hp>.5?.52+.48*MX_LEGACY_H150:.5);
+ return{tone:Number.isFinite(t)?lim(t):.5,flt};}
 // [MASTERING] version de la loi de gain du kit. Un kit sans marqueur vient d'avant ce champ :
 // il reste en version 1. On ne remplace pas ici une version positive par la version courante ;
 // les conversions de DSP sont explicites et pourront ainsi lire la version d'origine.
@@ -192,7 +199,7 @@ function applyParams(){
  m.regler('master.drive','drive',ms.drive||0);
  m.regler('master.mst',Object.assign({on:1},K.mstr||{}));
  const mx=fixMixeur(K.mixeur);
- m.regler('mixeur',{tone:mx.tone,hp:mx.hp});
+ m.regler('mixeur',{tone:mx.tone,flt:mx.flt});
  m.regler('master.vol','gain',Math.pow(ms.vol==null?.78:ms.vol,2)*1.1);
  const bu=K.bus||{},br=1+(bu.amt||0)*7;
  for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20),autoMakeup});
@@ -251,10 +258,12 @@ async function init(){if(LIVE)return TB;
  // le premier toucher relance le contexte (ui-base.js : attendreSon). Le graphe, lui, est déjà construit.
  if(ctx.state!='running')ctx.resume().then(()=>sessionLecture()).catch(()=>{});else sessionLecture();return TB;}
 function mkNode(i,events){const kv=S.kit.v[i];const TA=typeof TB_AUDIO!=='undefined'?TB_AUDIO:null;
- if(TA&&TA.creerSynthe){const s=TA.creerSynthe(ctx,{kind:kv.type,reglages:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0});
-  s.sorties.out.connect(G.V[i].inp);s._kind=kv.type;s._nouveau=1;if(!O){nodes[i]=s;if(GOV.niv)govPoser(s);if(!actOK(i))s.sommeil(true);}return s;}
- const n=new AudioWorkletNode(ctx,'tb-synth',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{kind:kv.type,params:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0}});
- n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;if(GOV.niv)govPoser(n);if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
+ // [POLYPHONIE MAX] en direct : plafond qualité/régulateur + réglage de la piste ; hors ligne (WAV) : le seul réglage de la piste
+ const mp=O?polyChoisi(i):polyPlafond(i);
+ if(TA&&TA.creerSynthe){const s=TA.creerSynthe(ctx,{kind:kv.type,reglages:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:mp});
+  s.sorties.out.connect(G.V[i].inp);s._kind=kv.type;s._nouveau=1;if(!O){nodes[i]=s;govPoser(i,s);if(!actOK(i))s.sommeil(true);}return s;}
+ const n=new AudioWorkletNode(ctx,'tb-synth',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{kind:kv.type,params:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:mp}});
+ n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;govPoser(i,n);if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
 // [modules] un module « player » (échantillons) reçoit les messages des notes au lieu du worklet, aussi pendant un rendu hors ligne
 function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(ctx)pl.msg(i,O&&m.t==null?Object.assign({},m,{t:0}):m,API);return;}if(O){if(m.t==null)m=Object.assign({},m,{t:0});O.ev[i].push(m);return;}const n=nodes[i];if(n){if(n._nouveau){if(m.y==='on')n.noteOn(m.n,m.v,m.t);else if(m.y==='off')n.noteOff(m.n,m.t);else if(m.y==='p')n.param(m.k,m.v);else if(m.y==='P')n.params(m.p);else if(m.y==='pb'||m.y==='mw'||m.y==='sus')n.ctl(m.y,m.v);else if(m.y==='all')n.toutesNotesOff(m.hard);else if(m.y==='sleep')n.sommeil(!!m.v);else n.envoyer(m);}else n.port.postMessage(m);}}
 /* TAMBOUR·5 — moteur · Régulateur de charge : plafond de voix adaptatif et horizon de planification.
@@ -268,13 +277,24 @@ function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(c
 // du fil principal n'est pas une mesure fiable de la charge audio. Interrupteur : clé tambour5.regulateur (« non » = éteint).
 const GOVK='tambour5.regulateur',GOVP=[0,6,4,3],GOV_HAUT=.75,GOV_BAS=.45,GOV_MONTE=4,GOV_DESCEND=20;   // relevés toutes les 500 ms
 const GOV={niv:0,hi:0,lo:0,t:0,on:(()=>{try{return STORE.lireTexte(GOVK)!=='non';}catch(e){return true;}})()};
+// [POLYPHONIE MAX] plafond de voix propre à chaque piste (RÉGLAGES › DÉVELOPPEUR), gardé sur l'appareil : 0 = AUTO (plafond de la
+// qualité / du régulateur), 1 à 8 = ce plafond au plus. Il ne fait que RESSERRER le plafond de la qualité et du régulateur.
+const POLYK='tambour5.dev.polyMax';
+const POLYM=(()=>{const a=Array(NV).fill(0);try{const j=JSON.parse(STORE.lireTexte(POLYK)||'null');if(Array.isArray(j))for(let i=0;i<NV;i++){const v=+j[i]|0;if(v>=1&&v<=8)a[i]=v;}}catch(e){/* réglage absent ou illisible */}return a;})();
+const polyChoisi=(i)=>POLYM[i|0]||0;
 // plafond de voix d'origine de la qualité (0 = pas de plafond particulier : 8 voix par synthé)
 const govBase=()=>ECO?4:MOY?8:0;
 const govCap=(niv)=>{const b=govBase();return niv>0?Math.min(GOVP[niv],b||8):b;};
+// plafond réellement appliqué à une piste : le plus serré du plafond qualité/régulateur et du réglage développeur
+const polyPlafond=(i)=>{const b=govCap(GOV.niv),p=polyChoisi(i);return p>0&&(!b||p<b)?p:b;};
 // le message est sans heure (t absent) : le worklet l'applique tout de suite ; un synthé recréé plus tard le reçoit dans mkNode
-function govPoser(n){const m={y:'mp',v:govCap(GOV.niv)};
+function govPoser(i,n){const m={y:'mp',v:polyPlafond(i)};
  try{if(n._nouveau)n.envoyer(m);else n.port.postMessage(m);}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04a-regulateur', e); }}
-function govAppliquer(niv){if(niv===GOV.niv)return;GOV.niv=niv;for(let i=0;i<NV;i++){const n=nodes[i];if(n&&KIND[i]!='drum')govPoser(n);}}
+function govAppliquer(niv){if(niv===GOV.niv)return;GOV.niv=niv;for(let i=0;i<NV;i++){const n=nodes[i];if(n&&KIND[i]!='drum')govPoser(i,n);}}
+// [POLYPHONIE MAX] réglage par piste : 0 = AUTO, 1 à 8 = plafond ; vrai = accepté. Mémorisé sur l'appareil et appliqué tout de suite.
+function setPolyMax(i,v){i=i|0;const n=Number(v==null||v===''?0:v);if(i<0||i>=NV||!Number.isInteger(n)||n<0||n>8)return false;
+ if(POLYM[i]===n)return true;POLYM[i]=n;try{STORE.ecrireTexte(POLYK,JSON.stringify(POLYM));}catch (e) { if (globalThis.journal && globalThis.journal.grave) globalThis.journal.grave('moteur-04a-regulateur', e); }
+ const nd=nodes[i];if(nd&&KIND[i]!='drum')govPoser(i,nd);return true;}
 function govTick(){
  if(!GOV.on||!LIVE||O)return;
  if(!LOAD.rc){GOV.hi=0;GOV.lo=0;return;}
@@ -2449,6 +2469,8 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  tonal:{SCALES:TONAL,NOTES:NOTES_FR,get:()=>TON(),set:o=>act(()=>setTonal(o)),snap:snapAbs,
   setMR:(i,v)=>act(()=>{const kv=S.kit.v[i];if(v==null)delete kv.mr;else kv.mr=((v|0)%12+12)%12;if(kv.type=='drum'&&TON().on)tuneDrums();emit({type:'ton'});}),inKey,tuneDrums:()=>act(tuneDrums),stepNote:(i,nt)=>stepNote(i,S.kit.v[i],nt),fixe:i=>noteFixe(S.kit.v[i])},
  latency:{get:latPref,set:setLatPref},qualite:{get:()=>QN[QUAL],idx:()=>QUAL,set:(n)=>setQual(typeof n==='number'?n:QN.indexOf(n))},eco:{get on(){return ECO},set:setEco,get load(){return LOAD.v},get src(){return LOAD.src},get gov(){return GOV.niv},get govOn(){return GOV.on},setGov,get look(){return lookAhead()},get gaps(){return (typeof TB_AUDIO!=='undefined'&&TB_AUDIO.surveillance)?TB_AUDIO.surveillance.gaps:0}},
+ // [POLYPHONIE MAX] plafond de voix par piste réglé dans RÉGLAGES › DÉVELOPPEUR : get(i) = 0 AUTO ou 1..8, cap(i) = plafond appliqué
+ maxPoly:{get:i=>polyChoisi(i),set:setPolyMax,cap:i=>polyPlafond(i)},
  transpose:{get:TR,by:d=>act(()=>transpose(d)),reset:()=>act(()=>transpose(-TR())),
   motif:i=>TRKTR(i),motifBy:(i,d)=>act(()=>motifTranspose(i,d)),motifReset:i=>act(()=>motifTransposeReset(i))},
  bank:{get list(){bankFix();return S.bank},get slot(){return S.slot},get pending(){return pend},store:k=>{storeSlot(k);save();},load:(k,go)=>{loadSlot(k,go);save();},clear:k=>{clearSlot(k);save();},get withKit(){return S.bankKit!==0},setWithKit:b=>{S.bankKit=b?1:0;save();},nextBar:()=>playing?nextBar():null},

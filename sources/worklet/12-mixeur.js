@@ -1,31 +1,33 @@
-/* ===================== MIXEUR CONSOLE : TILT BASS/AIGU + FILTRE BYPASS =====================
+/* ===================== MIXEUR CONSOLE : TILT BASS/AIGU + FILTRE BIPOLAIRE (STRAWBERRY) =====================
  * Étages en série sur le bus master TAMBOUR, stéréo à gain lié :
- *   EQ tilt (plateaux 220 Hz et 3,2 kHz, ±12 dB max) → filtre passe-haut 150 Hz.
+ *   EQ tilt passif (plateaux 220 Hz et 3,2 kHz) → filtre passe-bas / passe-haut 24 dB/oct.
  *
- * Générateur réglable : p.tone = 0..1 (0,5 = réponse plate), p.hp = 1 filtre passe-haut actif,
- * 0 = bypass. Loi de tilt adoucie : on utilise tanh(k.x)/tanh(k) avec k=0,5, qui respecte
- * la table cible (±6 dB à mi-course, ±12 dB aux bouts). Le k=2,5 de la note donnerait
- * ±10,3 dB à mi-course et contredirait cette table.
+ * Générateur réglable : p.tone = 0..1 (0,5 = réponse plate) ; p.flt = 0..1 : 0,5 = NEUTRE,
+ * à gauche (0..0,5) = passe-bas 20 kHz → 400 Hz, à droite (0,5..1) = passe-haut 30 Hz → 18 kHz.
+ * C'est la loi exacte du FILTER STRAWBERRY : zone morte ±0,04 autour du centre, 30·600^x en
+ * passe-haut, 20000·(400/20000)^x en passe-bas, Q 0,6 puis 0,9 → 3,0, sortie filtrée par sc().
+ * Loi de tilt adoucie : on utilise tanh(k.x)/tanh(k) avec k=0,5, qui respecte la table cible
+ * (±6 dB à mi-course, ±12 dB aux bouts). Tilt PASSIF : vers AIGU on ne fait que baisser le grave
+ * (low shelf −g), vers BASS on ne fait que baisser l'aigu (high shelf g) ; aucune bande n'est
+ * amplifiée, le niveau ne monte donc jamais au-dessus du neutre.
  *
- * Le tilt est lissé avant recalcul des biquads (~18 ms) ; le filtre monte en 2 ms à
- * l'enclenchement, redescend instantanément au bypass et gèle son état interne.
- * Aucun retard d'anticipation, aucun FFT, aucun solve par échantillon.
+ * Le tilt et la position du filtre sont lissés avant recalcul des filtres (~18 ms), comme le
+ * lissage du FILTER STRAWBERRY. Aucun retard d'anticipation, aucun FFT, aucun solve par échantillon.
  */
-const MX_GMAX=12,MX_BASS_HZ=220,MX_TREBLE_HZ=3200,MX_HP_HZ=150,MX_Q=1/Math.SQRT2;
+const MX_GMAX=12,MX_BASS_HZ=220,MX_TREBLE_HZ=3200;
 class TBMix extends AudioWorkletProcessor{
  constructor(o){
   super();
   const op=(o&&o.processorOptions)||{};
-  this.p=Object.assign({tone:.5,hp:0},op.p||{});
+  this.p=Object.assign({tone:.5,flt:.5},op.p||{});
   this.g=0;                         // gain de tilt courant (dB), lissé
+  this.flv=Math.max(0,Math.min(1,this.p.flt==null?.5:+this.p.flt));   // position du filtre (0,5 = neutre), lissée
   this.alpha=1-Math.exp(-1/(.018*SR));
   this.z=new Float64Array(8);       // 2 plateaux × 2 canaux × 2 états
-  this.f1=[new SVF(),new SVF()];     // 1re section passe-haut 12 dB/oct
+  this.f1=[new SVF(),new SVF()];     // 1re section du filtre
   this.f2=[new SVF(),new SVF()];     // 2e section → 24 dB/oct au total
-  for(const f of this.f1) f.set(MX_HP_HZ,MX_Q);
-  for(const f of this.f2) f.set(MX_HP_HZ,MX_Q);
-  this.mix=0;                       // 0 = sec (bypass), 1 = filtré
-  this.mixPas=1/(.002*SR);          // micro-fondu 2 ms à l'enclenchement
+  for(const f of this.f1) f.set(20000,.6);
+  for(const f of this.f2) f.set(20000,.9);
   this.port.onmessage=(e)=>{const m=e.data;if(!m)return;if(m.y==='P')this.p=Object.assign(this.p,m.p||m);else if(m.y==='p')this.p[m.k]=m.v;};
  }
  process(ins,outs){
@@ -34,15 +36,24 @@ class TBMix extends AudioWorkletProcessor{
   if(!iL){oL.fill(0);oR.fill(0);return true;}
   const x=Math.max(-1,Math.min(1,2*(+this.p.tone||0)-1));
   const gT=MX_GMAX*Math.tanh(.5*x)/Math.tanh(.5);
-  const actif=(+this.p.hp||0)>.5;
-  if(!actif)this.mix=0;              // bypass franc : on ne touche plus aux états du filtre
+  const flCible=Math.max(0,Math.min(1,this.p.flt==null?.5:+this.p.flt));
   let ok=true;
   for(let i0=0;i0<n;i0+=16){
    const e=Math.min(n,i0+16);
-   this.g+=(gT-this.g)*(1-Math.pow(1-this.alpha,e-i0));
-   const g=this.g;
+   const k=1-Math.pow(1-this.alpha,e-i0);
+   this.g+=(gT-this.g)*k;
+   this.flv+=(flCible-this.flv)*k;
+   const g=this.g,fv=Math.max(0,Math.min(1,this.flv));
    let cL=null,cH=null;
-   if(Math.abs(g)>1e-4){cL=bqc(0,MX_BASS_HZ,.7,-g);cH=bqc(2,MX_TREBLE_HZ,.7,g);}
+   // EQ tilt passif : aucune bande n'est amplifiée. Vers AIGU (g>0) on baisse le grave ; vers BASS (g<0) on baisse l'aigu.
+   if(g>1e-4)cL=bqc(0,MX_BASS_HZ,.7,-g);else if(g<-1e-4)cH=bqc(2,MX_TREBLE_HZ,.7,g);
+   // FILTER STRAWBERRY : milieu = NEUTRE ; d<0 = passe-bas (grave à gauche), d>0 = passe-haut (aigu à droite).
+   const d=(fv-.5)*2,m=Math.abs(d)<.04?0:(Math.abs(d)-.04)/.96,hp=d>0,w=Math.min(1,m*25);
+   if(m>0){
+    const fc=hp?Math.min(18000,30*Math.pow(600,m)):20000*Math.pow(400/20000,m),q=Math.min(3,.9+m*2.6);
+    this.f1[0].set(fc,.6);this.f1[1].set(fc,.6);
+    this.f2[0].set(fc,q);this.f2[1].set(fc,q);
+   }
    for(let i=i0;i<e;i++){
     let L=iL[i],R=iR[i];
     if(cL){
@@ -50,25 +61,24 @@ class TBMix extends AudioWorkletProcessor{
      let y=cL[0]*L+z1;z1=cL[1]*L-cL[3]*y+z2;z2=cL[2]*L-cL[4]*y;this.z[0]=z1;this.z[1]=z2;L=y;
      z1=this.z[2];z2=this.z[3];
      y=cL[0]*R+z1;z1=cL[1]*R-cL[3]*y+z2;z2=cL[2]*R-cL[4]*y;this.z[2]=z1;this.z[3]=z2;R=y;
-     z1=this.z[4];z2=this.z[5];
+    }
+    if(cH){
+     let z1=this.z[4],z2=this.z[5],y;
      y=cH[0]*L+z1;z1=cH[1]*L-cH[3]*y+z2;z2=cH[2]*L-cH[4]*y;this.z[4]=z1;this.z[5]=z2;L=y;
      z1=this.z[6];z2=this.z[7];
      y=cH[0]*R+z1;z1=cH[1]*R-cH[3]*y+z2;z2=cH[2]*R-cH[4]*y;this.z[6]=z1;this.z[7]=z2;R=y;
     }
-    if(this.mix>0||actif){
-     if(actif&&this.mix<1)this.mix=Math.min(1,this.mix+this.mixPas);
-     if(this.mix>0){
-      this.f1[0].run(L);this.f2[0].run(this.f1[0].hp);const hL=this.f2[0].hp;
-      this.f1[1].run(R);this.f2[1].run(this.f1[1].hp);const hR=this.f2[1].hp;
-      if(this.mix<1){L+=(hL-L)*this.mix;R+=(hR-R)*this.mix;}else{L=hL;R=hR;}
-     }
+    if(m>0){
+     this.f1[0].run(L);this.f2[0].run(hp?this.f1[0].hp:this.f1[0].lp);const hL=sc(hp?this.f2[0].hp:this.f2[0].lp);
+     this.f1[1].run(R);this.f2[1].run(hp?this.f1[1].hp:this.f1[1].lp);const hR=sc(hp?this.f2[1].hp:this.f2[1].lp);
+     L+=(hL-L)*w;R+=(hR-R)*w;
     }
     oL[i]=L;oR[i]=R;
     if(!Number.isFinite(L)||!Number.isFinite(R)){ok=false;break;}
    }
    if(!ok)break;
   }
-  if(!ok){oL.fill(0);oR.fill(0);this.z.fill(0);this.g=gT;this.mix=actif?1:0;for(const f of this.f1.concat(this.f2))f.a=f.b=0;}
+  if(!ok){oL.fill(0);oR.fill(0);this.z.fill(0);this.g=gT;this.flv=flCible;for(const f of this.f1.concat(this.f2))f.a=f.b=0;}
   return true;
  }
 }

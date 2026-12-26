@@ -1,5 +1,6 @@
 /* TAMBOUR·5 — interface : OUTILS DÉVELOPPEUR (RÉGLAGES › DÉVELOPPEUR). Tests de stabilité du moteur audio sur l'iPad,
- * journal, rapport à envoyer. Rien ici ne change le son : on mesure seulement.
+ * journal, rapport à envoyer. Les tests mesurent seulement ; le seul réglage qui change le son est le plafond de
+ * polyphonie par piste (POLYPHONIE MAX / PISTE), désactivé par AUTO.
  *   SONDE    un petit processeur du fil audio (tb-sonde) chronomètre chaque paquet de blocs : charge et paquets en retard.
  *   JOURNAL  erreurs, états du son, passages en arrière-plan, retards vus par la sonde ; gardé dans l'appareil (1 500 lignes).
  *   TESTS    appareil, banc d'essai hors ligne, processeurs, 30 s de lecture sans toucher, 30 s en touchant, montée en charge.
@@ -123,6 +124,7 @@ const DEV = (() => {
       orientation: window.innerHeight > window.innerWidth ? 'portrait' : 'paysage', fenetre: window.innerWidth + '×' + window.innerHeight,
       mode4pistes: !!(typeof QUATRE !== 'undefined' && QUATRE.actif()),
       courbeFaders: g(() => TB.S.fcurve == null ? 0 : TB.S.fcurve),
+      polyMax: g(() => Array.from({ length: 8 }, (_, i) => TB.maxPoly.get(i))),
       surcouches: document.documentElement.classList.contains('sans-deco') ? 'non' : 'oui',
       suspectsNeutralises: coupes(),
       skin: (Array.from(document.documentElement.classList).filter((x) => /^sk-/.test(x)).join(',') || 'photo') };
@@ -377,7 +379,8 @@ const DEV = (() => {
     const A = R.appareil || {}, T = R.tests || {}, b = T.banc || {}, a = T.lectureAuRepos || {}, t = T.lectureEnTouchant, m = T.monteeEnCharge, E = T.ecranParAccoups;
     const L = [
       (A.modele || 'appareil ?') + ' · ' + (A.systeme || ('iOS ' + (A.systemeUA || '?'))) + ' · ' + v(A.frequenceMaterielle || A.frequence, ' Hz') + ' · tampon ' + (A.tamponMs != null ? A.tamponMs.toFixed(1) + ' ms' : '—') + (A.thermique ? ' · ' + A.thermique : '') + (A.economieEnergie ? ' · économie d’énergie' : '') + (A.orientation ? ' · ' + A.orientation : '') + (R.reglages.mode4pistes ? ' · 4 PISTES' : '') + (R.reglages.surcouches === 'non' ? ' · sans surcouches' : ''),
-      'réglages : latence ' + v(R.reglages.latence) + ' · qualité ' + v(R.reglages.qualite) + ' · module DJ ' + (R.reglages.moduleDJ ? 'oui' : 'non') + ' · rôle ' + v(R.reglages.role),
+      'réglages : latence ' + v(R.reglages.latence) + ' · qualité ' + v(R.reglages.qualite) + ' · module DJ ' + (R.reglages.moduleDJ ? 'oui' : 'non') + ' · rôle ' + v(R.reglages.role)
+        + (R.reglages.polyMax && R.reglages.polyMax.some((x) => x) ? ' · polyphonie max ' + R.reglages.polyMax.join('/') : ''),
       'banc : motif ×' + v(b.motifXTempsReel) + ' temps réel (charge ~' + v(b.motifChargeEstimee, ' %') + ') · repos ×' + v(b.reposXTempsReel),
       'cache batterie : ' + v(A.cacheTampons) + ' tampons · ' + v(A.cacheOctets == null ? null : +(A.cacheOctets / 1048576).toFixed(1), ' Mio') + ' / ' + v(A.cacheMaxOctets == null ? null : +(A.cacheMaxOctets / 1048576).toFixed(0), ' Mio'),
       'sans toucher : ' + ligne(a)
@@ -450,6 +453,34 @@ const DEV = (() => {
       const t = c < 0.005 ? 'DOUCE' : c > 0.995 ? 'SCRATCH' : Math.round(c * 100) + ' %';
       if (fcV.textContent !== t) fcV.textContent = t;
     });
+    // [POLYPHONIE MAX] plafond de voix par piste (TAMBOUR SYNTHÉ : 303, Bassline, FM, nappes, acoustique). La batterie et
+    // les échantillons ont leur propre polyphonie : ils ne sont pas listés. 0 = AUTO (qualité / régulateur), 1 à 8 = au plus.
+    const polyApi = typeof TB !== 'undefined' && TB.maxPoly ? TB.maxPoly : null;
+    const polyCtl = [], polyLigne = [];
+    if (polyApi) {
+      const polyChoix = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((v) => ({ n: v ? String(v) : 'AUTO', v }));
+      for (let i = 0; i < 8; i++) {
+        const kv = ETAT.kit && ETAT.kit.v && ETAT.kit.v[i]; if (!kv) continue;
+        const md = TB.modules && TB.modules[kv.type];
+        if (kv.type === 'drum' || (md && md.player)) continue;
+        const eff = h('span', { class: 'rnote' }, '');
+        const sg = seg(polyChoix, polyApi.get(i), (v) => {
+          if (!polyApi.set(i, v)) return;
+          note('app', 'polyphonie max T' + (i + 1) + ' : ' + (v ? v + ' voix' : 'AUTO'));
+        });
+        polyCtl.push({ i, sg });
+        K.live(() => { const t = 'PLAFOND APPLIQUÉ : ' + (polyApi.cap(i) || 8) + ' VOIX'; if (eff.textContent !== t) eff.textContent = t; });
+        polyLigne.push(K.line('T' + (i + 1) + ' · ' + ((TB.NAMES && TB.NAMES[i]) || kv.type.toUpperCase()), sg, eff));
+      }
+    }
+    if (polyLigne.length) {
+      polyLigne.unshift(K.line('POLYPHONIE MAX / PISTE', K.btn('TOUT À AUTO', () => {
+        for (const c of polyCtl) if (polyApi.set(c.i, 0)) [...c.sg.children].forEach((b, k) => b.classList.toggle('on', k === 0));
+        note('app', 'polyphonie max : toutes les pistes en AUTO');
+      }), h('span', { class: 'rnote' }, 'PLAFOND DE VOIX PAR SYNTHÉ, DE 1 À 8 ; AUTO = PLAFOND DE LA QUALITÉ (4 EN ÉCO, 8 SINON). LA QUALITÉ ET LE RÉGULATEUR DE CHARGE PRIMENT : LE PLUS SERRÉ GAGNE. S’APPLIQUE AU JEU EN DIRECT ET AU RENDU WAV. CHOIX GARDÉ SUR CET APPAREIL, HORS PROJET.')));
+    } else {
+      polyLigne.push(h('p', { class: 'rpara' }, 'POLYPHONIE MAX PAR PISTE : RÉSERVÉE AUX PISTES SYNTHÉ DE TAMBOUR SYNTHÉ (303, BASSLINE, FM, NAPPES, ACOUSTIQUE). LA BATTERIE ET LES ÉCHANTILLONS ONT LEUR PROPRE RÉGLAGE.'));
+    }
     const lancer = (complet) => {
       if (busy) { toast('TESTS EN COURS'); return; }
       if (!TB.ctx && typeof NET !== 'undefined' && NET.remote) { toast('TÉLÉCOMMANDE : PAS DE SON ICI, RIEN À MESURER'); return; }
@@ -465,6 +496,7 @@ const DEV = (() => {
     return [
       ...(typeof LEARNLOCK !== 'undefined' ? LEARNLOCK.panel(K) : []),
       ...(typeof FXDEV !== 'undefined' ? FXDEV.panel(K) : []),
+      ...polyLigne,
       K.line('COURBE FADERS', fc, h('span', { class: 'rnote' }, 'DOUCE (PROGRESSIVE : 0 % → 0 · 10 % → 5 · 25 % → 15 · 50 % → 25 · 75 % → 50 · 100 % → 100, PAR DÉFAUT) → SCRATCH (COUPURE FRANCHE). S’APPLIQUE AUX HUIT FADERS DE NIVEAU DES PISTES.')),
       K.line('ÉCRAN', K.btn('PLEIN ÉCRAN', () => { if (typeof FULL !== 'undefined') FULL.toggle(); else toast('PLEIN ÉCRAN INDISPONIBLE'); }), h('span', { class: 'rnote' }, 'Bascule l’interface en plein écran ; recalcul automatique de l’échelle.')),
       K.line('SON SIGNATURE', seg(['OUI','NON'], ETAT.kit.sig && ETAT.kit.sig.on === 0 ? 1 : 0, (x) => { ETAT.kit.sig = Object.assign({ on: 1, vol: .6, voix: 1, note: 0 }, ETAT.kit.sig || {}); ETAT.kit.sig.on = x ? 0 : 1; try { STORE.retirer('tambour5.signature'); } catch (e) { /* rien */ } TB.commit(); TB.save(); toast(x ? 'SON SIGNATURE COUPÉ' : 'SON SIGNATURE ACTIVÉ'); })),

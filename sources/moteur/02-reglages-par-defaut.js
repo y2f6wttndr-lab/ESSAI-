@@ -24,9 +24,16 @@ const FXDEF={lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,
 // envoi aux effets de jeu (8 pistes + retours delay/réverb), mastering, jeu des effets : ajoutés aux anciens kits ;
 // les sons B d'un essai de morphing audio (abandonné : trop lourd pour l'iPad) sont retirés des sauvegardes
 const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,att:.35,hum:.5,sw:1});
-// [MIXEUR CONSOLE] etage master : tilt BASS/AIGU a centre plat + filtre passe-haut a bypass.
-const mxDef=()=>({tone:.5,hp:0});
-function fixMixeur(m){m=m&&typeof m==='object'?m:{};const t=+m.tone;return{tone:Number.isFinite(t)?Math.max(0,Math.min(1,t)):.5,hp:+m.hp>.5?1:0};}
+// [MIXEUR CONSOLE] etage master : tilt BASS/AIGU a centre plat + filtre bipolaire (0,5 = neutre ; gauche = passe-bas ;
+// droite = passe-haut : loi et reponse du FILTER STRAWBERRY). flt = position 0..1, 0,5 au centre.
+// Migration : les essais precedents stockaient hp (0/1) ou hpf (passe-haut lineaire 0..1). hp=1 (HP 150 Hz) et hpf
+// sont reportes sur le cote aigu (meme coupure, meme courbe). Le centre reste le neutre.
+const MX_LEGACY_H150=Math.log(5)/Math.log(600);   // m (0..1) pour une coupure passe-haut a 150 Hz
+const mxDef=()=>({tone:.5,flt:.5});
+const mxFltDepuisHpf=(v)=>{v=Math.max(0,Math.min(1,+v||0));return v>0?.52+.48*v:.5;};
+function fixMixeur(m){m=m&&typeof m==='object'?m:{};const t=+m.tone,f=+m.flt,g=+m.hpf,lim=(x)=>Math.max(0,Math.min(1,x));
+ let flt; if(Number.isFinite(f))flt=lim(f); else if(Number.isFinite(g))flt=mxFltDepuisHpf(g); else flt=(+m.hp>.5?.52+.48*MX_LEGACY_H150:.5);
+ return{tone:Number.isFinite(t)?lim(t):.5,flt};}
 // [MASTERING] version de la loi de gain du kit. Un kit sans marqueur vient d'avant ce champ :
 // il reste en version 1. On ne remplace pas ici une version positive par la version courante ;
 // les conversions de DSP sont explicites et pourront ainsi lire la version d'origine.
