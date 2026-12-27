@@ -533,7 +533,7 @@ const UI = (() => {
     // [TÉLÉCOMMANDE] aucun son ici : le moteur audio ne démarre pas ; seul le MIDI s'ouvre (les gestes partent vers l'autre iPad)
     if (typeof NET !== 'undefined' && NET.remote) {
       if (MIDI.disponible && STORE.lireTexte('tambour5.midi') !== 'non') await MIDI.enable();
-      toast(NET.pret() ? 'TÉLÉCOMMANDE · AUCUN SON ICI · VOS GESTES PARTENT PAR MIDI' : 'TÉLÉCOMMANDE · AUCUNE SORTIE MIDI · RÉGLAGES › MIDI › PILOTER PAR');
+      toast(NET.pret() ? 'TÉLÉCOMMANDE · AUCUN SON ICI · VOS GESTES PARTENT PAR MIDI' : 'TÉLÉCOMMANDE · AUCUNE SORTIE MIDI');
       CINE.reveler(); return;
     }
     CINE.etat('CHARGEMENT…');

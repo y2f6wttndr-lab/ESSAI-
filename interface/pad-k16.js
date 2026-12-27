@@ -58,7 +58,6 @@ const KEYPAD = (() => {
   const journal = [];                    // derniers gestes, pour l'écran d'essai
   let rawCons = 0, rawVend = 0, rawLast = '', lastCons = -1e9;   // diagnostic : ce que le pad envoie vraiment
   let lastAt = 0;                // dernier geste du pad : entrees.js s'en sert pour ignorer un éventuel doublon clavier
-  let btn = null;
 
   const post = (m) => { journal.push(stamp() + '  ' + m); if (journal.length > 18) journal.shift(); };
   const say = (m) => { post(m); try { if (typeof UI !== 'undefined' && UI.toast) UI.toast(m); } catch (e) { /* pas d'écran */ } };
@@ -107,7 +106,6 @@ const KEYPAD = (() => {
       if (!cons && registered && typeof MIDI !== 'undefined' && MIDI.removeVirtual) { MIDI.removeVirtual(DEV.key); registered = false; }
     }
     if (!cons && !vend) stop(); else status();
-    updateBtn();
   }
   async function openAll() {
     let ok = false;
@@ -227,7 +225,6 @@ const KEYPAD = (() => {
     } catch (e) { /* moteur pas prêt */ }
   }
   function frame() {
-    updateBtn();
     if (!vend || !vend.opened) return;
     const T = pattern();
     if (!T || !T.s) return;
@@ -324,7 +321,7 @@ const KEYPAD = (() => {
       timer = setInterval(frame, 45);
     }
     if (vend) { setMode(12); last.fill(-1); }
-    updateBtn(); status();
+    status();
     if (typeof CTRL !== 'undefined' && CTRL.saveSoon) CTRL.saveSoon();
   }
   function stop() {
@@ -341,38 +338,12 @@ const KEYPAD = (() => {
     cons = vend = null;
     if (registered && typeof MIDI !== 'undefined' && MIDI.removeVirtual) MIDI.removeVirtual(DEV.key);
     registered = false;
-    updateBtn(); status();
+    status();
   }
   function status() {
     const T = cons ? (cons.opened ? 'OUVERTE' : 'AUTORISÉE') : 'ABSENTE';
     const L = vend ? (vend.opened ? 'OUVERTE' : 'AUTORISÉE') : 'ABSENTE';
     return 'TOUCHES (SDMulti) : ' + T + ' · LEDS (k16_n3) : ' + L;
-  }
-
-  // ---------- bouton PAD (en bas à droite, sur PC) ----------
-  function updateBtn() {
-    if (!btn) return;
-    const on = !!(cons || vend);
-    const txt = on ? (cons ? 'PAD ●' : 'PAD ◐') : (HAS_HID ? 'PAD' : 'PAD ✕');
-    const t = txt + (on && vend ? '  P' + (page + 1) + ' T' + (track + 1) : '');
-    if (btn.textContent !== t) btn.textContent = t;
-    btn.style.background = on ? (cons ? '#1d5c3a' : '#5c4a1d') : '#2a1f14';
-    btn.title = !HAS_HID ? 'WebHID indisponible : ouvrir TAMBOUR dans Chrome, Edge ou Brave sur PC'
-      : cons ? 'PAD K16-N3 connecté · cliquer pour déconnecter'
-        : vend ? 'LEDs seules autorisées · cliquer pour autoriser les TOUCHES (interface SDMulti)'
-          : 'Connecter le PAD K16-N3 comme contrôleur (WebHID, Chrome/Edge/Brave sur PC)';
-  }
-  function mount() {
-    if (document.getElementById('pad-mirror-btn')) return;
-    btn = document.createElement('button');
-    btn.id = 'pad-mirror-btn';
-    btn.type = 'button';
-    btn.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:99999;font:700 11px "Share Tech Mono",monospace;' +
-      'letter-spacing:.06em;padding:7px 11px;border-radius:4px;border:1px solid #6b4f2d;background:#2a1f14;color:#ffd89b;' +
-      'box-shadow:0 2px 6px rgba(0,0,0,.5);cursor:pointer;';
-    btn.addEventListener('click', () => { if (cons) stop(); else connect(); });
-    document.body.append(btn);
-    updateBtn();
   }
 
   // ---------- reprise silencieuse au chargement (autorisation déjà donnée) ----------
@@ -427,8 +398,7 @@ const KEYPAD = (() => {
     ];
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
-  else mount();
+  // Le PAD K16-N3 se connecte depuis RÉGLAGES › MANETTES › PAD K16-N3 : pas de bouton flottant en bas à droite.
   setTimeout(auto, 1500);
 
   window.PADMIRROR = { start: connect, stop, get page() { return page; }, get track() { return track; }, get view() { return view; }, setPage(p) { page = ((p % PAGES) + PAGES) % PAGES; last.fill(-1); }, palette: PAL, _frame: frame, _debug: () => ({ page, track, view, last: last.slice() }) };   // ancien nom, gardé

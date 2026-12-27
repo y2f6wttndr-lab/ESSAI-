@@ -54,8 +54,7 @@
 </div>
 <!-- [CINÉMATIQUE] écran noir jusqu'à l'écran d'accueil TAMBOUR ; celui-ci reste affiché pendant le
      chargement et le son signature, puis laisse place au MIXEUR une fois que tout est prêt.
-     Hors de #app (qui est mis à l'échelle et forme son propre plan) pour passer AU-DESSUS de tout,
-     y compris du bouton PAD ajouté au <body> par pad-k16.js. -->
+     Hors de #app (qui est mis à l'échelle et forme son propre plan) pour passer AU-DESSUS de tout. -->
 <div id="ecran-noir" aria-hidden="true"></div>
 <div id="crt-boot" aria-hidden="true"><div class="crt-scan"></div><div class="crt-boot-word" data-text="TAMBOUR">TAMBOUR</div><div class="crt-boot-line"></div><div class="crt-boot-sub">CHARGEMENT…</div><div class="crt-boot-err" id="crt-boot-err"></div></div>
 <!-- moteur (sans interface) -->
@@ -137,7 +136,7 @@
 <!-- surface EMP-16 : la façade du contrôleur et la table des pads (RÉGLAGES › EMP-16) -->
 <script src="interface/ui-emp16.js"></script>
 <script src="interface/ui-dossier.js"></script>
-<!-- pad K16-N3 (WebHID) : contrôleur USB à part entière + miroir des LED, bouton PAD en bas à droite, sur PC -->
+<!-- pad K16-N3 (WebHID) : contrôleur USB à part entière + miroir des LED (RÉGLAGES › MANETTES) -->
 <script src="interface/pad-k16.js"></script>
 <script src="interface/apparence-metal.js"></script>
 <script>UI.boot();</script>

@@ -162,10 +162,17 @@
     press(oled, { tap: () => { CTRL.fire('sel:' + i); if (E && E.reglagesSon) E.reglagesSon(true); } });
     // [MIXEUR] plus de bouton FILTRE sous les faders : la tranche s'arrête à la plaque du fader
     const el = h('div', { class: 'strip ecran' }, oled, h('div', { class: 'sfader' }, fz, h('div', { class: 'ksmc' }, kM, kS, kR, kE)));
-    let last = '', lastVal = '', lastDmq = '', lastVu = '', sel = null, vuLvl = 0, wf = new Float32Array(128);
+    let last = '', lastVal = '', lastDmq = '', lastVu = '', sel = null, vuLvl = 0, wf = new Float32Array(128), grapheOn = true;
     const sx = spark.getContext('2d');
     // graph de la tranche : la forme d'onde réelle de la piste, comme dans le démasquage (couleur de la piste + numéro T1…T8)
     function drawMiniWave(lv01) {
+      // [8 GRAPH PETITS ÉCRANS] interrupteur DÉVELOPPEUR : OFF = plus de TB.scope ni de tracé, on n'efface le canevas qu'une fois.
+      const on = typeof DEV === 'undefined' || !DEV.petitsGraphs || DEV.petitsGraphs() !== false;
+      if (!on) {
+        if (grapheOn) { grapheOn = false; sx.clearRect(0, 0, spark.width, spark.height); }
+        return;
+      }
+      grapheOn = true;
       const W = spark.width, H = spark.height, mid = H / 2;
       sx.clearRect(0, 0, W, H);
       let a = null; if (TB.ctx && TB.scope) { try { a = TB.scope(i, wf); } catch (e) { a = null; } }

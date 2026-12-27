@@ -68,7 +68,7 @@ const ROLE = (() => {
       if (opt.boot) NET.setTarget(ST.netOut || '');
       else if (R.remote && !ST.netMode) { ST.netMode = true; CTRL.saveSoon(); }
       NET.setMode(!!ST.netMode);
-      if (ST.netMode && !opt.boot && !NET.pret()) UI.toast('TÉLÉCOMMANDE : AUCUNE SORTIE MIDI · RÉGLAGES › MIDI › PILOTER PAR');
+      if (ST.netMode && !opt.boot && !NET.pret()) UI.toast('TÉLÉCOMMANDE : AUCUNE SORTIE MIDI');
     }
     if (R.ui && typeof PERSO !== 'undefined' && UI.screens.perso) UI.screens.perso.use(R.ui);
     // [MODULE DJ] coupé : un rôle qui partait sur l'écran DJ part sur le mixeur

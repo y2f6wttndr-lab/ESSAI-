@@ -27,7 +27,7 @@ const MIDI = (() => {
   const clamp = TBX.clamp;
   const M = {
     acc: null, ok: false, status: navigator.requestMIDIAccess ? 'MIDI inactif · touchez ACTIVER' : 'Web MIDI indisponible sur ce navigateur (Safari, iPad, iPhone). Tout reste jouable au doigt.',
-    ins: [], outs: [], maps: [], learn: null, tail: null, mon: [], monRev: 0, clock: 0, act: {}, smcSeen: false, navLearn: null, clkSrc: '', monOn: false
+    ins: [], outs: [], maps: [], learn: null, tail: null, mon: [], monRev: 0, clock: 0, act: {}, smcSeen: false, navLearn: null, clkSrc: '', monOn: false, off: false
   };
   const CK = { on: false, n: 0 };
   let clockTimer = 0;
@@ -61,12 +61,28 @@ const MIDI = (() => {
   // ---------- accès aux ports ----------
   async function enable() {
     if (!navigator.requestMIDIAccess) { M.status = 'Web MIDI indisponible sur ce navigateur (Safari, iPad, iPhone). Tout reste jouable au doigt.'; CTRL.emit('midi'); return false; }
-    if (M.acc) { bind(); return true; }
+    if (M.acc) { M.off = false; M.ok = true; bind(); return true; }
     try { M.acc = await navigator.requestMIDIAccess({ sysex: false }); }
     catch (e) { M.status = 'Accès MIDI refusé (' + (e && e.name || e) + ')'; CTRL.emit('midi'); return false; }
     M.acc.onstatechange = () => bind();
-    M.ok = true; bind(); return true;
+    M.off = false; M.ok = true; bind(); return true;
   }
+  // [MIDI ON/OFF] coupe l'écoute et l'émission par l'interface MIDI ; l'accès Web MIDI reste acquis, enable() rebranche tout.
+  function disable() {
+    if (!M.off) {
+      const was = M.ok;
+      M.off = true; M.ok = false;
+      if (was) {
+        panic();                      // relâche les notes et contrôleurs tenus par un appareil MIDI
+        if (followCache) { followCache = false; TB.ext.follow(false); TB.sync.set('midi', false); }
+        M.clkSrc = '';
+        clockOutStop();
+      }
+    }
+    M.status = 'MIDI éteint';
+    CTRL.emit('midi');
+  }
+  async function setEnabled(on) { if (on) return enable(); disable(); return true; }
   // ---------- ports et appareils ----------
   // nom de l'appareil sans le numéro de port : « MIDIIN2 (SMC-Mixer) », « SMC-Mixer Port 2 », « SMC-Mixer MIDI 2 », « SMC-Mixer:SMC-Mixer MIDI 1 20:0 » → smc-mixer
   const norm = (n) => String(n || '').replace(/^MIDI(IN|OUT)\d*\s*\(/i, '').replace(/\)$/, '').replace(/\s+\d+:\d+$/, '').replace(/^([^:]+):\s*\1/, '$1')
@@ -81,7 +97,7 @@ const MIDI = (() => {
   }
   function isSmcName(name) { const o = ST.smcNames && ST.smcNames[name]; return o != null ? !!o : /smc/i.test(name); }
   function bind() {
-    if (!M.acc) return;
+    if (!M.acc || M.off) return;
     const ins = [], outs = [];
     M.acc.inputs.forEach((p) => { if (p.state !== 'disconnected') ins.push(p); });
     M.acc.outputs.forEach((p) => { if (p.state !== 'disconnected') outs.push(p); });
@@ -124,6 +140,7 @@ const MIDI = (() => {
 
   // ---------- réception ----------
   function onMsg(data, x, ts) {
+    if (M.off) return;
     const s = data[0];
     // horloge : mode 2 (TEMPO + POSITION) = le moteur suit le tempo et la position ; mode 1 = départ/arrêt seulement
     const follow = (ST.clockIn | 0) >= 2;
@@ -608,7 +625,7 @@ const MIDI = (() => {
   }
   function clockOutTick() {
     clockTimer = 0;
-    if (!M.acc || !ST.clockOut) { CK.on = false; return; }
+    if (!M.acc || M.off || !ST.clockOut) { CK.on = false; return; }
     if (!M.outs.some((o) => !isSmcDev(o.phys))) { CK.on = false; return; }
     clockOut();
     if (!clockTimer) clockTimer = setTimeout(clockOutTick, 8);
@@ -620,7 +637,7 @@ const MIDI = (() => {
   // ---------- envoi d'un message (pads MIDI du sampler…) : dev = clé d'une sortie, ou '' = toutes les sorties sauf le SMC ----------
   // ts : heure performance.now() de l'envoi (le séquenceur programme à l'avance) ; rend le nombre de sorties qui ont reçu le message
   function envoyer(dev, msg, ts) {
-    if (!M.acc) return 0; let n = 0;
+    if (!M.acc || M.off) return 0; let n = 0;
     for (const o of M.outs) { if (dev ? o.key !== dev : isSmcDev(o.phys)) continue; try { if (ts != null) o.port.send(msg, ts); else o.port.send(msg); n++; } catch (e) { /* sortie fermée */ } }
     return n;
   }
@@ -683,7 +700,7 @@ const MIDI = (() => {
     else setTimeout(faire, 0);
   }
   function syncLeds() {
-    if (!M.acc) return;
+    if (!M.acc || M.off) return;
     const now = performance.now();
     syncEncContext();   // [MATRICE] capture des molettes réinitialisée dès que l'écran change de mode/page/piste (pas seulement au premier geste MIDI)
     for (const d of devs.values()) {
@@ -753,9 +770,9 @@ const MIDI = (() => {
   return {
     get disponible() { return disponibleMIDI(); }, get source() { return sourceMIDI(); },
     setMonitor(on) { M.monOn = !!on; },
-    get status() { return M.status; }, get ok() { return M.ok; }, get ins() { return M.ins; }, get outs() { return M.outs; }, get maps() { return M.maps; },
+    get status() { return M.status; }, get ok() { return M.ok; }, get actif() { return M.ok && !M.off; }, get ins() { return M.ins; }, get outs() { return M.outs; }, get maps() { return M.maps; },
     get learning() { return M.learn; }, get mon() { return M.mon; }, get monRev() { return M.monRev; }, get clock() { return M.clock; }, get smcSeen() { return M.smcSeen; },
-    enable, bind, route, retarget, panic, envoyer, inject, virtual, removeVirtual, learnStart, learnCancel, forget, mapsFor, sigText, uncatch, ghost, keyOf, syncLeds, ledsOff, active,
+    enable, setEnabled, bind, route, retarget, panic, envoyer, inject, virtual, removeVirtual, learnStart, learnCancel, forget, mapsFor, sigText, uncatch, ghost, keyOf, syncLeds, ledsOff, active,
     clockOutRefresh, clockOutStop,
     onNote(fn) { if (typeof fn !== 'function') return () => {}; abonnesNote.add(fn); return () => abonnesNote.delete(fn); },
     cfg, isSmcDev, roleOf, pageOf, testMeter, unknownFaders, navLearnStart, navLearnSkip, get navLearn() { return M.navLearn; }, NAVNAMES, NAVLBL, NAVDEF, get devices() { return devList(); },

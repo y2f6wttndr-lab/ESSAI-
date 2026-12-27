@@ -95,6 +95,7 @@ const STORE = (() => {
     'tambour5.dev.fonts': 'json',
     'tambour5.dev.journal': 'json',
     'tambour5.dev.learnLock': 'json',
+    'tambour5.dev.petitsGraphs': 'texte',
     'tambour5.dev.surveille': 'texte',
     'tambour5.dev.suspects': 'json',
     'tambour5.dj': 'texte',

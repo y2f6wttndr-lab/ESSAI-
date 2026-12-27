@@ -15,6 +15,17 @@ const DEV = (() => {
   const pct = (x) => (x == null || x < 0 ? null : Math.round(x * 100));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const surv = () => { try { return STORE.lireTexte(SK) === 'oui'; } catch (e) { return false; } };
+  // [8 GRAPH PETITS ÉCRANS] ON par défaut. OFF = les 8 tranches ne tracent plus leur mini-onde en temps réel
+  // (TB.scope n'est plus appelé) ; le reste du petit écran demeure. Choix gardé sur cet appareil, hors projet.
+  const GPK = 'tambour5.dev.petitsGraphs';
+  let gpOn = true;
+  try { gpOn = STORE.lireTexte(GPK) !== 'non'; } catch (e) { gpOn = true; }
+  const petitsGraphs = () => gpOn;
+  function setPetitsGraphs(on) {
+    gpOn = !!on;
+    try { STORE.ecrireTexte(GPK, gpOn ? 'oui' : 'non'); } catch (e) { /* rien */ }
+    note('app', '8 graph petits écrans ' + (gpOn ? 'ON' : 'OFF'));
+  }
 
   // ---------- journal ----------
   let J = [];
@@ -126,6 +137,7 @@ const DEV = (() => {
       courbeFaders: g(() => TB.S.fcurve == null ? 0 : TB.S.fcurve),
       polyMax: g(() => Array.from({ length: 8 }, (_, i) => TB.maxPoly.get(i))),
       surcouches: document.documentElement.classList.contains('sans-deco') ? 'non' : 'oui',
+      petitsGraphs: petitsGraphs() ? 'oui' : 'non',
       suspectsNeutralises: coupes(),
       skin: (Array.from(document.documentElement.classList).filter((x) => /^sk-/.test(x)).join(',') || 'photo') };
   }
@@ -380,7 +392,8 @@ const DEV = (() => {
     const L = [
       (A.modele || 'appareil ?') + ' · ' + (A.systeme || ('iOS ' + (A.systemeUA || '?'))) + ' · ' + v(A.frequenceMaterielle || A.frequence, ' Hz') + ' · tampon ' + (A.tamponMs != null ? A.tamponMs.toFixed(1) + ' ms' : '—') + (A.thermique ? ' · ' + A.thermique : '') + (A.economieEnergie ? ' · économie d’énergie' : '') + (A.orientation ? ' · ' + A.orientation : '') + (R.reglages.mode4pistes ? ' · 4 PISTES' : '') + (R.reglages.surcouches === 'non' ? ' · sans surcouches' : ''),
       'réglages : latence ' + v(R.reglages.latence) + ' · qualité ' + v(R.reglages.qualite) + ' · module DJ ' + (R.reglages.moduleDJ ? 'oui' : 'non') + ' · rôle ' + v(R.reglages.role)
-        + (R.reglages.polyMax && R.reglages.polyMax.some((x) => x) ? ' · polyphonie max ' + R.reglages.polyMax.join('/') : ''),
+        + (R.reglages.polyMax && R.reglages.polyMax.some((x) => x) ? ' · polyphonie max ' + R.reglages.polyMax.join('/') : '')
+        + (R.reglages.petitsGraphs === 'non' ? ' · 8 graph petits écrans OFF' : ''),
       'banc : motif ×' + v(b.motifXTempsReel) + ' temps réel (charge ~' + v(b.motifChargeEstimee, ' %') + ') · repos ×' + v(b.reposXTempsReel),
       'cache batterie : ' + v(A.cacheTampons) + ' tampons · ' + v(A.cacheOctets == null ? null : +(A.cacheOctets / 1048576).toFixed(1), ' Mio') + ' / ' + v(A.cacheMaxOctets == null ? null : +(A.cacheMaxOctets / 1048576).toFixed(0), ' Mio'),
       'sans toucher : ' + ligne(a)
@@ -526,6 +539,8 @@ const DEV = (() => {
         try { STORE.ecrireTexte('tambour5.sansdeco', off ? 'oui' : 'non'); } catch (e) { /* rien */ }
         note('app', 'surcouches UI ' + (off ? 'coupées' : 'remises'));
       }), h('span', { class: 'rnote' }, 'NON MASQUE LA VITRE, LA LUNETTE, LA VIGNETTE, LA FAÇADE PHOTO ET LES REFLETS : À COMPARER AVEC OUI POUR MESURER LEUR COÛT. LE CHOIX EST GARDÉ ET NOTÉ DANS LE RAPPORT.')),
+      K.line('8 GRAPH PETITS ÉCRANS', seg(['ON', 'OFF'], petitsGraphs() ? 0 : 1, (x) => setPetitsGraphs(x === 0)),
+        h('span', { class: 'rnote' }, 'ON = LES HUIT MINI-ONDES EN TEMPS RÉEL DES TRANCHES SONT DESSINÉES. OFF = ELLES SONT ÉTEINTES ET NE SONT PLUS CALCULÉES ; LE RESTE DU PETIT ÉCRAN (LIBELLÉ, JAUGE, VALEUR) RESTE ACTIF. À COMPARER AVEC ON POUR MESURER LEUR COÛT. CHOIX GARDÉ SUR CET APPAREIL, HORS PROJET ET NOTÉ DANS LE RAPPORT.')),
       ...(typeof DUO !== 'undefined' ? [K.line('MODULES DUO', seg(['PLATINE ON','PLATINE OFF'], DUO.actif('deck') ? 0 : 1, (x) => { DUO.setActif('deck', x === 0); note('app', 'module DUO platine ' + (x === 0 ? 'activé' : 'coupé')); }), seg(['MATRICE ON','MATRICE OFF'], DUO.actif('matrix') ? 0 : 1, (x) => { DUO.setActif('matrix', x === 0); note('app', 'module DUO matrice ' + (x === 0 ? 'activée' : 'coupée')); }), h('span', { class: 'rnote' }, 'DEUX MODULES SEULEMENT : LA PLATINE A ET LA MATRICE. LES AUTRES RESTENT NON CHARGÉS.'))] : []),
       // [SUSPECTS] un interrupteur par morceau de code qui touche au son quand on quitte l'app, qu'on y revient ou qu'on touche
       // l'écran. Protocole : en laisser UN SEUL sur COUPÉ, rejouer le geste qui craque, écouter, puis le remettre sur ACTIF.
@@ -543,5 +558,5 @@ const DEV = (() => {
     ];
   }
 
-  return { panel, note, coupe, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume, latenceDVS } };
+  return { panel, note, coupe, petitsGraphs, sonde, get rapport() { return rapport; }, tests: { deroule, banc, processeurs, lecture, montee, appareil, resume, latenceDVS } };
 })();

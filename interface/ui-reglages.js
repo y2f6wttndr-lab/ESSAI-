@@ -3,10 +3,13 @@
  */
 const REG = (() => {
   'use strict';
-  const { h, key, press, drag, pop, pbtn, seg, toast, clamp } = UI;
+  const { h, key, press, drag, pop, pbtn, seg, toast } = UI;
   const SECTIONS = [['role', 'RÔLE'], ['skin', 'APPARENCE'], ['sync', 'SYNCHRO'], ['audio', 'AUDIO'], ['midi', 'MIDI'], ['learn', 'AFFECTATIONS'], ['pages', 'PAGES SMC'], ['mapping', 'MAPPING'], ['memoire', 'MÉMOIRE'], ['manettes', 'MANETTES'], ['emp16', 'EMP-16'], ['dev', 'DÉVELOPPEUR'], ['aide', 'AIDE']];
-  let body = null, live = [], cur = null, rev = -1, adv = false;
+  let body = null, live = [], cur = null, rev = -1;
   const keys = {};
+  // [VERSIONS RYTHME / SYNTHÉ] ces rôles à liste blanche de sons n'ont pas le module DJ :
+  // l'interrupteur MODULE DJ (OUI / NON) ne leur est pas proposé.
+  const sansModuleDJ = () => { try { return !!(typeof ROLE !== 'undefined' && ROLE.get(ROLE.cur()).sons); } catch (e) { return false; } };
 
   const line = (label, ...ctl) => h('div', { class: 'rl' }, h('span', { class: 'rk' }, label), h('div', { class: 'rv' }, ...ctl));
   // [VEILLE] écran gardé allumé tant que l'app est ouverte (oui par défaut) : la veille de l'iPad arrête le jeu
@@ -20,36 +23,6 @@ const REG = (() => {
     else { R.style.removeProperty('--facade'); R.classList.remove('facade-teinte'); }
   };
   setTimeout(() => facade(ST.facade), 1500);   // après le chargement des réglages gardés
-  // [SURFACES] les affectations d'un appareil, en fichier : TAMBOUR/SURFACES/<nom>.json sur iPad (dossier visible dans Fichiers),
-  // téléchargement sur PC. Importer pose les affectations du fichier sur l'appareil choisi (celles des mêmes gestes sont remplacées).
-  const surfaceNom = (D) => String(D.name || 'SURFACE').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'SURFACE';
-  async function exporterSurface(D) {
-    const maps = MIDI.exportMaps().filter((m) => m.port === D.key).map((m) => { const o = Object.assign({}, m); delete o.port; return o; });
-    if (!maps.length) { toast('AUCUNE AFFECTATION SUR ' + D.name + ' : APPRENEZ D’ABORD DES GESTES (LEARN)'); return; }
-    const txt = JSON.stringify({ format: 'tambour5-surface', version: 1, nom: D.name, appareil: D.key, port: D.port, date: new Date().toISOString(), maps }, null, 1);
-    const nom = surfaceNom(D) + '.json', FS = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
-    if (FS) {
-      try { await FS.writeFile({ path: 'TAMBOUR/SURFACES/' + nom, data: txt, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true }); toast('SURFACE ENREGISTRÉE : TAMBOUR/SURFACES/' + nom); }
-      catch (e) { toast('FICHIER IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
-      return;
-    }
-    const a = h('a', { href: URL.createObjectURL(new Blob([txt], { type: 'application/json' })), download: nom }); document.body.append(a); a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('SURFACE TÉLÉCHARGÉE : ' + nom);
-  }
-  function importerSurface(D) {
-    const f = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
-    f.addEventListener('change', async () => {
-      const x = f.files && f.files[0]; f.remove(); if (!x) return;
-      let s = null; try { s = JSON.parse(await x.text()); } catch (e) { s = null; }
-      if (!s || s.format !== 'tambour5-surface' || !Array.isArray(s.maps)) { toast('CE FICHIER N’EST PAS UNE SURFACE TAMBOUR·5'); return; }
-      const neuves = s.maps.filter((m) => m && m.type && m.target).map((m) => Object.assign({}, m, { port: D.key }));
-      const meme = (a, b) => a.type === b.type && a.ch === b.ch && a.num === b.num && (a.page || null) === (b.page || null);
-      const reste = MIDI.exportMaps().filter((m) => !(m.port === D.key && neuves.some((n) => meme(n, m))));
-      MIDI.importMaps(reste.concat(neuves)); CTRL.saveSoon();
-      toast(neuves.length + ' AFFECTATIONS DE « ' + String(s.nom || x.name).toUpperCase() + ' » POSÉES SUR ' + D.name);
-    });
-    document.body.append(f); f.click();
-  }
   const btn = (label, fn, cls) => { const b = h('button', { class: 'rbtn ' + (cls || '') }, label); press(b, { tap: fn }); return b; };
   function slider(id, w = 320) {
     const fill = h('i'), val = h('span', { class: 'sv' }), bar = h('div', { class: 'hs', style: 'width:' + w + 'px', role: 'slider', 'aria-label': CTRL.label(id) }, fill);
@@ -57,12 +30,6 @@ const REG = (() => {
     let last = '';
     live.push(() => { const x = CTRL.get01(id), t = CTRL.text(id); if (x + t === last) return; last = x + t; fill.style.width = (x * 100).toFixed(1) + '%'; val.textContent = t; });
     return h('span', { class: 'hsw' }, bar, val);
-  }
-  function stepper(get, set, fmt, lo, hi) {
-    const v = h('span', { class: 'stv' });
-    const upd = () => { v.textContent = fmt(get()); };
-    const b1 = btn('−', () => { set(clamp(get() - 1, lo, hi)); upd(); }), b2 = btn('+', () => { set(clamp(get() + 1, lo, hi)); upd(); });
-    upd(); return h('span', { class: 'stp' }, b1, v, b2);
   }
   function download(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -73,7 +40,6 @@ const REG = (() => {
     i.onchange = () => { const f = i.files && i.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => fn(String(r.result)); r.readAsText(f); };
     i.click();
   }
-  const saveMidi = () => { TB.save(); };
 
   // ---------- sections ----------
   const R = {
@@ -84,7 +50,7 @@ const REG = (() => {
       const Rcur = ROLE.get(ROLE.cur());
       out.push(line('RÔLE', list),
         h('p', { class: 'rpara' }, Rcur.d + ' Ce choix est retenu par cet appareil et repris au démarrage. Appui long sur le BPM : changer de rôle de partout.'),
-        h('p', { class: 'rpara' }, 'LES RÔLES MARQUÉS « SANS SON » (TÉLÉCOMMANDE, TÉLÉCOMMANDE iPAD MINI) N’ONT AUCUN MOTEUR AUDIO : CET iPAD NE JOUE RIEN, IL PILOTE UN AUTRE TAMBOUR. POUR REJOUER ICI, PRENEZ BOÎTE À RYTHMES (OU 4 PISTES), PUIS RÉGLAGES › MIDI › PILOTER PAR = PERSONNE (JOUER ICI).'),
+        h('p', { class: 'rpara' }, 'LES RÔLES MARQUÉS « SANS SON » (TÉLÉCOMMANDE, TÉLÉCOMMANDE iPAD MINI) N’ONT AUCUN MOTEUR AUDIO : CET iPAD NE JOUE RIEN, IL PILOTE UN AUTRE TAMBOUR. POUR REJOUER ICI, PRENEZ BOÎTE À RYTHMES (OU 4 PISTES), OU TOUCHEZ REVENIR AU JEU LOCAL CI-DESSOUS.'),
         ...(Rcur.remote ? [line('REVENIR', btn('REVENIR AU JEU LOCAL', () => {
           ST.netMode = false; ST.netOut = ''; NET.setTarget(''); NET.setMode(false); CTRL.saveSoon();
           const p = MODULES.propose(); ROLE.apply(p && p !== 'mini' ? p : 'rythme'); open('role');
@@ -193,24 +159,29 @@ const REG = (() => {
       if (typeof COLORS !== 'undefined') out.push(...COLORS.panel({ line }));
       return out;
     },
-    // [LINK] Ableton Link (app iPad), MIDI réseau
+    // [SYNCHRO] Ableton Link (interrupteur + SYNC START/STOP + appareils) et horloge MIDI SEND / RECEIVE.
+    // LINK.setEnabled / setStartStop sont l'API actuelle (ui-link.js) : plus de page de réglages Link séparée.
     sync() {
-      const st = h('span', { class: 'rtxt' });
-      const ap = h('span', { class: 'rtxt' });
-      const mst = h('span', { class: 'rtxt' });
-      const clk = h('span', { class: 'rtxt' });
+      const st = h('span', { class: 'rtxt' }), ap = h('span', { class: 'rtxt' }), clk = h('span', { class: 'rtxt' });
+      let lBusy = false, sBusy = false;
+      const setSel = (el, k) => { [...el.children].forEach((c, i) => c.classList.toggle('on', i === k)); };
+      const lienSeg = seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => {
+        lBusy = true;
+        if (!(await LINK.setEnabled(!!v))) toast((LINK.err || 'LINK INDISPONIBLE').toUpperCase());
+        lBusy = false; open('sync');
+      });
+      const syncSeg = seg(['NON', 'OUI'], LINK.startStop ? 1 : 0, async (v) => {
+        sBusy = true;
+        if (!(await LINK.setStartStop(!!v))) toast((LINK.err || 'LINK INDISPONIBLE').toUpperCase());
+        sBusy = false; open('sync');
+      });
       live.push(() => {
         const s = LINK.state, n = s ? (s.peers | 0) : 0;
         st.textContent = !LINK.available ? 'INDISPONIBLE ICI (APP iPAD SEULEMENT)' : !s ? 'DÉMARRAGE…' : !s.enabled ? 'ÉTEINT' : 'ALLUMÉ';
         ap.textContent = !LINK.available ? 'APP iPAD SEULEMENT' : !s ? '—' : n === 0 ? 'AUCUN APPAREIL' : n === 1 ? '1 APPAREIL' : n + ' APPAREILS';
         if (s && s.enabled && n) ap.textContent += ' · ' + (s.tempo ? s.tempo.toFixed(2) : '—') + ' BPM · TEMPS ' + (s.phase != null ? (s.phase + 1).toFixed(1) : '—') + ' / ' + LINK.quantum + (s.startStop ? ' · LECTURE PARTAGÉE' : '');
-      });
-      live.push(() => {
-        const o = (typeof TB !== 'undefined' && TB.sync && TB.sync.owner) || '';
-        const peers = (LINK.state && LINK.state.peers) | 0;
-        const t = o === 'link' ? 'LINK — ' + peers + ' APPAREIL(S)' : o === 'midi' ? 'HORLOGE MIDI'
-          : (LINK.on && !peers ? 'TAMBOUR — LINK ALLUMÉ, AUCUN APPAREIL' : 'TAMBOUR — AUCUNE SYNCHRO EXTERNE');
-        if (mst.textContent !== t) mst.textContent = t;
+        if (!lBusy) setSel(lienSeg, LINK.on ? 1 : 0);
+        if (!sBusy) setSel(syncSeg, LINK.startStop ? 1 : 0);
       });
       let lastC = -1, tC = 0;
       live.push(() => {
@@ -219,25 +190,15 @@ const REG = (() => {
         const t = now - tC < 1200 ? 'HORLOGE REÇUE' : 'PAS D’HORLOGE';
         if (clk.textContent !== t) clk.textContent = t;
       });
-      const off = h('input', { type: 'range', min: -200, max: 200, step: 1, value: LINK.offset, class: 'pd-rg', 'aria-label': 'Décalage Link' });
-      const offV = h('span', { class: 'rtxt' }, LINK.offset + ' ms');
-      off.addEventListener('input', () => { LINK.setOffset(+off.value); offV.textContent = LINK.offset + ' ms'; });
       return [
-        line('QUI COMMANDE LE TEMPO', mst, h('span', { class: 'rnote' }, 'automatique : LINK dès qu’un appareil rejoint la session, sinon l’HORLOGE MIDI si elle est suivie, sinon TAMBOUR — rien à choisir')),
-        line('ABLETON LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => {
-          if (!(await LINK.enable(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE');
-          else { CTRL.saveSoon(); if (v) LINK.settings(); }
-          open('sync');
-        }), st),
+        line('ABLETON LINK', lienSeg, st),
+        line('SYNC START/STOP', syncSeg, h('span', { class: 'rnote' }, 'lecture et arrêt partagés avec les autres appareils Link')),
         line('APPAREILS CONNECTÉS', ap),
-        line('RÔLE LINK', seg([{ n: 'BIDIRECTIONNEL', v: 'bi' }, { n: 'MAÎTRE', v: 'maitre' }, { n: 'ESCLAVE', v: 'esclave' }], ST.linkRole || 'bi', (v) => { ST.linkRole = v; CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'MAÎTRE : cet iPad envoie et ne suit jamais · ESCLAVE : il suit et n’envoie jamais')),
-        line('RÉGLAGES LINK', btn('OUVRIR (ACTIVER, LECTURE PARTAGÉE)', () => { LINK.settings().then((ok) => { if (!ok) toast('APP iPAD SEULEMENT'); }); })),
-        line('HORLOGE MIDI', seg(['IGNORER', 'SUIVRE'], ST.clockIn ? 1 : 0, (v) => { ST.clockIn = v ? 2 : 0; CTRL.saveSoon(); }), clk),
-        line('MESURE (QUANTUM)', seg([4, 8, 16].map((n) => ({ n: n + ' TEMPS', v: n })), LINK.quantum, (v) => LINK.setQuantum(v))),
-        line('DÉCALAGE', off, offV),
-        line('TEMPO', slider('bpm')),
-        h('p', { class: 'rpara' }, 'Link (Wi-Fi local) partage le tempo, les temps et la mesure entre les iPad, Ableton Live, djay… La source qui commande le tempo est automatique et affichée en haut. Les sessions MIDI réseau se choisissent dans RÉGLAGES › MIDI.')
+        line('HORLOGE SEND', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); if (MIDI.clockOutRefresh) MIDI.clockOutRefresh(); }),
+          h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
+        line('HORLOGE RECEIVE', seg(['NON', 'OUI'], ST.clockIn ? 1 : 0, (v) => { ST.clockIn = v ? 2 : 0; CTRL.saveSoon(); }), clk),
+        h('p', { class: 'rpara' }, 'Ableton Link (Wi-Fi local) partage le tempo, les temps et la mesure entre TAMBOUR, les autres iPad, Ableton Live, djay… La source qui commande le tempo reste automatique : Link dès qu’un appareil rejoint la session, sinon TAMBOUR.'),
+        h('p', { class: 'rpara' }, 'HORLOGE SEND : TAMBOUR envoie l’horloge MIDI (départ, impulsions, arrêt) aux appareils branchés. HORLOGE RECEIVE : il suit l’horloge MIDI reçue.')
       ];
     },
     audio() {
@@ -317,10 +278,10 @@ const REG = (() => {
         line('SAMPLER', smpT),
         line('QUALITÉ AUDIO', ecoSeg, h('span', { class: 'rnote' }, 'BASSE = MODE ÉCO (24 kHz, 4 VOIX, RÉVERBE 1,6 s, ÉCRAN ALLÉGÉ) · MOYENNE : 8 VOIX, RÉVERBE 3 s · HAUTE : TOUT · LES EXPORTS WAV RESTENT EN QUALITÉ PLEINE')),
         // [MODULE DJ] interrupteur : NON = TAMBOUR seul (ni platines, ni effets DJ, ni vinyle, ni Mixfader), au prochain lancement
-        (() => { const djSeg = seg(['OUI', 'NON'], TB.dj.on ? 0 : 1, (v) => { TB.dj.setOn(v === 0); TB.save(); CTRL.saveUI();
+        ...(sansModuleDJ() ? [] : [(() => { const djSeg = seg(['OUI', 'NON'], TB.dj.on ? 0 : 1, (v) => { TB.dj.setOn(v === 0); TB.save(); CTRL.saveUI();
             pop(djSeg, (p) => { p.append(h('div', { class: 'pop-t' }, 'RELANCER TAMBOUR ?'), h('div', { class: 'pop-v' }, 'Le module DJ s’allume ou se coupe au lancement. Le motif et les sons sont gardés.'),
               h('div', { class: 'pop-row' }, pbtn('RELANCER MAINTENANT', () => location.reload()), pbtn('PLUS TARD', UI.closePop))); }); });
-          return line('MODULE DJ', djSeg, h('span', { class: 'rnote' }, (TB.dj.on ? 'ALLUMÉ' : 'COUPÉ') + ' · NON = TAMBOUR SEUL : NI PLATINES, NI EFFETS DJ, NI VINYLE, NI MIXFADER, SESSION iOS NON TOUCHÉE · POUR TESTER LA STABILITÉ')); })(),
+          return line('MODULE DJ', djSeg, h('span', { class: 'rnote' }, (TB.dj.on ? 'ALLUMÉ' : 'COUPÉ') + ' · NON = TAMBOUR SEUL : NI PLATINES, NI EFFETS DJ, NI VINYLE, NI MIXFADER, SESSION iOS NON TOUCHÉE · POUR TESTER LA STABILITÉ')); })()]),
         line('CHARGE', ld),
         h('p', { class: 'rpara' }, 'STABLE (réglage par défaut) laisse au moteur un tampon assez grand pour ne pas craquer quand on touche l’écran. TRÈS STABLE double encore cette marge, pour les iPad les plus anciens. Sur iPad, iOS/WebKit impose souvent ses 128 échantillons (2,9 ms) malgré la demande : lisez la ligne TAMPON iPAD (OBTENU) ; le réglage ne change alors que le navigateur, utile sur PC. NORMALE et MINIMALE réduisent le délai entre le geste et le son, au risque de craquements. Les compresseurs, le limiteur, les effets de piste et les effets de jeu de TAMBOUR·5 n’anticipent pas : ils n’ajoutent aucun retard. Le chiffre total additionne deux parts : celle de TAMBOUR·5 (le tampon audio, affiché ci-dessus) et celle du système, que le navigateur ne mesure qu’une fois le son lancé. Sous Windows, Chrome passe par le mixeur du système (souvent 10 à 20 ms) ; sur Mac la sortie intégrée ou une interface USB descendent plus bas ; un casque Bluetooth ajoute 100 à 250 ms.'),
         line('VOLUME GÉNÉRAL', slider('fx:mst.vol')),
@@ -370,156 +331,19 @@ const REG = (() => {
         h('p', { class: 'rpara' }, 'Sur iPad : si rien ne sort, vérifiez le volume et le bouton silencieux, puis touchez l’écran une fois. Pour un plein écran, ajoutez la page à l’écran d’accueil (Partager → Sur l’écran d’accueil).')
       ];
     },
+    // [MIDI] un seul réglage : MIDI ON / OFF. Un appareil branché est reconnu automatiquement ;
+    // le SMC-Mixer est pris en charge en Mackie automatique (détection et routage dans midi.js).
     midi() {
-      const M = TB.S.midi;
-      const status = h('span', { class: 'rtxt' }), ins = h('div', { class: 'ports' }), mon = h('pre', { class: 'mon' }), clk = h('span', { class: 'rtxt' });
-      const net = h('span', { class: 'rtxt' }, '');
-      LINK.midiNet().then((r) => { net.textContent = r ? (r.enabled ? 'OUVERT · « ' + r.name + ' » · ' + r.connections + ' CONNEXION(S)' : 'FERMÉ') : 'APP iPAD SEULEMENT (SUR PC : RÉSEAU MIDI DU SYSTÈME)'; });
-      let pr = -1, mr = -1, lastClock = 0, clockOn = false, lastT = 0, leds = [];
-      live.push(() => { for (const f of leds) f(); });
-      // un appareil par ligne (ses deux ports éventuels sont réunis) : actif ou non ; SMC : il suit les pages ; clavier : piste jouée
-      const drawPorts = () => {
-        ins.textContent = ''; leds = [];
-        const L = MIDI.devices, nSmc = L.filter((d) => d.smc).length;
-        if (!L.length) ins.append(h('div', { class: 'rnote' }, MIDI.ok ? 'Aucun appareil MIDI. Branchez le SMC-Mixer ou un clavier (USB, ou Bluetooth appairé dans le système).' : '—'));
-        for (const D of L) {
-          const c = MIDI.cfg(D.key), led = h('i', { class: 'led' });
-          leds.push(() => led.classList.toggle('on', MIDI.active(D.key)));
-          const redraw = () => { CTRL.saveSoon(); MIDI.bind(); pr = -1; };
-          const what = D.virtuel ? (D.kind === 'keypad' ? 'KEYPAD USB · LU PAR WEBHID (PAS LE CLAVIER)' : 'SANS MIDI · ' + D.port) : D.smc ? 'SMC-MIXER · ' + (D.role === 'principal' ? 'SUIT LES PAGES DE L’ÉCRAN' : 'SECOND · SA PAGE : ' + PAGES.name(D.page)) + (D.outs ? '' : ' · AUCUNE SORTIE POUR LES VOYANTS') : 'CLAVIER / CONTRÔLEUR';
-          const rows = [h('div', { class: 'port' }, led, h('span', { class: 'pn' }, D.name), seg(['ARRÊT', 'ACTIF'], c.on ? 1 : 0, (v) => { c.on = v; redraw(); }), h('span', { class: 'rk2' }, what))];
-          // [SIMPLICITÉ] par défaut : ACTIF/ARRÊT et le nom, rien d'autre. Le nom choisi, les affectations exportées et
-          // le type forcé sont des réglages de studio : ils n'apparaissent qu'avec RÉGLAGES AVANCÉS.
-          if (adv) {
-            const nMaps = MIDI.maps.filter((m) => m.port === D.key).length;
-            const nom = h('input', { class: 'txt rnom', type: 'text', value: c.nom || '', placeholder: D.port, maxlength: 40 });
-            nom.addEventListener('change', () => { c.nom = nom.value.trim(); redraw(); });
-            rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOM'), nom, h('span', { class: 'rk2' }, nMaps + ' AFFECTATION' + (nMaps > 1 ? 'S' : '')),
-              btn('EXPORTER LA SURFACE', () => exporterSurface(D)), btn('IMPORTER UNE SURFACE', () => importerSurface(D))));
-          }
-          if (D.virtuel) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NON AFFECTÉ'), seg(['NE JOUE PAS', 'JOUE DES NOTES'], c.jouer ? 1 : 0, (v) => { c.jouer = v; redraw(); }),
-            h('span', { class: 'rnote' }, 'un geste appris fait toujours son affectation ; ceci ne vaut que pour les gestes non appris')));
-          if (D.smc && nSmc > 1) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'RÔLE'), seg([{ n: 'PREMIER (SUIT L’ÉCRAN)', v: 'principal' }, { n: 'SECOND (SA PROPRE PAGE, ⏪ + CARRÉ)', v: 'second' }], D.role, (v) => { c.role = v; redraw(); })));
-          // [CONTRÔLEUR CLASSIQUE] appareil réseau (Pi) ou USB : ses notes et CC suivent le chemin ordinaire (jeu, LEARN),
-          // au lieu de la table TAMBOUR des canaux 15/16. Le MPK et le clavier de l'app restent jouables dans les deux cas.
-          if (!D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'PROTOCOLE'),
-            seg([{ n: 'TÉLÉCOMMANDE TAMBOUR', v: 0 }, { n: 'CONTRÔLEUR CLASSIQUE', v: 1 }], c.classic ? 1 : 0, (v) => { MIDI.setClassic(D.key, v); redraw(); }),
-            h('span', { class: 'rnote' }, 'CLASSIQUE : NOTES ET CC JOUÉS ET APPRENABLES COMME UN VRAI CLAVIER · TÉLÉCOMMANDE : TABLE TAMBOUR (CANAL 16) ET NRPN (CANAL 15)')));
-          if (adv && !D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOTES VERS'), seg([{ n: 'PISTE CHOISIE', v: -1 }].concat([...Array(8)].map((_, k) => ({ n: 'T' + (k + 1), v: k }))), c.target == null ? -1 : c.target, (v) => { c.target = v; redraw(); })));
-          if (adv) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'TYPE'), seg([{ n: 'AUTO', v: 'auto' }, { n: 'SMC (MACKIE)', v: 'smc' }, { n: 'CLAVIER / AUTRE', v: 'clavier' }], c.type || 'auto', (v) => { c.type = v; redraw(); }),
-            h('span', { class: 'rnote' }, 'ports : ' + MIDI.ins.filter((x) => x.phys === D.key).map((x) => x.name).join(' + ') + ' · sorties : ' + (MIDI.outs.filter((o) => o.phys === D.key).map((o) => o.name).join(' + ') || 'aucune'))));
-          ins.append(h('div', { class: 'ctrl' + (c.on ? '' : ' off') }, ...rows));
-        }
-      };
-      live.push(() => {
-        status.textContent = MIDI.status;
-        const sig = JSON.stringify(MIDI.devices) + MIDI.devices.map((d) => JSON.stringify(MIDI.cfg(d.key))).join() + adv + MIDI.maps.length;
-        if (sig !== pr) { pr = sig; drawPorts(); }
-        if (!adv) return;
-        if (MIDI.monRev !== mr) { mr = MIDI.monRev; mon.textContent = MIDI.mon.slice(-11).map((m) => String(m.pk).slice(0, 18).padEnd(18) + '  CH' + String(m.ch).padEnd(3) + m.t).join('\n') || '(rien reçu)'; }
-        const now = performance.now(); if (now - lastT > 500) { clockOn = MIDI.clock !== lastClock; lastClock = MIDI.clock; lastT = now; clk.textContent = clockOn ? 'HORLOGE MIDI REÇUE' : 'PAS D’HORLOGE MIDI'; }
-      });
-      // essai du voyant de tranche : chenille 1 → 8
-      const test = btn('ESSAYER', () => {
-        const u = MIDI.testMeter();
-        toast(u.length === 8 ? 'BOUGEZ D’ABORD LES FADERS DU SMC (LEUR POSITION N’EST PAS ENCORE CONNUE)'
-          : u.length ? 'VOYANTS 1 → 8 · FADERS ' + u.join(', ') + ' : BOUGEZ-LES UNE FOIS POUR ACTIVER LEUR VOYANT' : 'VOYANTS 1 → 8');
-      });
-      const hold = stepper(() => Math.round((+ST.ledHold >= 40 ? +ST.ledHold : 150) / 10), (v) => { ST.ledHold = v * 10; CTRL.saveSoon(); }, (v) => v * 10 + ' MS', 6, 40);   // par pas de 10 ms
-      const W = [
-        line('ÉTAT', status, btn(MIDI.ok ? 'RELIRE LES PORTS' : 'ACTIVER LE MIDI', () => { STORE.ecrireTexte('tambour5.midi', 'oui'); MIDI.enable().then(() => { rev = -1; }); })),
-        line('MIDI RÉSEAU', net, btn('OUVRIR / FERMER', async () => {
-          const r0 = await LINK.midiNet();
-          await LINK.midiNet(!(r0 && r0.enabled));
-          const r = await LINK.midiNet();
-          net.textContent = r ? (r.enabled ? 'OUVERT · « ' + r.name + ' » · ' + r.connections + ' CONNEXION(S)' : 'FERMÉ') : 'APP iPAD SEULEMENT';
-          toast(r && r.enabled ? 'MIDI RÉSEAU OUVERT' : 'MIDI RÉSEAU FERMÉ');
-        }), h('span', { class: 'rnote' }, 'sans session OUVERTE, rien n’entre par le réseau ; le Pi (RTP-MIDI) apparaît alors dans APPAREILS')),
-        // [ENTRÉES VIRTUELLES] appareils sans MIDI rendus apprenables (entrees.js)
-        ...(typeof ENTREES !== 'undefined' ? [
-          line('CLAVIER USB', seg(['NON', 'OUI'], ENTREES.options.clavier ? 1 : 0, (v) => ENTREES.regler('clavier', v)), h('span', { class: 'rnote' }, 'les touches du vrai clavier (pavé numérique, F13–F24) deviennent un appareil à apprendre : notes 36 et plus. LE PAD K16-N3, LUI, EST UN CONTRÔLEUR À PART : RÉGLAGES › MANETTES › PAD K16-N3 (WEBHID), SANS CONFLIT AVEC LE CLAVIER')),
-          line('PAD K16-N3', btn('CONNECTER / TESTER', () => { open('manettes'); }), h('span', { class: 'rnote' }, 'CONTRÔLEUR USB À PART (WEBHID, CHROME / EDGE / BRAVE SUR PC) : 16 TOUCHES, 3 ENCODEURS · ON LE CONNECTE ET ON VÉRIFIE CHAQUE TOUCHE DANS RÉGLAGES › MANETTES · IL APPARAÎT ICI, DANS APPAREILS, DÈS QU’IL EST CONNECTÉ')),
-          line('MANETTES', seg(['NON', 'OUI'], ENTREES.options.manettes ? 1 : 0, (v) => ENTREES.regler('manettes', v)), h('span', { class: 'rnote' }, 'boutons = notes, sticks = CC 20 à 23, gâchettes = CC 28 et 29 ; appairez la manette dans les réglages Bluetooth de l’iPad, puis appuyez sur un bouton')),
-          line('MOUVEMENT', seg(['NON', 'OUI'], ENTREES.options.mouvement ? 1 : 0, (v) => ENTREES.regler('mouvement', v)), h('span', { class: 'rnote' }, 'gyroscope et accéléromètre des manettes qui le donnent (manette Pro) : CC 24 à 31, 30 fois par seconde'))] : []),
-        (() => {
-          const box = h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
-          const aff = (r) => {
-            box.textContent = '';
-            box.append(h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
-            if (!r) { box.append(h('div', { class: 'rnote' }, 'APP iPAD SEULEMENT')); return; }
-            const conns = r.connections || [];
-            (r.sessions || []).forEach((x) => {
-              const lie = conns.some((c) => c.port === x.port && c.host === x.host);
-              box.append(h('div', { class: 'port' }, h('span', { class: 'pn' }, x.name),
-                lie ? btn('RELIÉ', () => { LINK.netDisconnect(x); }, 'on')
-                    : btn('CONNECTER', () => { LINK.netConnect(x).then(() => { toast('SESSION ' + x.name + ' DEMANDÉE'); }); }),
-                h('span', { class: 'rnote' }, 'ENTRÉE + SORTIE · ' + x.host + ':' + x.port)));
-            });
-            if (!(r.sessions || []).length) box.append(h('div', { class: 'rnote' }, 'aucune session visible · le Pi annonce PI MIDI'));
-          };
-          if (LINK.available) setTimeout(() => LINK.netList(true).then(() => setTimeout(() => LINK.netList(false).then(aff), 1500)), 300);
-          return box;
-        })(),
-        h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'APPAREILS'), ins),
-        h('p', { class: 'rpara' }, 'SMC-Mixer en mode DAW : branchez-le et passez de page en page (onglets du haut, ou ⏪ puis un carré ■1–■6 sur le SMC, « » = page précédente / suivante). Ce que fait chaque bouton dans chaque page : section PAGES DU SMC. Pour vos propres affectations : AFFECTATIONS (LEARN sur chaque brique).'),
-        // [SMC] les voyants au-dessus des faders ne concernent que le SMC-Mixer : réglages avancés seulement
-        ...(adv ? [
-          line('VOYANT DE PISTE', seg([{ n: 'À CHAQUE NOTE', v: 'notes' }, { n: 'CARRÉ ■ À CHAQUE NOTE', v: 'carre' }, { n: 'REPRISE DU FADER', v: 'reprise' }, { n: 'ÉTEINT', v: 'eteint' }], ST.ledMode || 'notes', (v) => { ST.ledMode = v; CTRL.saveSoon(); }), test),
-          line('DURÉE DE L’ÉCLAT', hold, h('span', { class: 'rnote' }, 'allongez si le voyant rate des notes, raccourcissez si les notes rapides se fondent')),
-          h('p', { class: 'rpara' }, 'Le voyant au-dessus de chaque fader du SMC clignote quand le fader n’est pas à la valeur que le logiciel lui renvoie (le SMC ne sait pas encore l’allumer fixe). À CHAQUE NOTE : TAMBOUR·5 renvoie la position exacte de chaque fader (voyant éteint) et le fait clignoter un court instant à chaque note de la piste ; bougez une fois chaque fader après avoir branché le SMC, pour que sa position soit connue. CARRÉ ■ : c’est le voyant du carré de la piste qui s’allume à chaque note. REPRISE : le voyant clignote tant que le fader n’a pas rejoint la valeur (après un changement de page). ESSAYER fait passer un éclat de la tranche 1 à la tranche 8.')
-        ] : []),
-        // [TÉLÉCOMMANDE] table TAMBOUR RÉSEAU (canal 16) : recevoir ici, ou piloter un autre TAMBOUR
-        // [TÉLÉCOMMANDE] état EFFECTIF calculé, pas une case à cocher : une seule règle (PILOTER PAR = PERSONNE → reçoit)
-        (() => { const e = h('span', { class: 'rtxt' }, '');
-          live.push(() => { const t = NET.remote ? 'PILOTE — AUCUN SON ICI' : (NET.pilote ? 'PILOTÉ — REÇOIT' : 'PRÊT — JEU LOCAL');
-            if (e.textContent !== t) e.textContent = t; });
-          return line('TÉLÉCOMMANDE', e, h('span', { class: 'rnote' }, 'PILOTER PAR = PERSONNE → CET iPAD JOUE ICI · une sortie choisie → IL PILOTE L’AUTRE TAMBOUR ET N’A PLUS DE SON · canaux 16 (table fixe) et 15 (NRPN)')); })(),
-        line('PILOTER PAR', seg([{ n: 'PERSONNE (JOUER ICI)', v: '' }, { n: 'TOUTES LES SORTIES', v: '*' }].concat((MIDI.outs || []).filter((o) => !/smc/i.test(o.name)).map((o) => ({ n: o.label || o.name, v: o.key }))), NET.remote ? NET.target || '*' : '',
-          (v) => { ST.netMode = v !== ''; NET.setTarget(v === '*' ? '' : v); NET.setMode(v !== ''); CTRL.saveSoon(); open('midi'); }),
-          h('span', { class: 'rnote' }, NET.remote ? 'AUCUN SON ICI : vos gestes partent vers l’autre iPad (lecture et tempo reviennent de lui)' : 'choisissez la sortie vers l’autre iPad (MIDI réseau : « Session 1 »)')),
-        // [REVENIR AU JEU LOCAL] le seul bouton qui remet tout d'aplomb quand on ne comprend plus où est le son :
-        // PILOTER PAR = PERSONNE, le son revient, et si le rôle choisi était une TÉLÉCOMMANDE (aucun moteur), on reprend un rôle qui joue.
-        line('', btn('REVENIR AU JEU LOCAL', () => {
-          ST.netMode = false; ST.netOut = ''; NET.setTarget(''); NET.setMode(false); CTRL.saveSoon();
-          const r = ROLE.get(ROLE.cur());
-          if (r && r.remote) { const p = MODULES.propose(); ROLE.apply(p && p !== 'mini' ? p : 'rythme'); }
-          toast('JEU LOCAL : LE MPK ET LE CLAVIER DE L’APP JOUENT LA PISTE SÉLECTIONNÉE'); open('midi');
-        }, 'warn'), h('span', { class: 'rnote' }, 'REMET PILOTER PAR SUR PERSONNE, RALLUME LE SON, ET QUITTE LE RÔLE TÉLÉCOMMANDE SI C’ÉTAIT LUI QUI LE COUPAIT')),
-        line('', btn(adv ? 'MASQUER LES RÉGLAGES AVANCÉS ▴' : 'RÉGLAGES AVANCÉS ▾', () => { adv = !adv; open('midi'); })),
-        line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); if (MIDI.clockOutRefresh) MIDI.clockOutRefresh(); }), h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
+      const st = h('span', { class: 'rtxt' });
+      live.push(() => { st.textContent = MIDI.status; });
+      return [
+        line('MIDI', seg(['OFF', 'ON'], MIDI.actif ? 1 : 0, async (v) => {
+          try { STORE.ecrireTexte('tambour5.midi', v ? 'oui' : 'non'); } catch (e) { /* stockage absent */ }
+          await MIDI.setEnabled(!!v);
+          open('midi');
+        }), st),
+        h('p', { class: 'rpara' }, 'Un appareil MIDI branché est reconnu automatiquement. Le SMC-Mixer est pris en charge en mode Mackie automatique.')
       ];
-      if (!adv) return W;
-      const wiz = h('div', { class: 'wiz' });
-      let wsig = '';
-      live.push(() => {
-        const L = MIDI.navLearn, smcs = MIDI.devices.filter((d) => d.smc), sig = L ? L.key + L.k : smcs.map((d) => d.key + JSON.stringify(MIDI.cfg(d.key).nav || {})).join();
-        if (sig === wsig) return; wsig = sig; wiz.textContent = '';
-        if (L) { wiz.append(h('div', { class: 'wiz-t' }, 'APPUYEZ SUR : ' + MIDI.NAVLBL[MIDI.NAVNAMES[L.k]] + '  (' + (L.k + 1) + ' / ' + MIDI.NAVNAMES.length + ')'), btn('PASSER (CE BOUTON N’EXISTE PAS)', () => MIDI.navLearnSkip()), btn('ANNULER', () => { for (let k = 0; k < 12; k++) MIDI.navLearnSkip(); })); return; }
-        if (!smcs.length) wiz.append(h('span', { class: 'rnote' }, 'aucun SMC branché'));
-        for (const D of smcs) {
-          const nav = Object.assign({}, MIDI.NAVDEF, MIDI.cfg(D.key).nav || {});
-          wiz.append(h('div', { class: 'port' }, h('span', { class: 'pn' }, D.name), btn('APPRENDRE LES BOUTONS DU BAS', () => MIDI.navLearnStart(D.key)), btn('PAR DÉFAUT', () => { MIDI.cfg(D.key).nav = {}; CTRL.saveSoon(); wsig = ''; }),
-            h('span', { class: 'rnote' }, MIDI.NAVNAMES.map((k) => MIDI.NAVLBL[k].split(' ')[0] + ' ' + nav[k]).join(' · '))));
-        }
-      });
-      return W.concat([
-        line('PROFIL SMC (MACKIE)', seg(['NON', 'OUI'], ST.smcProfile ? 1 : 0, (v) => { ST.smcProfile = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'NON = le SMC se comporte comme un contrôleur ordinaire (vos affectations seulement)')),
-        h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'BOUTONS DU BAS'), wiz),
-        line('TRANCHES À L’ÉCRAN', seg(['FADERS ET BOUTONS', 'PADS ET MACROS'], ST.smc === 'branche' ? 1 : 0, (v) => { ST.smc = v ? 'branche' : 'ecran'; CTRL.saveSoon(); }),
-          seg(['BASCULE AUTO NON', 'BASCULE AUTO OUI'], ST.autoSmc ? 1 : 0, (v) => { ST.autoSmc = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'bascule auto : PADS ET MACROS quand un SMC est branché')),
-        line('FADERS (PADS ET MACROS)', seg(['NIVEAU', 'ENVOI FX'], ST.smcSwap ? 1 : 0, (v) => { ST.smcSwap = !!v; CTRL.saveSoon(); })),
-        line('ROUTAGE DES NOTES', seg(['OMNI → PISTE CHOISIE', 'CANAL 1–8 → PISTE 1–8'], M.mode, (v) => { M.mode = v; if (!v) M.target = ST.sel; saveMidi(); })),
-        line('CANAL BATTERIE (GM)', stepper(() => M.drumCh, (v) => { M.drumCh = v; saveMidi(); }, (v) => (v ? 'CANAL ' + v : 'AUCUN'), 0, 16),
-          h('span', { class: 'rnote' }, 'notes 35–51 → pistes 1–4, 52–55 → pistes 5–8')),
-        line('ZONE SÉQUENCES', seg(['NON', 'OUI'], M.zone ? 1 : 0, (v) => { M.zone = v; saveMidi(); }),
-          stepper(() => M.zb | 0, (v) => { M.zb = v; saveMidi(); }, (v) => PARAMS.note(v) + ' → ' + PARAMS.note(v + 15), 0, 112),
-          btn('APPRENDRE', () => { MIDI.zoneLearnStart(); toast('JOUEZ LA TOUCHE LA PLUS GRAVE DE VOTRE CLAVIER'); }),
-          h('span', { class: 'rnote' }, 'les 16 touches les plus graves d’un clavier lancent les séquences 1 à 16')),
-        line('PITCH BEND', stepper(() => M.pbr, (v) => { M.pbr = v; saveMidi(); }, (v) => '± ' + v + ' DEMI-TONS', 1, 24)),
-        line('VÉLOCITÉ', seg([{ n: 'DOUCE', v: 0.6 }, { n: 'LINÉAIRE', v: 1 }, { n: 'DURE', v: 1.6 }], M.vcurve, (v) => { M.vcurve = v; saveMidi(); })),
-        line('AU DÉMARRAGE', btn('NE PLUS OUVRIR LE MIDI TOUT SEUL', () => { STORE.ecrireTexte('tambour5.midi', 'non'); toast('LE MIDI NE S’OUVRIRA PLUS TOUT SEUL'); })),
-        h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'MONITEUR'), mon),
-        h('p', { class: 'rpara' }, 'Le MIDI fonctionne dans Chrome, Edge ou Opera sur ordinateur (Mac, Windows, Linux) et sur Android. Safari, l’iPad et l’iPhone n’ont pas de MIDI dans le navigateur : sur iPad, tout se joue au doigt, avec les mêmes pages.')]);
     },
     pages() {
       const card = (id, k) => {
@@ -662,7 +486,6 @@ const REG = (() => {
 
   function open(sec) {
     if (!R[sec]) sec = 'role';
-    if (typeof MIDI !== 'undefined' && MIDI.setMonitor) MIDI.setMonitor(sec === 'midi' && adv);
     cur = sec; ST.regSection = sec; live = []; body.textContent = '';
     for (const [k] of SECTIONS) if (keys[k]) keys[k].setOn(k === sec);
     body.append(h('div', { class: 'rtitle' }, SECTIONS.find((s) => s[0] === sec)[1]), ...R[sec]().filter(Boolean));
@@ -678,7 +501,7 @@ const REG = (() => {
       el,
       frame() { if (rev === -1 && cur) { rev = 0; if (cur === 'midi' || cur === 'pages') open(cur); } for (const f of live) f(); },
       enter() { open(ST.regSection === 'smc' ? 'pages' : ST.regSection && R[ST.regSection] ? ST.regSection : 'role'); },
-      exit() { if (typeof MIDI !== 'undefined' && MIDI.setMonitor) MIDI.setMonitor(false); }
+      exit() {}
     };
   }
 
