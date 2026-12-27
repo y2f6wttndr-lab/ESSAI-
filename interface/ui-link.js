@@ -14,8 +14,17 @@ const LINK = (() => {
   'use strict';
   const P = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif) || window.TAMBOUR_LINK_ESSAI || null;
   const L = { on: false, st: null, sent: 0, wasPlaying: false, linkPlaying: false, quantum: 4, offset: 0, err: '', busy: false };
-  try { const o = JSON.parse(STORE.lireTexte('tambour5.link') || '{}'); L.quantum = o.quantum || 4; L.offset = o.offset || 0; } catch (e) { /* rien */ }
-  const keep = () => { try { STORE.ecrireTexte('tambour5.link', JSON.stringify({ quantum: L.quantum, offset: L.offset })); } catch (e) { /* rien */ } };
+  // [LINK · RÉGLAGE] LinkKit naît avec SON interrupteur « Link » désactivé (ABLLinkEnabledKey = NON par défaut) :
+  // tant qu'il n'est pas activé, ABLLinkSetActive(true) n'annonce rien et aucun appareil n'est reconnu.
+  // On garde donc le choix de l'utilisateur : ALLUMÉ par défaut (l'app active le réglage LinkKit au démarrage),
+  // ÉTEINT seulement s'il a explicitement coupé Link ici. L'état réel reste toujours LINK.state (module natif).
+  let lienVoulu = true;
+  try {
+    const o = JSON.parse(STORE.lireTexte('tambour5.link') || '{}');
+    L.quantum = o.quantum || 4; L.offset = o.offset || 0;
+    if (o.on === false) lienVoulu = false;
+  } catch (e) { /* rien */ }
+  const keep = () => { try { STORE.ecrireTexte('tambour5.link', JSON.stringify({ quantum: L.quantum, offset: L.offset, on: lienVoulu })); } catch (e) { /* rien */ } };
   const wrap = (x, q) => { x = ((x % q) + q) % q; return x > q / 2 ? x - q : x; };
   let boucle = 0;
 
@@ -56,17 +65,27 @@ const LINK = (() => {
     const pas = async () => { await tick(); boucle = setTimeout(pas, (L.st && L.st.enabled) ? 33 : 700); };
     boucle = setTimeout(pas, 0);
   }
-  // au démarrage : créer l'instance Link (active par défaut), puis lire son état — l'utilisateur n'a rien à activer ici
+  // au démarrage : créer l'instance Link (active), PUIS appliquer le réglage « Link » de LinkKit (OFF par défaut) dès
+  // le premier lancement, pour qu'un appareil fraîchement installé soit reconnu sans avoir à toucher un second réglage.
   async function activate() {
     const p = P(); if (!p) return false;
     try { await p.linkEnable({ on: true, quantum: L.quantum }); } catch (e) { L.err = String(e.message || e); return false; }
+    if (lienVoulu && p.linkSetEnabled) {
+      try {
+        const r = await p.linkSetEnabled({ on: true });
+        L.on = !!(r && r.enabled);
+        if (L.st) L.st = Object.assign({}, L.st, { enabled: L.on });
+      } catch (e) { L.err = String(e.message || e); }
+    }
     start(); return true;
   }
   // [LINK] ON/OFF : la méthode enableLink: de LinkKit (elle écrit SON réglage et met la session en marche ou l'arrête)
   async function setEnabled(on) {
     const p = P(); if (!p) { L.err = 'Link n’existe que dans l’app iPad'; return false; }
     try { const r = await p.linkSetEnabled({ on: !!on }); L.on = !!(r && r.enabled); } catch (e) { L.err = String(e.message || e); return false; }
+    L.err = '';
     if (L.st) L.st = Object.assign({}, L.st, { enabled: L.on });
+    if (L.on === !!on) { lienVoulu = !!on; keep(); }
     await tick(); return true;
   }
   // [LINK] SYNC START/STOP : la méthode enableStartStopSync: de LinkKit (réglage officiel, partagé avec les autres)
